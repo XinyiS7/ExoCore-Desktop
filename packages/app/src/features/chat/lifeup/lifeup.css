@@ -1,0 +1,119 @@
+/* LifeUp one-time claim links (#138) — only `.app-lifeup*` rules live here. */
+
+.app-lifeup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  vertical-align: baseline;
+  max-width: 100%;
+}
+
+.app-lifeup--pending {
+  gap: 5px;
+}
+
+.app-lifeup-label {
+  color: var(--v4-text-dim);
+}
+
+.app-lifeup-hint {
+  color: var(--v4-text-mute);
+  font-size: calc(11px * var(--exo-font-scale, 1));
+}
+
+.app-lifeup-claimed-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--v4-text-mute);
+  cursor: default;
+}
+
+.app-lifeup-check {
+  flex-shrink: 0;
+  color: var(--v4-text-mute);
+}
+
+.app-lifeup-claimed-text {
+  text-decoration: line-through;
+  text-decoration-color: var(--v4-line-strong);
+}
+
+.app-lifeup-meta {
+  font-size: calc(11px * var(--exo-font-scale, 1));
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--v4-line);
+  background: var(--v4-panel-2);
+  color: var(--v4-text-mute);
+  white-space: nowrap;
+}
+
+.app-lifeup-reopen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--v4-line);
+  background: transparent;
+  color: var(--v4-text-mute);
+  font: inherit;
+  font-size: calc(11px * var(--exo-font-scale, 1));
+  line-height: 1.5;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.app-lifeup-reopen-btn:hover,
+.app-lifeup-reopen-btn:focus-visible {
+  border-color: var(--v4-line-strong);
+  color: var(--v4-text-dim);
+  background: var(--v4-hover-overlay);
+  outline: none;
+}
+
+.app-lifeup-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--v4-line-strong);
+  background: var(--v4-panel-2);
+  font-size: calc(11px * var(--exo-font-scale, 1));
+  line-height: 1.5;
+}
+
+.app-lifeup-confirm-prompt {
+  color: var(--v4-text-dim);
+}
+
+.app-md a.app-lifeup-confirm-open,
+.app-lifeup-confirm-open {
+  color: var(--v4-accent);
+  font-weight: 500;
+  padding: 0 4px;
+  text-decoration: none;
+}
+
+.app-md a.app-lifeup-confirm-open:hover,
+.app-lifeup-confirm-open:hover {
+  text-decoration: underline;
+}
+
+.app-lifeup-confirm-cancel {
+  border: none;
+  background: transparent;
+  color: var(--v4-text-mute);
+  font: inherit;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.app-lifeup-confirm-cancel:hover,
+.app-lifeup-confirm-cancel:focus-visible {
+  color: var(--v4-text);
+  outline: none;
+}

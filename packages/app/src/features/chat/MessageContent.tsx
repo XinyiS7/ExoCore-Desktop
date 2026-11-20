@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type AnchorHTMLAttributes, type ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 import ReactMarkdown, { defaultUrlTransform, type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -9,6 +9,8 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema, type Options as SanitizeSchema } from 'rehype-sanitize';
 import { LocalFileLink, type LocalFilePreviewTarget } from './localFile/LocalFileLink';
 import { LOCAL_FILE_PROTOCOL, fromLocalFileMarker, remarkLocalFileLinks } from './localFile/localFileLinks';
+import { LifeUpLink } from './lifeup/LifeUpLink';
+import { LIFEUP_OCC_ATTR, isClaimableLifeUpHref, rehypeLifeUpIndex } from './lifeup/lifeupLinks';
 import { InlineTagView } from './inlineTags/InlineTagViews';
 import { withTagPlaceholders, type InlineTagRole } from './inlineTags/placeholders';
 import type { InlineRollView, PresentationView } from './types';
@@ -23,8 +25,8 @@ import { AudioPlayerBubble } from './audio/AudioPlayerBubble';
  *   `on*` handler and `javascript:` URLs never reach React;
  * - Mermaid is lazy-loaded only when a mermaid fence actually appears.
  *
- * Plugin order is load-bearing: raw → sanitize → highlight → katex. The
- * sanitizer therefore only ever inspects untrusted (agent/user) input, and the
+ * Plugin order is load-bearing: raw → sanitize → lifeupIndex → highlight → katex.
+ * The sanitizer therefore only ever inspects untrusted (agent/user) input, and the
  * hljs/katex markup generated afterwards is never stripped. `className` must
  * survive sanitizing because remark-math marks math with
  * `math-inline`/`math-display` classes that rehype-katex looks for.
@@ -34,9 +36,11 @@ import { AudioPlayerBubble } from './audio/AudioPlayerBubble';
  * `urlTransform` let only that marker through, and the `a` component renders it
  * as a preview entry (only when both ids are given) or a copy-only path.
  *
- * LifeUp links (#136): `lifeup:` URLs on `<a href>` are additionally allow-listed
- * and passed through `urlTransform` verbatim (parameters are pre-percent-encoded
- * by the backend), so clicking navigates directly to the system app handler.
+ * LifeUp links (#136 / #138): `lifeup:` URLs on `<a href>` are additionally
+ * allow-listed and passed through `urlTransform` verbatim (parameters are
+ * pre-percent-encoded by the backend); `rehypeLifeUpIndex` marks per-href
+ * occurrence and `LifeUpLink` enforces local one-time claim state on persisted
+ * assistant messages for claimable methods.
  */
 
 const LIFEUP_PROTOCOL = 'lifeup';
@@ -267,6 +271,8 @@ export interface MessageContentProps {
   inlineVoices?: readonly PresentationView[];
   /** Conversation agent instance name for roll chip titles. */
   assistantName?: string;
+  /** Internal scope prefix for nested inline-tag bodies (#138 LifeUp claim identity). */
+  lifeupScope?: string;
 }
 
 export function MessageContent({
@@ -279,6 +285,7 @@ export function MessageContent({
   inlineRolls,
   inlineVoices,
   assistantName,
+  lifeupScope = '',
 }: MessageContentProps) {
   const { markdown, tags } = useMemo(
     () => withTagPlaceholders(content, inlineTags, streaming, HTML_TAG_NAMES),
@@ -288,18 +295,22 @@ export function MessageContent({
   const components = useMemo<Components>(() => {
     const target: LocalFilePreviewTarget | undefined =
       conversationId !== undefined && messageId !== undefined ? { conversationId, messageId } : undefined;
-    const renderBody = (body: string) => (
-      <MessageContent
-        content={body}
-        conversationId={conversationId}
-        messageId={messageId}
-        localFilePending={localFilePending}
-        assistantName={assistantName}
-      />
-    );
     const tagAt = (ref: unknown) => {
       const placed = typeof ref === 'string' ? tags[Number(ref)] : undefined;
       if (!placed) return null;
+      const nestedScope = lifeupScope
+        ? `${lifeupScope}/tag:${placed.index}`
+        : `tag:${placed.index}`;
+      const scopedRenderBody = (body: string) => (
+        <MessageContent
+          content={body}
+          conversationId={conversationId}
+          messageId={messageId}
+          localFilePending={localFilePending}
+          assistantName={assistantName}
+          lifeupScope={nestedScope}
+        />
+      );
       const roll = inlineRolls?.find((r) => r.tagIndex === placed.index);
       const media = inlineVoices?.find((v) => v.inlineTagIndex === placed.index)?.media;
       const voice = media ? (
@@ -309,7 +320,7 @@ export function MessageContent({
         <InlineTagView
           tag={placed.tag}
           streaming={streaming}
-          renderBody={renderBody}
+          renderBody={scopedRenderBody}
           roll={roll}
           voice={voice}
           assistantName={assistantName}
@@ -337,20 +348,51 @@ export function MessageContent({
             </LocalFileLink>
           );
         }
+        const { [LIFEUP_OCC_ATTR]: occRaw, ...anchorRest } = rest as AnchorHTMLAttributes<HTMLAnchorElement> & {
+          [LIFEUP_OCC_ATTR]?: string;
+        };
+        if (typeof href === 'string' && isClaimableLifeUpHref(href)) {
+          const pending = messageId === undefined && (streaming || Boolean(localFilePending));
+          if (messageId !== undefined || pending) {
+            const occurrence = typeof occRaw === 'string' && /^\d+$/.test(occRaw) ? Number(occRaw) : 0;
+            return (
+              <LifeUpLink
+                href={href}
+                messageId={messageId}
+                scope={lifeupScope}
+                occurrence={occurrence}
+                pending={pending}
+                anchorProps={anchorRest}
+              >
+                {children}
+              </LifeUpLink>
+            );
+          }
+        }
         return (
-          <a href={href} {...rest}>
+          <a href={href} {...anchorRest}>
             {children}
           </a>
         );
       },
     };
-  }, [conversationId, messageId, localFilePending, tags, streaming, inlineRolls, inlineVoices, assistantName]);
+  }, [
+    conversationId,
+    messageId,
+    localFilePending,
+    tags,
+    streaming,
+    inlineRolls,
+    inlineVoices,
+    assistantName,
+    lifeupScope,
+  ]);
 
   return (
     <div className="app-md">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath, remarkLocalFileLinks]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, RAW_HTML_SCHEMA], rehypeHighlight, rehypeKatex]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, RAW_HTML_SCHEMA], rehypeLifeUpIndex, rehypeHighlight, rehypeKatex]}
         urlTransform={urlTransform}
         components={components}
       >

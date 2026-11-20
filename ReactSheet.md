@@ -2083,6 +2083,7 @@ Collection GC / recovery jobs 会直接查询这些表；缺表必须阻止启�
 - 前端必须把它渲染为 **href 原样保留**的 `<a>`，点击交给系统唤起人升 App。
 - 只额外放行 `lifeup` 协议，其余协议的过滤行为不变。
 - 本轮出现的端点：`add_task`、`reward`、`toast`。参数值已按 RFC 3986 百分号编码（空格为 `%20`），前端不要二次编码或解码。
+- **前端本地一次性领取（#138，纯前端）**：持久化助手消息内的非白名单 `lifeup://api/<method>` 链接（`goto`、`toast`、`query`、`query_skill`、`query_skill_group` 放行可重复点）在首次点击时同步记录到本地 `localStorage`（`exo:v4:lifeup-claims`），之后显示为「已领取 · 时间」并提供行内二次确认「重新打开」兜底；流式输出尚未落库时先显示「回复完成后可领取」。不改动后端接口与消息读模型。
 
 ## 附录 A — Typed Error Shape (§P1-11 commit 6)
 
