@@ -160,7 +160,7 @@ describe('#74 collect menu (D1 / D2)', () => {
 
     const dialog = within(screen.getByRole('dialog', { name: '收藏附件' }));
     expect(dialog.getByText('生成的图片')).toBeTruthy();
-    fireEvent.change(dialog.getByLabelText('附言（可选）'), { target: { value: '  好看  ' } });
+    fireEvent.change(dialog.getByLabelText('收藏理由（可选）'), { target: { value: '  好看  ' } });
     fireEvent.click(dialog.getByRole('button', { name: '确认收藏' }));
 
     expect(await dialog.findByText('已加入收藏')).toBeTruthy();
@@ -189,6 +189,41 @@ describe('#74 collect menu (D1 / D2)', () => {
 
     expect(await dialog.findByText('该附件已在收藏中，已记录再次收藏')).toBeTruthy();
     expect(sent).toEqual([{ source: { type: 'attachment', provenance_id: 'a1b2-uuid' } }]);
+  });
+
+  it('supports optional title and description on assistant_artifact while omitting blank description', async () => {
+    const sent = capturePost(201, { id: 32, collect_outcome: 'created' });
+    renderTimeline([
+      message({
+        id: 5,
+        role: 'assistant',
+        presentations: presentations([wirePresentation(12, 'voice', true)]),
+      }),
+    ]);
+
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: '语音消息 · 0:01' }));
+
+    const dialog = within(screen.getByRole('dialog', { name: '收藏附件' }));
+    const titleInput = dialog.getByLabelText('标题（可选）');
+    const descInput = dialog.getByLabelText('描述（可选）');
+    const reasonInput = dialog.getByLabelText('收藏理由（可选）');
+    expect(descInput).toHaveAttribute('placeholder', expect.stringContaining('留空则保留自动提取的描述'));
+
+    fireEvent.change(titleInput, { target: { value: '  晚安语音  ' } });
+    fireEvent.change(descInput, { target: { value: '   ' } });
+    fireEvent.change(reasonInput, { target: { value: '  温柔  ' } });
+    fireEvent.click(dialog.getByRole('button', { name: '确认收藏' }));
+
+    expect(await dialog.findByText('已加入收藏')).toBeTruthy();
+    expect(sent).toEqual([
+      {
+        source: { type: 'assistant_artifact', artifact_id: 12 },
+        title: '晚安语音',
+        collection_context: '温柔',
+      },
+    ]);
+    expect('description' in sent[0]).toBe(false);
   });
 
   it('cancel sends nothing; a failure shows the backend error and never success', async () => {

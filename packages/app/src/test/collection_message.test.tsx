@@ -182,8 +182,8 @@ describe('V4 Message Collect UI & Modal (Issue #32 Step 1B)', () => {
     // Verbatim quotation is rendered inside blockquote
     expect(dialog).toHaveTextContent('Keep this canonical text!');
 
-    // Type optional note
-    const noteInput = screen.getByLabelText('附言（可选）');
+    // Type optional reason
+    const noteInput = screen.getByLabelText('收藏理由（可选）');
     fireEvent.change(noteInput, { target: { value: 'Important user remark' } });
 
     // Submit
@@ -398,5 +398,84 @@ describe('V4 Message Collect UI & Modal (Issue #32 Step 1B)', () => {
   it('keeps the collect action visible at rest: no hover-only reveal rule (#72 U3)', () => {
     const css = loadShellCss();
     expect(css).not.toMatch(/app-msg-action-btn--collect/);
+  });
+
+  it('orders title and description before reason, submits all optional metadata, enforces 500-char limit, and resets across messages', async () => {
+    const sent: Record<string, unknown>[] = [];
+    installFetch([
+      {
+        test: '/api/collection/items/',
+        method: 'POST',
+        handler: async (_url, init) => {
+          sent.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ id: 44, collect_outcome: 'created' }, 201);
+        },
+      },
+    ]);
+
+    const messages: MessageView[] = [
+      makeMessage({ id: 401, role: 'assistant', content: '  Untrimmed body  ' }),
+      makeMessage({ id: 402, role: 'assistant', content: 'Second body' }),
+    ];
+
+    render(
+      <MessageTimeline
+        messages={messages}
+        hasOlder={false}
+        loadingMore={false}
+        onLoadMore={() => {}}
+      />,
+    );
+
+    const triggers = screen.getAllByRole('button', { name: '收藏此条消息' });
+    openCollectBody(triggers[0]);
+
+    const titleInput = screen.getByLabelText('标题（可选）') as HTMLInputElement;
+    const descInput = screen.getByLabelText('描述（可选）') as HTMLTextAreaElement;
+    const reasonInput = screen.getByLabelText('收藏理由（可选）') as HTMLTextAreaElement;
+
+    // Verify field hierarchy in DOM order: title -> description -> reason
+    expect(titleInput.compareDocumentPosition(descInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(descInput.compareDocumentPosition(reasonInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Over 500 chars blocks submission with counter warning
+    fireEvent.change(descInput, { target: { value: 'a'.repeat(501) } });
+    expect(descInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('501 / 500，超出上限')).toBeInTheDocument();
+    const submitBtn = screen.getByRole('button', { name: '确认收藏' });
+    expect(submitBtn).toBeDisabled();
+    fireEvent.click(submitBtn);
+    expect(sent).toHaveLength(0);
+
+    // Valid values submit cleanly
+    fireEvent.change(titleInput, { target: { value: '  列车随记  ' } });
+    fireEvent.change(descInput, { target: { value: '  窗外风景  ' } });
+    fireEvent.change(reasonInput, { target: { value: '  记住这一刻  ' } });
+    expect(descInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.getByText('4 / 500')).toBeInTheDocument();
+    expect(submitBtn).toBeEnabled();
+
+    fireEvent.click(submitBtn);
+    expect(await screen.findByText('已加入收藏')).toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        source: {
+          type: 'message',
+          message_id: 401,
+          text: '  Untrimmed body  ',
+        },
+        title: '列车随记',
+        description: '窗外风景',
+        collection_context: '记住这一刻',
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: '完成' }));
+
+    // Opening modal for a different message resets all three fields
+    openCollectBody(triggers[1]);
+    expect((screen.getByLabelText('标题（可选）') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('描述（可选）') as HTMLTextAreaElement).value).toBe('');
+    expect((screen.getByLabelText('收藏理由（可选）') as HTMLTextAreaElement).value).toBe('');
   });
 });

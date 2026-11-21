@@ -630,6 +630,16 @@
   color: var(--v4-danger);
 }
 
+.app-field-count {
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  color: var(--v4-text-mute);
+  align-self: flex-end;
+}
+
+.app-field-count.is-over {
+  color: var(--v4-danger);
+}
+
 .app-radio-group {
   display: flex;
   flex-direction: column;

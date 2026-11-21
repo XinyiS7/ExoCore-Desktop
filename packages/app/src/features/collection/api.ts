@@ -57,7 +57,8 @@ export class CollectionApiError extends AppApiError {
  * Contract requirements (Issue #32 Step 1B):
  * - Endpoint: POST /api/collection/items/ (strictly preserve trailing slash)
  * - Source text: canonical MessageView.content verbatim (NEVER trim or rewrite)
- * - Note: optional collection_context (sent if non-empty)
+ * - Optional metadata: title, description, collection_context (trimmed and sent only if non-empty,
+ *   so omitting description preserves backend assistant_artifact auto-prefill)
  */
 export async function collectMessage(input: CollectMessageInput): Promise<CollectMessageResult> {
   const payload: CollectMessagePayload = {
@@ -68,19 +69,38 @@ export async function collectMessage(input: CollectMessageInput): Promise<Collec
     },
   };
 
-  return postCollect(payload, input.context);
+  return postCollect(payload, {
+    title: input.title,
+    description: input.description,
+    context: input.context,
+  });
 }
 
 /** Collect a user attachment or an AI artifact (#74); same outcome contract as messages. */
 export async function collectSource(input: CollectSourceInput): Promise<CollectMessageResult> {
-  return postCollect({ source: input.source }, input.context);
+  return postCollect(
+    { source: input.source },
+    {
+      title: input.title,
+      description: input.description,
+      context: input.context,
+    },
+  );
 }
 
 async function postCollect(
   payload: CollectMessagePayload,
-  context: string | undefined,
+  metadata: { title?: string; description?: string; context?: string },
 ): Promise<CollectMessageResult> {
-  const trimmedContext = context?.trim();
+  const trimmedTitle = metadata.title?.trim();
+  if (trimmedTitle) {
+    payload.title = trimmedTitle;
+  }
+  const trimmedDescription = metadata.description?.trim();
+  if (trimmedDescription) {
+    payload.description = trimmedDescription;
+  }
+  const trimmedContext = metadata.context?.trim();
   if (trimmedContext) {
     payload.collection_context = trimmedContext;
   }

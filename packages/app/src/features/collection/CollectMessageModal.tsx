@@ -3,6 +3,7 @@ import { Bookmark, Check, Info, X } from 'lucide-react';
 import { useDialogA11y } from '../chat/dialogA11y';
 import type { MessageView } from '../chat/types';
 import { collectMessage, collectSource } from './api';
+import { DESCRIPTION_LIMIT } from './presentation';
 import type { CollectMessageResult, CollectOutcome, CollectSource } from './types';
 
 export interface CollectMessageModalProps {
@@ -19,7 +20,8 @@ export interface CollectMessageModalProps {
  *
  * Rules (Issue #32 Step 1B):
  * - Sends canonical MessageView.content verbatim, NEVER trimmed or rewritten.
- * - Note is optional; non-empty note is sent as collection_context.
+ * - Optional title, description (omitted when empty to preserve assistant_artifact prefill,
+ *   capped at DESCRIPTION_LIMIT), and collection_context (收藏理由).
  * - Duplicate submission is prevented while the request is in flight.
  * - Success feedback differentiates created vs already_collected.
  * - Does not promise reading collect counts or comments; no filled-state.
@@ -32,6 +34,8 @@ export function CollectMessageModal({
   onClose,
   onSuccess,
 }: CollectMessageModalProps) {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +53,8 @@ export function CollectMessageModal({
   const sourceKey = source?.key;
   useEffect(() => {
     if (isOpen && targetId !== undefined) {
+      setTitle('');
+      setDescription('');
       setNote('');
       setError(null);
       setOutcome(null);
@@ -61,18 +67,30 @@ export function CollectMessageModal({
     return null;
   }
 
+  const descriptionLength = description.trim().length;
+  const descriptionTooLong = descriptionLength > DESCRIPTION_LIMIT;
+  const isAssistantArtifact = source?.source.type === 'assistant_artifact';
+  const inputsDisabled = submitting || outcome !== null;
+
   const handleSubmit = async () => {
-    if (submittingRef.current || submitting || outcome !== null) return;
+    if (submittingRef.current || submitting || outcome !== null || descriptionTooLong) return;
     submittingRef.current = true;
     setSubmitting(true);
     setError(null);
 
     try {
       const result = source
-        ? await collectSource({ source: source.source, context: note })
+        ? await collectSource({
+            source: source.source,
+            title,
+            description,
+            context: note,
+          })
         : await collectMessage({
             messageId: targetMessage.id,
             content: targetMessage.content,
+            title,
+            description,
             context: note,
           });
       setOutcome(result.collectOutcome);
@@ -127,7 +145,7 @@ export function CollectMessageModal({
                 style={{
                   margin: '4px 0',
                   fontSize: '13px',
-                  maxHeight: '120px',
+                  maxHeight: '88px',
                   overflowY: 'auto',
                   whiteSpace: 'pre-wrap',
                   wordBreak: 'break-word',
@@ -139,17 +157,61 @@ export function CollectMessageModal({
           )}
 
           <div className="app-field">
+            <label htmlFor="collect-title-input" className="app-field-label">
+              标题（可选）
+            </label>
+            <input
+              id="collect-title-input"
+              type="text"
+              className="app-input"
+              maxLength={255}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="给这件藏品起个标题（可选）…"
+              disabled={inputsDisabled}
+            />
+          </div>
+
+          <div className="app-field">
+            <label htmlFor="collect-description-input" className="app-field-label">
+              描述（可选）
+            </label>
+            <textarea
+              id="collect-description-input"
+              className="app-input"
+              rows={3}
+              value={description}
+              aria-describedby="collect-description-count"
+              aria-invalid={descriptionTooLong}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={
+                isAssistantArtifact
+                  ? '客观描述这件藏品（留空则保留自动提取的描述）…'
+                  : '客观描述这件藏品的内容（可选）…'
+              }
+              disabled={inputsDisabled}
+            />
+            <span
+              id="collect-description-count"
+              className={`app-field-count${descriptionTooLong ? ' is-over' : ''}`}
+            >
+              {descriptionLength} / {DESCRIPTION_LIMIT}
+              {descriptionTooLong ? '，超出上限' : ''}
+            </span>
+          </div>
+
+          <div className="app-field">
             <label htmlFor="collect-note-input" className="app-field-label">
-              附言（可选）
+              收藏理由（可选）
             </label>
             <textarea
               id="collect-note-input"
               className="app-input"
-              rows={3}
+              rows={2}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="添加附言或备注（可选）…"
-              disabled={submitting || outcome !== null}
+              placeholder="记下为什么想收藏它（可选）…"
+              disabled={inputsDisabled}
             />
           </div>
 
@@ -191,7 +253,7 @@ export function CollectMessageModal({
                 type="button"
                 className="app-btn app-btn-primary"
                 onClick={() => void handleSubmit()}
-                disabled={submitting}
+                disabled={submitting || descriptionTooLong}
               >
                 {submitting ? '收藏中…' : '确认收藏'}
               </button>

@@ -17,6 +17,8 @@ export type CollectSource =
 
 export interface CollectMessagePayload {
   source: CollectMessageSource | CollectSource;
+  title?: string;
+  description?: string;
   collection_context?: string;
 }
 
@@ -27,11 +29,15 @@ export interface CollectMessageInput {
    * MUST NEVER be trimmed or rewritten (backend uses exact equality to determine full message scope).
    */
   content: string;
+  title?: string;
+  description?: string;
   context?: string;
 }
 
 export interface CollectSourceInput {
   source: CollectSource;
+  title?: string;
+  description?: string;
   context?: string;
 }
 

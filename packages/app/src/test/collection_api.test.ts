@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { collectMessage, CollectionApiError } from '../features/collection/api';
+import { collectMessage, collectSource, CollectionApiError } from '../features/collection/api';
 import { installFetch, jsonResponse } from './helpers';
 
 describe('V4 Collection API adapter (Issue #32 Step 1B)', () => {
@@ -87,6 +87,85 @@ describe('V4 Collection API adapter (Issue #32 Step 1B)', () => {
       },
     });
     expect(capturedBody?.collection_context).toBeUndefined();
+  });
+
+  it('sends trimmed title, description, and collection_context alongside verbatim text', async () => {
+    const rawContent = '  Exact message body  ';
+    let capturedBody = null as Record<string, unknown> | null;
+
+    installFetch([
+      {
+        test: '/api/collection/items/',
+        method: 'POST',
+        handler: async (_url, init) => {
+          capturedBody = JSON.parse(String(init?.body));
+          return jsonResponse({ id: 21, collect_outcome: 'created' }, 201);
+        },
+      },
+    ]);
+
+    await collectMessage({
+      messageId: 203,
+      content: rawContent,
+      title: '  Train Note  ',
+      description: '  Objective summary  ',
+      context: '  Loved this phrasing  ',
+    });
+
+    expect(capturedBody).toEqual({
+      source: {
+        type: 'message',
+        message_id: 203,
+        text: rawContent,
+      },
+      title: 'Train Note',
+      description: 'Objective summary',
+      collection_context: 'Loved this phrasing',
+    });
+  });
+
+  it('omits empty or whitespace-only title and description for messages and sources', async () => {
+    const sent: Record<string, unknown>[] = [];
+
+    installFetch([
+      {
+        test: '/api/collection/items/',
+        method: 'POST',
+        handler: async (_url, init) => {
+          sent.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ id: 22, collect_outcome: 'created' }, 201);
+        },
+      },
+    ]);
+
+    await collectMessage({
+      messageId: 204,
+      content: 'hello',
+      title: '   ',
+      description: ' \n ',
+      context: '',
+    });
+
+    await collectSource({
+      source: { type: 'assistant_artifact', artifact_id: 9 },
+      title: '  Art Title  ',
+      description: '   ',
+      context: '  Nice audio  ',
+    });
+
+    expect(sent[0]).toEqual({
+      source: { type: 'message', message_id: 204, text: 'hello' },
+    });
+    expect('title' in sent[0]).toBe(false);
+    expect('description' in sent[0]).toBe(false);
+    expect('collection_context' in sent[0]).toBe(false);
+
+    expect(sent[1]).toEqual({
+      source: { type: 'assistant_artifact', artifact_id: 9 },
+      title: 'Art Title',
+      collection_context: 'Nice audio',
+    });
+    expect('description' in sent[1]).toBe(false);
   });
 
   it('returns already_collected outcome on repeat collect (HTTP 200)', async () => {
