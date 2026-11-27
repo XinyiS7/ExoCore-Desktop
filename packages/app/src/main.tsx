@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github-dark.css';
+import './styles/fonts-gboard.css';
 import './styles/base.css';
 import './styles/shell.css';
 import './styles/theme-bloodborne.css';

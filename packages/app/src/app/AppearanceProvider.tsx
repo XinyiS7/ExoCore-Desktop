@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useMemo, type ReactNode } from 'react
 import { useTheme } from 'exo-shared/hooks/useTheme';
 import { useFont } from 'exo-shared/hooks/useFont';
 import { AppearanceContext, type AppearanceContextValue } from './appearanceContext';
+import { withGboardFontFallback } from './fontFallback';
 
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const themeState = useTheme();
@@ -53,6 +54,17 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     document.documentElement.setAttribute('data-font-system', fontState.systemFont);
     document.documentElement.setAttribute('data-font-message', fontState.messageFont);
     document.documentElement.setAttribute('data-font-code', fontState.codeFont);
+  }, [fontState.systemFont, fontState.messageFont, fontState.codeFont]);
+
+  // Enrich shared useFont() inline variables with V4 Gboard symbol/emoji fallbacks
+  useEffect(() => {
+    const root = document.documentElement;
+    for (const prop of ['--font-system', '--font-message', '--font-code', '--font-body'] as const) {
+      const current = root.style.getPropertyValue(prop);
+      if (current) {
+        root.style.setProperty(prop, withGboardFontFallback(current));
+      }
+    }
   }, [fontState.systemFont, fontState.messageFont, fontState.codeFont]);
 
   const value = useMemo<AppearanceContextValue>(

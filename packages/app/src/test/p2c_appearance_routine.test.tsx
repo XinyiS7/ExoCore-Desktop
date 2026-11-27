@@ -5,6 +5,7 @@ import {
   MockRoute,
   renderApp,
 } from './helpers';
+import { V4_GBOARD_FALLBACK, withGboardFontFallback } from '../app/fontFallback';
 
 describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notifications', () => {
   const originalFetch = globalThis.fetch;
@@ -339,6 +340,73 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
       expect(defaultClean).toHaveAttribute('aria-checked', 'true');
       expect(document.documentElement.getAttribute('data-theme-pack')).toBeNull();
       expect(localStorage.getItem('exo_theme_pack')).toBeNull();
+    });
+
+    it('enriches root font CSS variables with Gboard symbol and emoji fallbacks before generic keywords', async () => {
+      renderApp(['/settings/appearance']);
+
+      expect(await screen.findByRole('heading', { name: '外观与体验' })).toBeInTheDocument();
+
+      const assertFallbackOrder = (prop: string, primaryFont: string, generic: string) => {
+        const value = document.documentElement.style.getPropertyValue(prop);
+        expect(value).toContain(V4_GBOARD_FALLBACK);
+        const primaryIdx = value.indexOf(primaryFont);
+        const kaomojiIdx = value.indexOf("'ExoCore Kaomoji'");
+        const symbolsIdx = value.indexOf("'Noto Sans Symbols'");
+        const symbols2Idx = value.indexOf("'Noto Sans Symbols 2'");
+        const emojiIdx = value.indexOf("'ExoCore Desktop Emoji'");
+        const genericIdx = value.lastIndexOf(generic);
+        expect(primaryIdx).toBeGreaterThanOrEqual(0);
+        expect(kaomojiIdx).toBeGreaterThan(primaryIdx);
+        expect(symbolsIdx).toBeGreaterThan(kaomojiIdx);
+        expect(symbols2Idx).toBeGreaterThan(symbolsIdx);
+        expect(emojiIdx).toBeGreaterThan(symbols2Idx);
+        expect(genericIdx).toBeGreaterThan(emojiIdx);
+      };
+
+      // Initial defaults: system=sarasa, message=sarasa, code=maple
+      assertFallbackOrder('--font-system', 'Sarasa Gothic Mono', 'monospace');
+      assertFallbackOrder('--font-message', 'Sarasa Gothic Mono', 'monospace');
+      assertFallbackOrder('--font-code', 'TT-黎ミンY10 B', 'monospace');
+      assertFallbackOrder('--font-body', 'Sarasa Gothic Mono', 'monospace');
+
+      for (const prop of ['--font-system', '--font-message', '--font-body'] as const) {
+        const val = document.documentElement.style.getPropertyValue(prop);
+        expect(val.indexOf("'Sarasa Term SC'")).toBeGreaterThan(val.indexOf("'Sarasa Gothic Mono'"));
+        expect(val.indexOf("'LXGW WenKai'")).toBeGreaterThan(val.indexOf("'Sarasa Term SC'"));
+        expect(val.indexOf(V4_GBOARD_FALLBACK)).toBeGreaterThan(val.indexOf("'Sarasa Term SC'"));
+      }
+
+      // Switch system to wenkai (serif generic)
+      const sysGroup = screen.getByRole('radiogroup', { name: '系统界面字体' });
+      fireEvent.click(within(sysGroup).getByRole('radio', { name: /霞鹜文楷/i }));
+      assertFallbackOrder('--font-system', 'LXGW WenKai', 'serif');
+      assertFallbackOrder('--font-body', 'LXGW WenKai', 'serif');
+      const wenkaiSysVal = document.documentElement.style.getPropertyValue('--font-system');
+      expect(wenkaiSysVal.indexOf("'Sarasa Term SC'")).toBeGreaterThan(wenkaiSysVal.indexOf("'Sarasa Gothic Mono'"));
+      expect(wenkaiSysVal.indexOf("'Sarasa Gothic Mono'")).toBeGreaterThan(wenkaiSysVal.indexOf("'LXGW WenKai'"));
+
+      // Switch message to maple
+      const msgGroup = screen.getByRole('radiogroup', { name: '会话正文字体' });
+      fireEvent.click(within(msgGroup).getByRole('radio', { name: /黎ミン|Bloodborne|Maple Mono/i }));
+      assertFallbackOrder('--font-message', 'TT-黎ミンY10 B', 'monospace');
+
+      // Switch code to sarasa
+      const codeGroup = screen.getByRole('radiogroup', { name: '代码与标记字体' });
+      fireEvent.click(within(codeGroup).getByRole('radio', { name: /Sarasa Gothic Mono/i }));
+      assertFallbackOrder('--font-code', 'Sarasa Gothic Mono', 'monospace');
+      const sarasaCodeVal = document.documentElement.style.getPropertyValue('--font-code');
+      expect(sarasaCodeVal.indexOf("'Sarasa Term SC'")).toBeGreaterThan(sarasaCodeVal.indexOf("'Sarasa Gothic Mono'"));
+      expect(sarasaCodeVal.indexOf("'LXGW WenKai'")).toBeGreaterThan(sarasaCodeVal.indexOf("'Sarasa Term SC'"));
+    });
+
+    it('keeps withGboardFontFallback idempotent', () => {
+      const sample = "'Sarasa Gothic Mono', 'LXGW WenKai', monospace";
+      const once = withGboardFontFallback(sample);
+      const twice = withGboardFontFallback(once);
+      expect(twice).toBe(once);
+      expect(once.match(/ExoCore Desktop Emoji/g)).toHaveLength(1);
+      expect(once.match(/Sarasa Term SC/g)).toHaveLength(1);
     });
   });
 
