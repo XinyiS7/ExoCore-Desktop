@@ -45,21 +45,16 @@ function homeRoutes(convs: unknown[]): MockRoute[] {
 afterEach(() => unmockFetch());
 
 describe('App Shell navigation (D1: M1 bottom bar projection)', () => {
-  it('enables Chat, River and Library; remaining future areas are semantic disabled', async () => {
+  it('enables Chat, Home and River in primary navigation', async () => {
     installFetch(homeRoutes([baseConv(1)]));
     renderApp(['/']);
 
     // Bottom bar (mobile projection) + sidebar (desktop projection) both render.
     await screen.findAllByRole('link', { name: 'Chat' });
     const nav = await screen.findByRole('navigation', { name: '主导航' });
-    const disabledGroups = within(nav).getByRole('button', { name: /Groups/ });
-    expect(disabledGroups).toBeDisabled();
-    expect(disabledGroups).toHaveAttribute('aria-disabled', 'true');
-    expect(within(nav).getByText('P2')).toBeTruthy();
-    const riverLink = within(nav).getByRole('link', { name: 'River' });
-    expect(riverLink).toHaveAttribute('href', '/river');
-    expect(within(nav).queryByText('P3')).toBeNull();
-    expect(within(nav).getByRole('link', { name: 'Library' })).toHaveAttribute('href', '/library');
+    expect(within(nav).getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/');
+    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/home');
+    expect(within(nav).getByRole('link', { name: 'River' })).toHaveAttribute('href', '/river');
   });
 
   it('hides the mobile bottom bar inside canonical chat detail (C1)', async () => {

@@ -4,6 +4,7 @@ import { MemoryRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { AppShell } from '../shell/AppShell';
+import { HomePage } from '../features/home/HomePage';
 import { ChatHomePage } from '../features/chat/ChatHomePage';
 import { ConversationPage } from '../features/chat/ConversationPage';
 import { NotFoundPage } from '../features/chat/NotFoundPage';
@@ -206,6 +207,7 @@ export function renderApp(
           <Routes>
             <Route element={<AppShell />}>
               <Route index element={<ChatHomePage />} />
+              <Route path="home" element={<HomePage />} />
               <Route path="chat" element={<Navigate to="/" replace />} />
               <Route path="chat/:conversationId" element={<ConversationPage />} />
               <Route path="agents" element={<AgentHubPage />} />

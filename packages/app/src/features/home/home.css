@@ -1,0 +1,230 @@
+.app-home-shell {
+  max-width: 920px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 28px 20px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.app-home-banner {
+  padding: 22px 24px;
+  border: 1px solid var(--v4-line);
+  border-radius: var(--v4-radius-lg, 14px);
+  background: var(--v4-panel);
+}
+
+.app-home-welcome {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: var(--v4-font-display, inherit);
+  font-size: clamp(24px, 3.6vw, 34px);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--v4-text);
+  line-height: 1.25;
+}
+
+.app-home-name-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.app-home-name-trigger {
+  appearance: none;
+  border: none;
+  border-bottom: 1px dashed color-mix(in srgb, var(--v4-accent) 55%, transparent);
+  background: transparent;
+  padding: 0 2px 1px;
+  font: inherit;
+  color: var(--v4-accent);
+  cursor: pointer;
+  transition: border-color 140ms ease, opacity 140ms ease;
+}
+
+.app-home-name-trigger:hover {
+  border-bottom-color: var(--v4-accent);
+}
+
+.app-home-name-menu .app-more-menu {
+  top: calc(100% + 8px);
+  bottom: auto;
+  left: 0;
+  right: auto;
+  min-width: 176px;
+}
+
+.app-home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.app-home-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app-home-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.app-home-section-title {
+  margin: 0;
+  font-size: calc(12px * var(--exo-font-scale, 1));
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--v4-text-mute);
+}
+
+.app-home-all-link {
+  font-size: calc(12px * var(--exo-font-scale, 1));
+  color: var(--v4-text-dim);
+  text-decoration: none;
+}
+
+.app-home-all-link:hover {
+  color: var(--v4-accent);
+}
+
+.app-home-recent-list,
+.app-home-hub-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.app-home-conv-card,
+.app-home-hub-card {
+  display: flex;
+  text-decoration: none;
+  border: 1px solid var(--v4-line);
+  border-radius: var(--v4-radius-md, 10px);
+  background: var(--v4-panel);
+  color: var(--v4-text);
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+.app-home-conv-card:hover,
+.app-home-hub-card:hover {
+  border-color: var(--v4-line-strong);
+  background: var(--v4-panel-2);
+}
+
+.app-home-conv-card {
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px 15px;
+}
+
+.app-home-conv-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.app-home-conv-name {
+  font-size: calc(14px * var(--exo-font-scale, 1));
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-home-conv-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  color: var(--v4-text-mute);
+}
+
+.app-home-hub-card {
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+}
+
+.app-home-hub-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 8px;
+  background: var(--v4-panel-2);
+  border: 1px solid var(--v4-line);
+  color: var(--v4-accent);
+}
+
+.app-home-hub-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.app-home-hub-label {
+  font-size: calc(14px * var(--exo-font-scale, 1));
+  font-weight: 500;
+}
+
+.app-home-hub-desc {
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  color: var(--v4-text-mute);
+}
+
+.app-home-hub-arrow {
+  color: var(--v4-text-mute);
+  flex-shrink: 0;
+  transition: transform 140ms ease, color 140ms ease;
+}
+
+.app-home-hub-card:hover .app-home-hub-arrow {
+  color: var(--v4-text);
+  transform: translateX(2px);
+}
+
+.app-home-empty {
+  padding: 20px 16px;
+  border: 1px dashed var(--v4-line);
+  border-radius: var(--v4-radius-md, 10px);
+  font-size: calc(13px * var(--exo-font-scale, 1));
+  color: var(--v4-text-mute);
+  text-align: center;
+}
+
+@media (max-width: 767px) {
+  .app-home-shell {
+    padding: 16px 12px 24px;
+    gap: 16px;
+  }
+
+  .app-home-banner {
+    padding: 16px 18px;
+  }
+
+  .app-home-columns {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+}

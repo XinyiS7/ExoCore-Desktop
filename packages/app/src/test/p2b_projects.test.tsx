@@ -521,15 +521,14 @@ describe('P2B Project Conversation lens (single shared cache)', () => {
 // ── Shell projection ───────────────────────────────────────────────────────
 
 describe('P2B shell projection (D8)', () => {
-  it('Project Hub keeps the mobile bottom bar and Chat stays active', async () => {
+  it('Project Hub keeps the mobile bottom bar and Home stays active', async () => {
     installFetch(hubRoutes());
     renderApp(['/projects']);
     await screen.findByRole('list', { name: '项目列表' });
     expect(screen.getByRole('navigation', { name: '主导航' })).toBeTruthy();
-    // D8: Project routes remain in the Chat product area's active state.
-    const chatLinks = screen.getAllByRole('link', { name: 'Chat' });
-    expect(chatLinks.length).toBeGreaterThanOrEqual(1);
-    for (const link of chatLinks) expect(link).toHaveAttribute('aria-current', 'page');
+    const homeLinks = screen.getAllByRole('link', { name: 'Home' });
+    expect(homeLinks.length).toBeGreaterThanOrEqual(1);
+    for (const link of homeLinks) expect(link).toHaveAttribute('aria-current', 'page');
   });
 
   it('Project Detail hides the mobile bottom bar (focused L2)', async () => {
@@ -957,11 +956,11 @@ describe('P2B Project edit', () => {
 
 // ── Chat Home entry ────────────────────────────────────────────────────────
 
-describe('P2B Chat Home entry', () => {
-  it('offers the secondary Project Hub entry and navigates into the canonical Hub', async () => {
+describe('P2B Home entry', () => {
+  it('offers the Project Hub entry on Home and navigates into the canonical Hub', async () => {
     installFetch(hubRoutes());
-    renderApp(['/']);
-    fireEvent.click(await screen.findByRole('link', { name: /项目 Hub/ }));
+    renderApp(['/home']);
+    fireEvent.click(await screen.findByRole('link', { name: /Project Hub/ }));
     expect(await screen.findByRole('heading', { level: 1, name: '项目' })).toBeTruthy();
     expect(await screen.findByRole('list', { name: '项目列表' })).toBeTruthy();
   });

@@ -7,6 +7,7 @@
  * HUD owns all interaction.
  */
 import { useRef } from 'react';
+import { Minus } from 'lucide-react';
 import type { ChatTransport } from '../runtime/types';
 import { useStripFit } from './useStripFit';
 
@@ -80,7 +81,7 @@ export function HudStateStrip({
               aria-label="释放上下文缓存"
               title={cacheReleasing ? '正在释放上下文缓存' : '释放上下文缓存'}
             >
-              −
+              <Minus size={11} strokeWidth={2.2} aria-hidden="true" />
             </button>
           ) : null}
         </span>

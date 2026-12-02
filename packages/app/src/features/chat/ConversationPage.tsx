@@ -54,6 +54,7 @@ import { HudStateStrip } from './hud/HudStateStrip';
 import { useCacheControl } from './control/useCacheControl';
 import { useAura } from './aura/useAura';
 import { AuraStage } from './aura/AuraStage';
+import { SessionSettingTag } from './SessionSettingTag';
 
 /** Distinct invalid-URL state — no request is issued for bad route params. */
 function InvalidConversationState() {
@@ -679,9 +680,13 @@ export function ConversationPage() {
       />
       <header className="app-topbar app-topbar--conversation">
         <div className="app-topbar-row">
-          <Link to={backTarget.path} className="app-back-link">
+          <Link
+            to={backTarget.path}
+            className="app-back-link"
+            aria-label={`返回 ${backTarget.label}`}
+            title={`返回 ${backTarget.label}`}
+          >
             <ArrowLeft size={16} aria-hidden="true" />
-            {backTarget.label}
           </Link>
           <div className="app-topbar-title app-topbar-title--conversation">
             <h1 className="app-h1">
@@ -779,6 +784,11 @@ export function ConversationPage() {
 
       {conversation !== undefined ? (
         <div className="app-scroll-stage">
+          <SessionSettingTag
+            conversation={conversation}
+            isRefetching={conversationQuery.isFetching}
+            onOpenRefetch={() => void conversationQuery.refetch()}
+          />
           {/* The sole timeline scroll owner; the stage stays a passive flex
               wrapper so the floating affordance anchors to the timeline
               viewport bottom, above the actual composer, with no secondary

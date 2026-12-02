@@ -143,9 +143,13 @@ function AgentHeartbeatDetail({ presetId }: { presetId: number }) {
     return (
       <div className="app-page">
         <header className="app-topbar app-topbar--detail">
-          <Link to={`/agents/${presetId}`} className="app-back-link">
+          <Link
+            to={`/agents/${presetId}`}
+            className="app-back-link"
+            aria-label="返回 Taxon Profile"
+            title="返回 Taxon Profile"
+          >
             <ArrowLeft size={16} aria-hidden="true" />
-            Taxon Profile
           </Link>
           <div className="app-topbar-title app-topbar-title--detail">
             <h1 className="app-h1">Heartbeat Ledger</h1>
@@ -163,9 +167,8 @@ function AgentHeartbeatDetail({ presetId }: { presetId: number }) {
     return (
       <div className="app-page">
         <header className="app-topbar app-topbar--detail">
-          <Link to="/agents" className="app-back-link">
+          <Link to="/agents" className="app-back-link" aria-label="返回 Taxon Hub" title="返回 Taxon Hub">
             <ArrowLeft size={16} aria-hidden="true" />
-            Taxon Hub
           </Link>
         </header>
         <div className="app-scroll">
@@ -190,9 +193,13 @@ function AgentHeartbeatDetail({ presetId }: { presetId: number }) {
   return (
     <div className="app-page">
       <header className="app-topbar app-topbar--detail">
-        <Link to={`/agents/${presetId}`} className="app-back-link">
+        <Link
+          to={`/agents/${presetId}`}
+          className="app-back-link"
+          aria-label="返回 Taxon Profile"
+          title="返回 Taxon Profile"
+        >
           <ArrowLeft size={16} aria-hidden="true" />
-          Taxon Profile
         </Link>
         <div className="app-topbar-title app-topbar-title--detail">
           <h1 className="app-h1">Heartbeat Ledger</h1>

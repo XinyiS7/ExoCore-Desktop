@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+} from 'react';
 import { Dices, FilePlus2, ImagePlus, Mic, MicOff, PackageOpen, Send, Snowflake, Square, X } from 'lucide-react';
 import type {
   ChatTurnInput,
@@ -515,6 +524,51 @@ export function ChatComposer({
     }
   };
 
+  const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (editingTarget || attachmentInputDisabled) return;
+    const data = event.clipboardData;
+    if (!data) return;
+
+    const pastedImages: File[] = [];
+    const seen = new Set<string>();
+    const pushImage = (file: File | null) => {
+      if (!file || !file.type.startsWith('image/')) return;
+      const ext = file.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png';
+      const named =
+        file.name && file.name.trim().length > 0
+          ? file
+          : new File([file], `pasted-image-${Date.now()}-${pastedImages.length + 1}.${ext}`, {
+              type: file.type,
+              lastModified: file.lastModified || Date.now(),
+            });
+      const key = `${named.name}:${named.size}:${named.type}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      pastedImages.push(named);
+    };
+
+    if (data.items && data.items.length > 0) {
+      for (const item of Array.from(data.items)) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          pushImage(item.getAsFile());
+        }
+      }
+    }
+    if (pastedImages.length === 0 && data.files && data.files.length > 0) {
+      for (const file of Array.from(data.files)) {
+        pushImage(file);
+      }
+    }
+
+    if (pastedImages.length === 0) return;
+
+    const plainText = data.getData('text/plain');
+    if (!plainText) {
+      event.preventDefault();
+    }
+    void compose.addFiles(pastedImages);
+  };
+
   const recordToggle = () => {
     if (recorder.status === 'recording') {
       recorder.stop();
@@ -702,6 +756,7 @@ export function ChatComposer({
             }}
             onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
             onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
             onCompositionStart={() => {
               isComposingRef.current = true;
             }}

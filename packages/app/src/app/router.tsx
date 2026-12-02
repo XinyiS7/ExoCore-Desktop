@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppShell } from '../shell/AppShell';
 import { RouteErrorFallback } from '../shared/ErrorBoundary';
+import { HomePage } from '../features/home/HomePage';
 import { ChatHomePage } from '../features/chat/ChatHomePage';
 import { ConversationPage } from '../features/chat/ConversationPage';
 import { NotFoundPage } from '../features/chat/NotFoundPage';
@@ -34,6 +35,8 @@ export const router = createBrowserRouter(
       children: [
         // Chat Home is the package root.
         { index: true, element: <ChatHomePage /> },
+        // Home overview whiteboard (Welcome + recent 4 + Hubs).
+        { path: 'home', element: <HomePage /> },
         // /chat without an ID redirects to Chat Home.
         { path: 'chat', element: <Navigate to="/" replace /> },
         // Canonical conversation detail.

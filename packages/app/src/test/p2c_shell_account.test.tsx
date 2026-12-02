@@ -104,11 +104,11 @@ describe('Phase 2C CP C-1 — Shell, Routes, Title & Account', () => {
       expect(container.querySelector('.app-bottombar')).toBeNull();
       expect(container.querySelector('.app-main--bb')).toBeNull();
 
-      // Direct-open back link to Chat exists
+      // Direct-open back link to Chat exists (icon-only arrow with accessible label)
       const backLink = container.querySelector<HTMLAnchorElement>('a.app-back-link');
       expect(backLink).not.toBeNull();
       expect(backLink).toHaveAttribute('href', '/');
-      expect(backLink).toHaveTextContent('Chat');
+      expect(backLink).toHaveAttribute('aria-label', '返回 Chat');
     });
 
     it('activates Account item in MoreMenu while keeping Settings and Notifications disabled', async () => {

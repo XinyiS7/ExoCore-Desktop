@@ -24,6 +24,8 @@ import type {
   MessageRow,
   MessageView,
   ProjectRow,
+  SessionPromptRevisionView,
+  SessionReloadView,
   TheaterDocumentsState,
   TheaterDocumentView,
   VoiceProjection,
@@ -134,6 +136,8 @@ function normalizeConversationRow(rawRow: unknown): ConversationSummary {
     isPrime: row.is_prime,
     tags: readTagNames(row.tags),
     sessionPrompt: typeof row.session_prompt === 'string' ? row.session_prompt : '',
+    sessionPromptRevision: normalizeSessionPromptRevision(rawRow.session_prompt_revision),
+    sessionReload: normalizeSessionReload(rawRow.session_reload),
     pins: normalizePins(rawRow.inline_state),
     block: normalizeBlock(rawRow.inline_state),
     staged: normalizeStaged(rawRow.inline_state),
@@ -142,6 +146,57 @@ function normalizeConversationRow(rawRow: unknown): ConversationSummary {
 }
 
 const isInt = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value);
+
+/** `session_prompt_revision` (#122): latest prompt edit metadata, null when absent or malformed. */
+export function normalizeSessionPromptRevision(raw: unknown): SessionPromptRevisionView | null {
+  if (!isRecord(raw)) return null;
+  if (
+    !isInt(raw.id) ||
+    typeof raw.modified_by !== 'string' ||
+    typeof raw.modified_at !== 'string' ||
+    typeof raw.before !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    modifiedBy: raw.modified_by,
+    modifiedAt: raw.modified_at,
+    before: raw.before,
+  };
+}
+
+/** `session_reload` (#122): pending reload reservation, null when absent or malformed. */
+export function normalizeSessionReload(raw: unknown): SessionReloadView | null {
+  if (!isRecord(raw)) return null;
+  if (
+    !isInt(raw.id) ||
+    !isInt(raw.version) ||
+    typeof raw.status !== 'string' ||
+    typeof raw.requested_by !== 'string' ||
+    typeof raw.requested_at !== 'string' ||
+    typeof raw.created_at !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    version: raw.version,
+    status: raw.status,
+    reason: typeof raw.reason === 'string' ? raw.reason : null,
+    requestedBy: raw.requested_by,
+    requestedAt: raw.requested_at,
+    createdAt: raw.created_at,
+    cancelledAt: typeof raw.cancelled_at === 'string' ? raw.cancelled_at : null,
+    consumedAt: typeof raw.consumed_at === 'string' ? raw.consumed_at : null,
+    consumedPath: typeof raw.consumed_path === 'string' ? raw.consumed_path : null,
+    oldGeneration: isInt(raw.old_generation) ? raw.old_generation : null,
+    newGeneration: isInt(raw.new_generation) ? raw.new_generation : null,
+    instructionsChanged: typeof raw.instructions_changed === 'boolean' ? raw.instructions_changed : null,
+    lastFailureCode: typeof raw.last_failure_code === 'string' ? raw.last_failure_code : null,
+    lastFailedAt: typeof raw.last_failed_at === 'string' ? raw.last_failed_at : null,
+  };
+}
 
 /** `inline_state.pins` (#130 CP2); malformed items are dropped, absent state = no pins. */
 export function normalizePins(state: unknown): ConversationPinView[] {
@@ -438,7 +493,7 @@ export async function setPrimeConversation(id: number): Promise<ConversationSumm
   return normalizeConversationRow(raw);
 }
 
-/** PATCH /api/agents/conversations/<id>/ with { tags, session_prompt } (#96). */
+/** PATCH /api/agents/conversations/<id>/ with { tags, session_prompt } (#96, #122). */
 export async function updateConversationSettings(
   id: number,
   input: ConversationSettingsInput,
@@ -451,6 +506,44 @@ export async function updateConversationSettings(
     throw contractError('会话设定接口返回格式异常', raw);
   }
   return normalizeConversationRow(raw);
+}
+
+// ── Session reload reservation (#122) ────────────────────────────────────
+
+const sessionReloadPath = (id: number) => `/api/agents/conversations/${id}/session-reload/`;
+
+/** POST /api/agents/conversations/<id>/session-reload/ — book next-turn reload. */
+export async function requestSessionReload(
+  id: number,
+  reason?: string | null,
+): Promise<{ reload: SessionReloadView; created: boolean }> {
+  const body = reason !== undefined && reason !== null && reason.trim() !== '' ? { reason } : {};
+  const raw = await apiFetch(sessionReloadPath(id), {
+    method: 'POST',
+    body,
+  });
+  const reload = isRecord(raw) ? normalizeSessionReload(raw.reload) : null;
+  if (!isRecord(raw) || !reload || typeof raw.created !== 'boolean') {
+    throw contractError('会话重载预约接口返回格式异常', raw);
+  }
+  return { reload, created: raw.created };
+}
+
+/** DELETE /api/agents/conversations/<id>/session-reload/ — cancel pending reload. */
+export async function cancelSessionReload(id: number): Promise<{ cancelled: SessionReloadView }> {
+  const raw = await apiFetch(sessionReloadPath(id), { method: 'DELETE' });
+  const cancelled = isRecord(raw) ? normalizeSessionReload(raw.cancelled) : null;
+  if (!isRecord(raw) || !cancelled) {
+    throw contractError('撤回会话重载接口返回格式异常', raw);
+  }
+  return { cancelled };
+}
+
+export function sessionReloadErrorMessage(body: unknown): string | null {
+  if (!isRecord(body)) return null;
+  if (typeof body.message === 'string' && body.message.trim()) return body.message;
+  if (typeof body.error === 'string' && body.error.trim()) return body.error;
+  return null;
 }
 
 // ── Theater documents (#128, ReactSheet §1.2.1) ──────────────────────────

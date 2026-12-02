@@ -79,8 +79,18 @@
 
 **PATCH /api/agents/conversations/<pk>/** — name / project / archive / `is_prime` / `tags` / `session_prompt`
 - `tags` 为整体替换（`[]` 清空）；冲突 400 时原 tag 保持不变。
+- `session_prompt` 经 `SessionPromptService` 写入（Web 侧固定署名 `Alicia`），文本变化时生成 `SessionPromptRevision` 并失效当前会话 ContextCache；响应走详情序列化器返回最新 `session_prompt_revision` 与 `session_reload`。
 - `{"is_prime": true}`：仅接受唯一 G045 所属 Conversation；旧 Prime 清除与目标设置是一个原子结果（排他转移）；重复设置当前 Prime 幂等；成功响应目标 `is_prime=true`。
 - `{"is_prime": false}`：`400`（Prime 不能清空，只能转移）；非 JSON boolean 同样 `400`。
+
+**Session Prompt 变更留痕与会话重载预约（#122，additive）**
+- `GET / PATCH /api/agents/conversations/<pk>/`（详情端点）additive 返回：
+  - `session_prompt_revision`: `{ id: number; modified_by: string; modified_at: string; before: string } | null`（最新一条变更记录；未曾修改过为 `null`）。
+  - `session_reload`: `{ id, version, status, reason, requested_by, requested_at, created_at, cancelled_at, consumed_at, consumed_path, old_generation, new_generation, instructions_changed, last_failure_code, last_failed_at } | null`（当前 `pending` 重载预约，无待生效预约为 `null`）。
+- **GET /api/agents/conversations/<pk>/session-reload/** — 查询 `{ pending, history }`。
+- **POST /api/agents/conversations/<pk>/session-reload/** — 请求体可选 `{ "reason": string | null }`（Web 侧固定以 `Alicia` 署名预约）；返回 `{ reload, created }`。
+- **DELETE /api/agents/conversations/<pk>/session-reload/** — 撤回当前 `pending` 预约；返回 `{ cancelled }`；无 pending 时返回 `409 {"code": "no_pending_reload", "message": "没有可撤回的刷新预约"}`。
+- 前端会话页「设」挂牌读取 `session_prompt_revision` 对比本地已读水位点亮/消除小红点，打开浮层触发 detail refetch（带草稿防覆盖保护），并在浮层内展示署名、行级变更对比及 Reload/Cancel 控制区。
 
 **DELETE /api/agents/conversations/<pk>/**
 - `204 No Content`: 物理删除成功（空响应体）。Django CASCADE 处理 Message/HistoryChunk/SessionAttachment 元数据；MemoryPlasmid SET_NULL 脱钩保留；物理附件文件留存。

@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Bell, Settings, User } from 'lucide-react';
 import { useUserAvatar } from '../shared/userAvatar';
-import { isChatActive, isLibraryActive, NAV_ITEMS, type NavItem } from './navigation';
+import { isChatActive, isHomeActive, isRiverActive, NAV_ITEMS, type NavItem } from './navigation';
 import { useNotifications } from '../features/notifications/notificationContext';
 
 /**
  * Desktop sidebar + mobile bottom bar projections of the one canonical
- * navigation data (Plan Task 4.2; D1 = D-A + M1 + X1).
+ * navigation data (Chat | Home | River).
  */
 
 function NavItemRow({ item }: { item: NavItem }) {
@@ -17,7 +17,8 @@ function NavItemRow({ item }: { item: NavItem }) {
   if (item.enabled && item.to !== undefined) {
     const active =
       (item.id === 'chat' && isChatActive(pathname)) ||
-      (item.id === 'library' && isLibraryActive(pathname));
+      (item.id === 'home' && isHomeActive(pathname)) ||
+      (item.id === 'river' && isRiverActive(pathname));
     return (
       <Link
         to={item.to}
@@ -75,7 +76,16 @@ const MORE_ITEMS: MoreMenuItemDef[] = [
   { label: '通知', icon: Bell, to: '/settings/notifications', enabled: true },
 ];
 
-export function MoreMenu({ className }: { className?: string }) {
+export function MoreMenu({
+  className,
+  triggerLabel,
+  triggerClassName,
+}: {
+  className?: string;
+  /** When set, renders a text trigger (e.g. Home welcome name) instead of the avatar button. */
+  triggerLabel?: string;
+  triggerClassName?: string;
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -114,13 +124,15 @@ export function MoreMenu({ className }: { className?: string }) {
       <button
         ref={triggerRef}
         type="button"
-        className="app-avatar-btn"
+        className={triggerLabel ? (triggerClassName ?? 'app-more-text-trigger') : 'app-avatar-btn'}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="更多菜单"
+        aria-label={triggerLabel ? `${triggerLabel} — 打开账号与设置菜单` : '更多菜单'}
         onClick={() => setOpen((v) => !v)}
       >
-        {avatarUrl && !imgError ? (
+        {triggerLabel ? (
+          triggerLabel
+        ) : avatarUrl && !imgError ? (
           <img
             src={avatarUrl}
             alt="用户头像"

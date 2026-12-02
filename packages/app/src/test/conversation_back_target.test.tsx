@@ -70,21 +70,21 @@ afterEach(() => {
 describe('conversation strict-parent back link (#72 U2)', () => {
   it('returns to Chat Home when entered from Chat Home', async () => {
     await enterConversationFrom('/');
-    expect(screen.getByRole('link', { name: 'Chat Home' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: '返回 Chat Home' })).toHaveAttribute('href', '/');
   });
 
   it('returns to the Agent Profile by name when entered from it', async () => {
     await enterConversationFrom('/agents/5');
     const back = document.querySelector('.app-back-link');
     expect(back).toHaveAttribute('href', '/agents/5');
-    expect(back).toHaveTextContent('Ecki');
+    expect(back).toHaveAttribute('aria-label', '返回 Ecki');
   });
 
   it('returns to the Project Detail by name when entered from it', async () => {
     await enterConversationFrom('/projects/7');
     const back = document.querySelector('.app-back-link');
     expect(back).toHaveAttribute('href', '/projects/7');
-    expect(back).toHaveTextContent('Alpha');
+    expect(back).toHaveAttribute('aria-label', '返回 Alpha');
   });
 
   it('falls back to Chat Home on a direct link', async () => {
@@ -93,6 +93,6 @@ describe('conversation strict-parent back link (#72 U2)', () => {
     await screen.findByRole('heading', { name: 'conv 1' });
     const back = document.querySelector('.app-back-link');
     expect(back).toHaveAttribute('href', '/');
-    expect(back).toHaveTextContent('Chat Home');
+    expect(back).toHaveAttribute('aria-label', '返回 Chat Home');
   });
 });

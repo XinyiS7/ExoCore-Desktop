@@ -247,9 +247,8 @@ function ProjectDetail({ projectId }: { projectId: number }) {
   return (
     <div className="app-page">
       <header className="app-topbar app-topbar--detail">
-        <Link to="/projects" className="app-back-link">
+        <Link to="/projects" className="app-back-link" aria-label="返回项目 Hub" title="返回项目 Hub">
           <ArrowLeft size={16} aria-hidden="true" />
-          项目 Hub
         </Link>
         <div className="app-topbar-title app-topbar-title--detail">
           <h1 className="app-h1">项目详情</h1>

@@ -354,15 +354,23 @@
 .app-back-link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  border-radius: 6px;
   color: var(--v4-text-dim);
   text-decoration: none;
   font-size: calc(12.5px * var(--exo-font-scale, 1));
   white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 140ms ease, background-color 140ms ease;
 }
 
 .app-back-link:hover {
   color: var(--v4-text);
+  background: var(--v4-panel-2);
 }
 
 /* Detail pages keep back · title · more operable on narrow screens instead
@@ -2547,8 +2555,11 @@ a.app-att-filecard {
   padding: 0;
   background: var(--v4-panel-2);
   color: var(--v4-text-dim);
-  font-size: calc(16px * var(--exo-font-scale, 1));
-  line-height: 1;
+  line-height: 0;
+}
+
+.v4-strip-cache-release svg {
+  display: block;
 }
 
 .v4-strip-cache-release:hover:not(:disabled) {

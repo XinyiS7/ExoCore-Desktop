@@ -1863,7 +1863,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       expect(screen.getByRole('button', { name: '打开项目文件' })).toBeInTheDocument();
     });
 
-    it('renders Agent Hub and Project Hub entries as distinct app-btn buttons on Chat Home', async () => {
+    it('renders Taxon Hub and Project Hub entries on Home', async () => {
       installFetch([
         {
           test: '/api/agents/conversations/',
@@ -1885,20 +1885,16 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
               },
             ]),
         },
+        { test: '/api/agents/presets/', handler: () => jsonResponse([]) },
       ]);
 
-      renderApp(['/']);
+      renderApp(['/home']);
 
-      await screen.findByText('最近会话 · V4 P1A');
-      const agentHubLink = screen.getByRole('link', { name: /Taxon Hub/ });
+      const agentHubLink = await screen.findByRole('link', { name: /Taxon Hub/ });
       expect(agentHubLink.getAttribute('href')).toBe('/agents');
-      expect(agentHubLink).toHaveClass('app-btn');
-      expect(agentHubLink).not.toHaveClass('app-btn-ghost');
 
-      const projectHubLink = screen.getByRole('link', { name: /项目 Hub/ });
+      const projectHubLink = screen.getByRole('link', { name: /Project Hub/ });
       expect(projectHubLink.getAttribute('href')).toBe('/projects');
-      expect(projectHubLink).toHaveClass('app-btn');
-      expect(projectHubLink).not.toHaveClass('app-btn-ghost');
     });
   });
 });

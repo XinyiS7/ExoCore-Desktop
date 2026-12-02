@@ -48,6 +48,31 @@ export interface ConversationRow {
   /** #96 session tags (canonical names) and hand-written session prompt. */
   tags?: string[];
   session_prompt?: string;
+  /** #122 latest session_prompt revision metadata (detail endpoint only). */
+  session_prompt_revision?: {
+    id: number;
+    modified_by: string;
+    modified_at: string;
+    before: string;
+  } | null;
+  /** #122 pending session reload reservation (detail endpoint only). */
+  session_reload?: {
+    id: number;
+    version: number;
+    status: string;
+    reason: string | null;
+    requested_by: string;
+    requested_at: string;
+    created_at: string;
+    cancelled_at: string | null;
+    consumed_at: string | null;
+    consumed_path: string | null;
+    old_generation: number | null;
+    new_generation: number | null;
+    instructions_changed: boolean | null;
+    last_failure_code: string | null;
+    last_failed_at: string | null;
+  } | null;
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'developer';
@@ -231,6 +256,10 @@ export interface ConversationSummary {
   isPrime: boolean;
   tags: string[];
   sessionPrompt: string;
+  /** #122 latest session_prompt revision (detail endpoint only). */
+  sessionPromptRevision?: SessionPromptRevisionView | null;
+  /** #122 current pending session reload reservation (detail endpoint only). */
+  sessionReload?: SessionReloadView | null;
   /**
    * #130 CP2 active sticky notes (detail endpoint only; `[]` from the list).
    * Optional for older fixtures; the API adapter always emits an array.
@@ -242,6 +271,33 @@ export interface ConversationSummary {
   staged?: StagedMessageView[];
   /** Pending timers (`inline_state.timers`); optional for older fixtures. */
   timers?: ConversationTimerView[];
+}
+
+/** Latest revision of Conversation.session_prompt (#122). */
+export interface SessionPromptRevisionView {
+  id: number;
+  modifiedBy: string;
+  modifiedAt: string;
+  before: string;
+}
+
+/** Pending or historical session reload reservation (#122). */
+export interface SessionReloadView {
+  id: number;
+  version: number;
+  status: string;
+  reason: string | null;
+  requestedBy: string;
+  requestedAt: string;
+  createdAt: string;
+  cancelledAt: string | null;
+  consumedAt: string | null;
+  consumedPath: string | null;
+  oldGeneration: number | null;
+  newGeneration: number | null;
+  instructionsChanged: boolean | null;
+  lastFailureCode: string | null;
+  lastFailedAt: string | null;
 }
 
 /** One pending conversation timer (`inline_state.timers[]`). */

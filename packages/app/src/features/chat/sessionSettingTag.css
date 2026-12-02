@@ -1,0 +1,434 @@
+/* Scroll-roller bookmark tag & pull-down Session Settings sheet (#122). */
+
+.app-session-roller-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 38;
+  background: rgba(8, 10, 14, 0.42);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.app-session-roller-backdrop--open {
+  opacity: 1;
+}
+
+.app-session-roller {
+  position: absolute;
+  top: 0;
+  left: 16px;
+  z-index: 40;
+  width: min(460px, calc(100% - 28px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+/* Smooth roll-down / roll-up height wrapper (grid 0fr <-> 1fr) */
+.app-session-roller-wrap {
+  width: 100%;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0.72;
+  transition:
+    grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.app-session-roller-wrap--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.app-session-roller-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.app-session-sheet {
+  pointer-events: auto;
+  width: 100%;
+  max-height: min(70vh, 580px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--v4-line-strong);
+  border-top: none;
+  border-radius: 0 0 var(--v4-radius-lg, 14px) var(--v4-radius-lg, 14px);
+  background: var(--v4-panel);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.app-session-sheet-head {
+  flex-shrink: 0;
+}
+
+.app-session-sheet-title-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.app-session-syncing {
+  font-size: calc(11px * var(--exo-font-scale, 1));
+  color: var(--v4-text-mute);
+}
+
+.app-session-sheet-scroll {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* Subtle weighted rod line along the bottom edge of the unrolled scroll */
+.app-session-roller-rod {
+  flex-shrink: 0;
+  height: 4px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--v4-accent) 26%, var(--v4-line-strong))
+  );
+  border-top: 1px solid color-mix(in srgb, var(--v4-accent) 22%, var(--v4-line));
+}
+
+/* Hanging pull-tag attached to the bottom edge of the roller */
+.app-session-tag {
+  pointer-events: auto;
+  margin: 0 0 0 10px;
+  padding: 0 4px 4px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  border: none;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  transform: translateY(var(--session-tag-drag, 0px));
+  transform-origin: top center;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-session-tag:active {
+  cursor: grabbing;
+}
+
+.app-session-tag:hover {
+  transform: translateY(calc(var(--session-tag-drag, 0px) + 2px));
+}
+
+.app-session-tag:focus-visible {
+  outline: none;
+}
+
+.app-session-tag:focus-visible .app-session-tag-plate {
+  box-shadow: 0 0 0 2px var(--v4-accent);
+}
+
+.app-session-tag-cord {
+  display: block;
+  width: 1.5px;
+  height: 10px;
+  background: var(--v4-line-strong);
+  transition: height 180ms ease, background-color 180ms ease;
+}
+
+.app-session-tag:hover .app-session-tag-cord {
+  height: 13px;
+}
+
+.app-session-tag--open .app-session-tag-cord {
+  height: 7px;
+}
+
+.app-session-tag--active .app-session-tag-cord {
+  background: color-mix(in srgb, var(--v4-accent) 65%, var(--v4-line-strong));
+}
+
+.app-session-tag-plate {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  width: 24px;
+  min-height: 38px;
+  padding: 5px 0 6px;
+  border-radius: 5px 5px 7px 7px;
+  border: 1px solid var(--v4-line-strong);
+  background: color-mix(in srgb, var(--v4-panel-2) 92%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--v4-text-dim);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  transition:
+    border-color 160ms ease,
+    color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.app-session-tag:hover .app-session-tag-plate,
+.app-session-tag--open .app-session-tag-plate {
+  border-color: var(--v4-accent);
+  color: var(--v4-text);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36);
+}
+
+.app-session-tag--active .app-session-tag-plate {
+  border-color: color-mix(in srgb, var(--v4-accent) 65%, var(--v4-line-strong));
+  color: var(--v4-accent);
+}
+
+/* Built-in indicator eyelet inside the tag plate */
+.app-session-tag-hole {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  opacity: 0.72;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    opacity 200ms ease;
+}
+
+.app-session-tag-hole--lit {
+  opacity: 1;
+  border-color: #ff7a72;
+  background: #ef5a52;
+  box-shadow:
+    0 0 6px rgba(239, 90, 82, 0.85),
+    0 0 12px rgba(239, 90, 82, 0.38);
+  animation: app-session-indicator-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes app-session-indicator-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 5px rgba(239, 90, 82, 0.78),
+      0 0 10px rgba(239, 90, 82, 0.32);
+  }
+  50% {
+    box-shadow:
+      0 0 8px rgba(255, 118, 108, 0.98),
+      0 0 15px rgba(239, 90, 82, 0.55);
+  }
+}
+
+.app-session-tag-glyph {
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: 0;
+  user-select: none;
+}
+
+/* Revision attribution + lightweight diff (#122) */
+
+.app-session-conflict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--v4-accent) 55%, var(--v4-line));
+  background: color-mix(in srgb, var(--v4-accent) 10%, var(--v4-panel-2));
+  font-size: calc(12px * var(--exo-font-scale, 1));
+  color: var(--v4-text);
+}
+
+.app-session-rev {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--v4-line);
+  background: var(--v4-panel-2);
+}
+
+.app-session-rev--new {
+  border-color: color-mix(in srgb, var(--v4-accent) 60%, var(--v4-line));
+  background: color-mix(in srgb, var(--v4-accent) 8%, var(--v4-panel-2));
+}
+
+.app-session-rev-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.app-session-rev-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  color: var(--v4-text-dim);
+}
+
+.app-session-rev-actor {
+  color: var(--v4-text);
+  font-weight: 500;
+}
+
+.app-session-rev-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--v4-danger, #e05252) 22%, transparent);
+  color: var(--v4-danger, #f28b82);
+  font-size: calc(10.5px * var(--exo-font-scale, 1));
+  font-weight: 500;
+}
+
+.app-session-rev-toggle {
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  flex-shrink: 0;
+}
+
+.app-session-diff {
+  max-height: 180px;
+  overflow-y: auto;
+  border-radius: 6px;
+  border: 1px solid var(--v4-line);
+  background: var(--v4-bg);
+  padding: 6px 0;
+  font-family: var(--v4-font-mono, ui-monospace, monospace);
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  line-height: 1.45;
+}
+
+.app-session-diff-line {
+  display: flex;
+  gap: 6px;
+  padding: 1px 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.app-session-diff-line--same {
+  color: var(--v4-text-mute);
+}
+
+.app-session-diff-line--added {
+  background: rgba(74, 185, 118, 0.14);
+  color: #9be5b8;
+}
+
+.app-session-diff-line--removed {
+  background: rgba(224, 82, 82, 0.14);
+  color: #f3a1a1;
+}
+
+.app-session-diff-mark {
+  flex: 0 0 10px;
+  user-select: none;
+  opacity: 0.85;
+}
+
+.app-session-diff-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Session reload reservation section inside the "设" popover (#122) */
+
+.app-session-reload-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--v4-accent) 45%, var(--v4-line));
+  background: color-mix(in srgb, var(--v4-accent) 7%, var(--v4-panel-2));
+}
+
+.app-session-reload-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.app-session-reload-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  color: var(--v4-text-dim);
+}
+
+.app-session-reload-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--v4-accent) 60%, transparent);
+  color: var(--v4-accent);
+  font-size: calc(10.5px * var(--exo-font-scale, 1));
+  font-weight: 500;
+}
+
+.app-session-reload-reason {
+  margin: 0;
+  font-size: calc(12px * var(--exo-font-scale, 1));
+  color: var(--v4-text);
+  word-break: break-word;
+}
+
+.app-session-reload-warn {
+  margin: 0;
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  color: var(--v4-danger, #f28b82);
+}
+
+.app-session-reload-book {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-session-reload-input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .app-session-roller {
+    left: 10px;
+    width: calc(100% - 20px);
+  }
+
+  .app-session-tag {
+    margin-left: 6px;
+  }
+
+  .app-session-sheet {
+    max-height: 70vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-session-roller-backdrop,
+  .app-session-roller-wrap,
+  .app-session-tag,
+  .app-session-tag-cord,
+  .app-session-tag-plate,
+  .app-session-tag-hole,
+  .app-session-tag-hole--lit {
+    transition: none;
+    animation: none;
+  }
+}

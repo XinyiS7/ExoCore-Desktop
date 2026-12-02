@@ -1,9 +1,8 @@
-import { Library, MessageSquare, Users, Waves, type LucideIcon } from 'lucide-react';
+import { Home, MessageSquare, Waves, type LucideIcon } from 'lucide-react';
 
 /**
- * One canonical IA definition (Plan Task 4.2). Desktop sidebar and mobile
- * bottom bar are projections of this data; future areas are semantic
- * disabled entries with phase chips — never routed to empty pages.
+ * One canonical IA definition. Desktop sidebar and mobile bottom bar are
+ * projections of this data: Chat | Home | River.
  * Non-component module so component files keep react-refresh purity.
  */
 export interface NavItem {
@@ -19,18 +18,20 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { id: 'chat', label: 'Chat', icon: MessageSquare, to: '/', enabled: true },
-  { id: 'groups', label: 'Groups', icon: Users, enabled: false, phase: 'P2' },
+  { id: 'home', label: 'Home', icon: Home, to: '/home', enabled: true },
   { id: 'river', label: 'River', icon: Waves, to: '/river', enabled: true },
-  { id: 'library', label: 'Library', icon: Library, to: '/library', enabled: true },
 ];
 
 export const isChatActive = (pathname: string) =>
-  pathname === '/' ||
-  /^\/chat(?:\/|$)/.test(pathname) ||
-  // P2A: Agent Hub/Profile stay under the Chat product area's active state (D4).
+  pathname === '/' || /^\/chat(?:\/|$)/.test(pathname);
+
+export const isHomeActive = (pathname: string) =>
+  /^\/home(?:\/|$)/.test(pathname) ||
   /^\/agents(?:\/|$)/.test(pathname) ||
-  // P2B: Project Hub/Detail stay under the Chat product area's active state (D8).
-  /^\/projects(?:\/|$)/.test(pathname);
+  /^\/projects(?:\/|$)/.test(pathname) ||
+  /^\/library(?:\/|$)/.test(pathname);
+
+export const isRiverActive = (pathname: string) => /^\/river(?:\/|$)/.test(pathname);
 
 /** P4: Library is Collection only; item detail stays under its active state. */
 export const isLibraryActive = (pathname: string) => /^\/library(?:\/|$)/.test(pathname);

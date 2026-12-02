@@ -192,9 +192,8 @@ function AgentProfileDetail({ presetId }: { presetId: number }) {
   return (
     <div className="app-page">
       <header className="app-topbar app-topbar--detail">
-        <Link to="/agents" className="app-back-link">
+        <Link to="/agents" className="app-back-link" aria-label="返回 Taxon Hub" title="返回 Taxon Hub">
           <ArrowLeft size={16} aria-hidden="true" />
-          Taxon Hub
         </Link>
         <div className="app-topbar-title app-topbar-title--detail">
           <h1 className="app-h1">Taxon Profile</h1>

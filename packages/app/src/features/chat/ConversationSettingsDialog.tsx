@@ -1,14 +1,18 @@
-import { useRef, useState } from 'react';
-import { Trash2, X } from 'lucide-react';
-import { theaterDocumentErrorMessage, toAppApiError } from './api';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { RefreshCw, Trash2, X } from 'lucide-react';
+import { sessionReloadErrorMessage, theaterDocumentErrorMessage, toAppApiError } from './api';
 import { useDialogA11y } from './dialogA11y';
 import {
+  useCancelSessionReloadMutation,
   useConversationQuery,
+  useRequestSessionReloadMutation,
   useTheaterDocumentMutations,
   useTheaterDocumentsQuery,
   useUpdateConversationSettingsMutation,
 } from './queries';
-import type { ConversationSummary } from './types';
+import { formatDateTime } from './time';
+import { computePromptDiffLines, markSessionPromptRevisionSeen } from './sessionPromptSeen';
+import type { ConversationSummary, SessionPromptRevisionView } from './types';
 import { LoadingState } from '../../shared/AsyncState';
 import { TagInput } from '../tags/TagInput';
 import { specialTagConflict, tagErrorMessage } from '../tags/rules';
@@ -51,7 +55,7 @@ export function ConversationSettingsDialog({
           </button>
         </div>
         {detail.data ? (
-          <SettingsForm conversation={detail.data} onClose={onClose} />
+          <ConversationSettingsForm conversation={detail.data} onClose={onClose} />
         ) : detail.isError ? (
           <div className="app-dialog-body">
             <div className="app-banner" role="alert">
@@ -71,12 +75,63 @@ export function ConversationSettingsDialog({
   );
 }
 
-function SettingsForm({ conversation, onClose }: { conversation: ConversationSummary; onClose: () => void }) {
+function sameTagList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((v, idx) => v === b[idx]);
+}
+
+export function ConversationSettingsForm({
+  conversation,
+  onClose,
+  promptRows = 4,
+  highlightRevisionId = null,
+  showReloadControls = false,
+  onRevisionSeen,
+}: {
+  conversation: ConversationSummary;
+  onClose: () => void;
+  promptRows?: number;
+  /** When matching the current revision id, highlights the revision bar as newly updated. */
+  highlightRevisionId?: number | null;
+  /** Shows the #122 session reload / cancel section inside the in-conversation popover. */
+  showReloadControls?: boolean;
+  onRevisionSeen?: (revisionId: number) => void;
+}) {
+  const [syncedPrompt, setSyncedPrompt] = useState(conversation.sessionPrompt);
+  const [syncedTags, setSyncedTags] = useState<string[]>(conversation.tags);
   const [tags, setTags] = useState<string[]>(conversation.tags);
   const [sessionPrompt, setSessionPrompt] = useState(conversation.sessionPrompt);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [showDiff, setShowDiff] = useState(false);
   const mutation = useUpdateConversationSettingsMutation(conversation.id);
   const pending = mutation.isPending;
+
+  const isDirty = sessionPrompt !== syncedPrompt || !sameTagList(tags, syncedTags);
+  const hasRemoteUpdate =
+    conversation.sessionPrompt !== syncedPrompt || !sameTagList(conversation.tags, syncedTags);
+
+  // Sync fresh server values into the form when the user has not edited locally,
+  // while protecting dirty drafts from being silently overwritten by a refetch.
+  useEffect(() => {
+    if (!hasRemoteUpdate || isDirty) return;
+    setSessionPrompt(conversation.sessionPrompt);
+    setTags(conversation.tags);
+    setSyncedPrompt(conversation.sessionPrompt);
+    setSyncedTags(conversation.tags);
+  }, [hasRemoteUpdate, isDirty, conversation.sessionPrompt, conversation.tags]);
+
+  const applyLatestFromServer = () => {
+    setSessionPrompt(conversation.sessionPrompt);
+    setTags(conversation.tags);
+    setSyncedPrompt(conversation.sessionPrompt);
+    setSyncedTags(conversation.tags);
+  };
+
+  const revision = conversation.sessionPromptRevision ?? null;
+  const isNewRevision = Boolean(revision && highlightRevisionId !== null && revision.id === highlightRevisionId);
+  const diffLines = useMemo(
+    () => (showDiff && revision ? computePromptDiffLines(revision.before, conversation.sessionPrompt) : []),
+    [showDiff, revision, conversation.sessionPrompt],
+  );
 
   const onSubmit = async () => {
     const conflict = specialTagConflict(tags);
@@ -86,7 +141,11 @@ function SettingsForm({ conversation, onClose }: { conversation: ConversationSum
     }
     setBannerError(null);
     try {
-      await mutation.mutateAsync({ tags: [...tags], sessionPrompt });
+      const updated = await mutation.mutateAsync({ tags: [...tags], sessionPrompt });
+      if (updated.sessionPromptRevision) {
+        markSessionPromptRevisionSeen(conversation.id, updated.sessionPromptRevision.id);
+        onRevisionSeen?.(updated.sessionPromptRevision.id);
+      }
       onClose();
     } catch (cause) {
       const error = toAppApiError(cause);
@@ -108,6 +167,42 @@ function SettingsForm({ conversation, onClose }: { conversation: ConversationSum
         </div>
       ) : null}
 
+      {hasRemoteUpdate && isDirty ? (
+        <div className="app-session-conflict" role="status">
+          <span>
+            会话设定在外部有更新
+            {revision ? `（${revision.modifiedBy}）` : ''}，已保留你的未保存草稿。
+          </span>
+          <button type="button" className="app-link-btn" onClick={applyLatestFromServer}>
+            载入最新
+          </button>
+        </div>
+      ) : null}
+
+      {revision ? (
+        <PromptRevisionSummary
+          revision={revision}
+          currentPrompt={conversation.sessionPrompt}
+          isNew={isNewRevision}
+          showDiff={showDiff}
+          diffLines={diffLines}
+          onToggleDiff={() => setShowDiff((prev) => !prev)}
+        />
+      ) : null}
+
+      <label className="app-field" htmlFor="conv-settings-prompt">
+        <span className="app-field-label">会话设定</span>
+        <textarea
+          id="conv-settings-prompt"
+          className="app-input"
+          rows={promptRows}
+          placeholder="写下本场会话的临时规则、背景或氛围设定…"
+          value={sessionPrompt}
+          disabled={pending}
+          onChange={(event) => setSessionPrompt(event.target.value)}
+        />
+      </label>
+
       <TagInput id="conv-settings-tags" label="Tag" value={tags} onChange={setTags} disabled={pending} />
       <p className="app-muted">
         {conversation.isPrime
@@ -115,19 +210,14 @@ function SettingsForm({ conversation, onClose }: { conversation: ConversationSum
           : '#theater 会话进入剧场：不注入现实背景，部分工具关闭。'}
       </p>
 
-      <label className="app-field" htmlFor="conv-settings-prompt">
-        <span className="app-field-label">会话设定</span>
-        <textarea
-          id="conv-settings-prompt"
-          className="app-input"
-          rows={4}
-          value={sessionPrompt}
-          disabled={pending}
-          onChange={(event) => setSessionPrompt(event.target.value)}
-        />
-      </label>
-
       <TheaterDocumentsSection conversationId={conversation.id} />
+
+      {showReloadControls ? (
+        <SessionReloadSection
+          conversationId={conversation.id}
+          sessionReload={conversation.sessionReload ?? null}
+        />
+      ) : null}
 
       <div className="app-dialog-actions">
         <button type="button" className="app-btn app-btn-ghost" onClick={onClose}>
@@ -138,6 +228,176 @@ function SettingsForm({ conversation, onClose }: { conversation: ConversationSum
         </button>
       </div>
     </form>
+  );
+}
+
+function PromptRevisionSummary({
+  revision,
+  currentPrompt,
+  isNew,
+  showDiff,
+  diffLines,
+  onToggleDiff,
+}: {
+  revision: SessionPromptRevisionView;
+  currentPrompt: string;
+  isNew: boolean;
+  showDiff: boolean;
+  diffLines: readonly { kind: 'same' | 'added' | 'removed'; text: string }[];
+  onToggleDiff: () => void;
+}) {
+  const beforeLen = revision.before.length;
+  const afterLen = currentPrompt.length;
+  const delta = afterLen - beforeLen;
+  const deltaLabel = delta > 0 ? `+${delta}` : `${delta}`;
+  const timeText = formatDateTime(revision.modifiedAt);
+
+  return (
+    <div className={`app-session-rev${isNew ? ' app-session-rev--new' : ''}`}>
+      <div className="app-session-rev-row">
+        <div className="app-session-rev-meta">
+          {isNew ? <span className="app-session-rev-badge">新变更</span> : null}
+          <span className="app-session-rev-actor">{revision.modifiedBy}</span>
+          <span>修改</span>
+          {timeText ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{timeText}</span>
+            </>
+          ) : null}
+          <span aria-hidden="true">·</span>
+          <span>
+            {beforeLen} → {afterLen} 字（{deltaLabel}）
+          </span>
+        </div>
+        <button type="button" className="app-link-btn app-session-rev-toggle" onClick={onToggleDiff}>
+          {showDiff ? '收起对比' : '查看变更'}
+        </button>
+      </div>
+      {showDiff ? (
+        <div className="app-session-diff" aria-label="会话设定变更对比">
+          {diffLines.length === 0 ? (
+            <p className="app-muted">内容为空。</p>
+          ) : (
+            diffLines.map((line, idx) => (
+              <div key={idx} className={`app-session-diff-line app-session-diff-line--${line.kind}`}>
+                <span className="app-session-diff-mark" aria-hidden="true">
+                  {line.kind === 'added' ? '+' : line.kind === 'removed' ? '−' : ' '}
+                </span>
+                <span className="app-session-diff-text">{line.text || ' '}</span>
+              </div>
+            ))
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function SessionReloadSection({
+  conversationId,
+  sessionReload,
+}: {
+  conversationId: number;
+  sessionReload: ConversationSummary['sessionReload'];
+}) {
+  const requestMutation = useRequestSessionReloadMutation(conversationId);
+  const cancelMutation = useCancelSessionReloadMutation(conversationId);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const busy = requestMutation.isPending || cancelMutation.isPending;
+
+  const handleBook = async () => {
+    setError(null);
+    try {
+      await requestMutation.mutateAsync(reason.trim() || null);
+      setReason('');
+    } catch (cause) {
+      const err = toAppApiError(cause);
+      setError(sessionReloadErrorMessage(err.body) ?? (err.message || '预约重载失败，请稍后重试。'));
+    }
+  };
+
+  const handleCancel = async () => {
+    setError(null);
+    try {
+      await cancelMutation.mutateAsync();
+    } catch (cause) {
+      const err = toAppApiError(cause);
+      setError(sessionReloadErrorMessage(err.body) ?? (err.message || '撤回重载失败，请稍后重试。'));
+    }
+  };
+
+  const hasPending = Boolean(sessionReload && sessionReload.status === 'pending');
+
+  return (
+    <section className="app-field app-session-reload" aria-labelledby="conv-session-reload-title">
+      <span id="conv-session-reload-title" className="app-field-label">
+        会话重载
+      </span>
+      {error ? (
+        <div className="app-banner app-banner--error" role="alert">
+          {error}
+        </div>
+      ) : null}
+      {hasPending && sessionReload ? (
+        <div className="app-session-reload-card" role="status">
+          <div className="app-session-reload-info">
+            <div className="app-session-reload-head">
+              <span className="app-session-reload-pill">待下轮生效</span>
+              <span>
+                #{sessionReload.id} · v{sessionReload.version}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{sessionReload.requestedBy}</span>
+              {formatDateTime(sessionReload.requestedAt) ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{formatDateTime(sessionReload.requestedAt)}</span>
+                </>
+              ) : null}
+            </div>
+            {sessionReload.reason ? (
+              <p className="app-session-reload-reason">原因：{sessionReload.reason}</p>
+            ) : null}
+            {sessionReload.lastFailureCode ? (
+              <p className="app-session-reload-warn">
+                上次尝试失败（{sessionReload.lastFailureCode}），将在下轮重试。
+              </p>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className="app-btn app-btn-ghost app-btn-sm"
+            disabled={busy}
+            onClick={() => void handleCancel()}
+          >
+            {cancelMutation.isPending ? '撤回中…' : '撤回预约'}
+          </button>
+        </div>
+      ) : (
+        <div className="app-session-reload-book">
+          <input
+            type="text"
+            className="app-input app-session-reload-input"
+            placeholder="可选：重载原因（下轮对话重建会话上下文）"
+            value={reason}
+            disabled={busy}
+            onChange={(event) => setReason(event.target.value)}
+            aria-label="会话重载原因"
+          />
+          <button
+            type="button"
+            className="app-btn app-btn-ghost app-btn-sm"
+            disabled={busy}
+            onClick={() => void handleBook()}
+          >
+            <RefreshCw size={13} aria-hidden="true" />
+            {requestMutation.isPending ? '预约中…' : '预约重载'}
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 

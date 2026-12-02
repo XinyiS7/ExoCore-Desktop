@@ -115,7 +115,7 @@ describe('P1D Tactical HUD (Plan Task 3 / D2, §8.6)', () => {
     );
     expect(screen.getByTitle('思考级别：medium')).toHaveTextContent(/^medium$/);
     const cache = screen.getByTitle('远端缓存剩余 120s');
-    expect(cache).toHaveTextContent(/^120s−$/);
+    expect(cache).toHaveTextContent(/^120s$/);
     expect(within(cache).getByRole('button', { name: '释放上下文缓存' })).toBeTruthy();
 
     // Nothing to show and nothing to release: the cache slot disappears.

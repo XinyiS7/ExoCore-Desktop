@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Bot, FolderKanban, Plus } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from './queries';
 import type { CreateConversationResult } from './types';
@@ -38,21 +38,11 @@ export function ChatHomePage() {
       <header className="app-topbar">
         <div className="app-topbar-title">
           <h1 className="app-h1">Chat</h1>
-          <span className="app-topbar-sub">最近会话 · V4 P1A</span>
+          <span className="app-topbar-sub">最近会话</span>
         </div>
         <div className="app-topbar-actions">
-          {/* P2A: secondary Chat-area entry into the Agent Hub (D4). */}
-          <Link to="/agents" className="app-btn">
-            <Bot size={16} aria-hidden="true" />
-            Taxon Hub
-          </Link>
-          {/* P2B: secondary Chat-area entry into the Project Hub (D8). */}
-          <Link to="/projects" className="app-btn">
-            <FolderKanban size={16} aria-hidden="true" />
-            项目 Hub
-          </Link>
-          <button type="button" className="app-btn" onClick={openCreate}>
-            <Plus size={16} aria-hidden="true" />
+          <button type="button" className="app-btn app-btn-sm" onClick={openCreate}>
+            <Plus size={15} aria-hidden="true" />
             新建会话
           </button>
           {/* X1 mobile: avatar/More lives in the page top bar; desktop keeps it in the sidebar. */}

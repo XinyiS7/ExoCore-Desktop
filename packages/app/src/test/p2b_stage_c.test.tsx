@@ -181,7 +181,7 @@ describe('P2B Stage C fixed-Project canonical creation', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '创建会话' }));
     await waitFor(() => expect(sessionBodies(calls)).toHaveLength(1));
 
-    fireEvent.click(screen.getByRole('link', { name: '项目 Hub' }));
+    fireEvent.click(screen.getByRole('link', { name: /项目 Hub/ }));
     gate.resolve(initOk());
 
     await waitFor(() => expect(callsToPath(calls, '/api/agents/conversations/').length).toBeGreaterThanOrEqual(2));

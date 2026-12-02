@@ -202,7 +202,7 @@ describe('P2A Stage B fixed-Agent creation integration', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '创建会话' }));
     await waitFor(() => expect(callsToPath(calls, '/sessions/init/')).toHaveLength(1));
 
-    fireEvent.click(screen.getByRole('link', { name: 'Taxon Hub' }));
+    fireEvent.click(screen.getByRole('link', { name: /Taxon Hub/ }));
     fireEvent.click(await screen.findByRole('link', { name: /Solaire/ }));
     expect(await screen.findByRole('heading', { name: /Solaire/ })).toBeTruthy();
 

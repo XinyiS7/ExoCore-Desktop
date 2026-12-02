@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-query';
 import {
   AppApiError,
+  cancelSessionReload,
   createConversation,
   deleteConversationPin,
   deleteStagedMessage,
@@ -22,6 +23,7 @@ import {
   listConversations,
   listProjects,
   listVisiblePresets,
+  requestSessionReload,
   setPrimeConversation,
   stagingUnsettled,
   updateConversationSettings,
@@ -29,6 +31,7 @@ import {
 } from './api';
 import type {
   ConversationSettingsInput,
+  ConversationSummary,
   CreateConversationResult,
   MessagePage,
   MessageView,
@@ -101,6 +104,9 @@ export function useConversationQuery(id: number) {
     queryFn: () => getConversation(id),
     enabled: isValidConversationId(String(id)),
     retry: false,
+    // #122: returning from external CLI/terminal refreshes session_prompt,
+    // revision metadata and pending reload state without global polling.
+    refetchOnWindowFocus: true,
     // Until the flush settles (block over, staged rows sent or failed) the
     // detail is re-read on a fixed cadence; it stops once nothing is owed.
     refetchInterval: (query) => (stagingUnsettled(query.state.data) ? STAGING_REFRESH_MS : false),
@@ -221,6 +227,9 @@ export function useUpdateConversationSettingsMutation(conversationId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: ConversationSettingsInput) => updateConversationSettings(conversationId, input),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(queryKeys.conversation(conversationId), updated);
+    },
     onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.conversations }),
@@ -229,6 +238,36 @@ export function useUpdateConversationSettingsMutation(conversationId: number) {
         queryClient.invalidateQueries({ queryKey: queryKeys.theaterDocuments(conversationId) }),
       ]);
     },
+  });
+}
+
+/** #122: book a next-turn session reload reservation and refresh conversation detail. */
+export function useRequestSessionReloadMutation(conversationId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (reason?: string | null) => requestSessionReload(conversationId, reason),
+    onSuccess: ({ reload }) => {
+      queryClient.setQueryData<ConversationSummary | undefined>(
+        queryKeys.conversation(conversationId),
+        (prev) => (prev ? { ...prev, sessionReload: reload } : prev),
+      );
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.conversation(conversationId) }),
+  });
+}
+
+/** #122: cancel the pending session reload reservation and refresh conversation detail. */
+export function useCancelSessionReloadMutation(conversationId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => cancelSessionReload(conversationId),
+    onSuccess: () => {
+      queryClient.setQueryData<ConversationSummary | undefined>(
+        queryKeys.conversation(conversationId),
+        (prev) => (prev ? { ...prev, sessionReload: null } : prev),
+      );
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.conversation(conversationId) }),
   });
 }
 

@@ -211,12 +211,12 @@ describe('Agent Hub (P2A Stage A)', () => {
     await screen.findByText('暂无可见 Taxon');
   });
 
-  it('keeps mobile bottom navigation visible and Chat active on the Hub', async () => {
+  it('keeps mobile bottom navigation visible and Home active on the Hub', async () => {
     installFetch([{ test: '/api/agents/presets/', handler: () => jsonResponse([PRESET_ECKI_5]) }]);
     renderApp(['/agents']);
     await screen.findByText('Ecki');
     expect(screen.getByRole('navigation', { name: '主导航' })).toBeTruthy();
-    for (const link of screen.getAllByRole('link', { name: 'Chat' })) {
+    for (const link of screen.getAllByRole('link', { name: 'Home' })) {
       expect(link.getAttribute('aria-current')).toBe('page');
     }
   });
@@ -234,13 +234,13 @@ describe('Agent Hub (P2A Stage A)', () => {
     expect(await screen.findByText('Be brief.')).toBeTruthy();
   });
 
-  it('is reachable from the Chat Home secondary entry', async () => {
+  it('is reachable from the Home hub entry', async () => {
     installFetch([
       { test: '/api/agents/presets/', handler: () => jsonResponse([PRESET_ECKI_5]) },
       { test: '/api/agents/conversations/', handler: () => jsonResponse([]) },
     ]);
-    renderApp(['/']);
-    fireEvent.click(await screen.findByRole('link', { name: 'Taxon Hub' }));
+    renderApp(['/home']);
+    fireEvent.click(await screen.findByRole('link', { name: /Taxon Hub/ }));
     await screen.findByText(/可见 Taxon 预设/);
   });
 });
@@ -327,8 +327,8 @@ describe('Agent Profile route states (P2A Stage A)', () => {
     renderApp(['/agents/5']);
     await screen.findByText('Be brief.');
     expect(screen.queryByRole('navigation', { name: '主导航' })).toBeNull();
-    // Chat stays active in the desktop sidebar on the focused Profile.
-    expect(screen.getByRole('link', { name: 'Chat' }).getAttribute('aria-current')).toBe('page');
+    // Home stays active in the desktop sidebar on the focused Profile.
+    expect(screen.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
     // explicit return link to the Hub
     expect(screen.getByRole('link', { name: /Taxon Hub/ }).getAttribute('href')).toBe('/agents');
   });
