@@ -21,9 +21,9 @@
   --v4-code-bg: #0d0d11;
   --v4-code-head-bg: rgba(255, 255, 255, 0.03);
   --v4-scrollbar-thumb: rgba(255, 255, 255, 0.18);
-  --font-system: 'Sarasa Gothic Mono', 'Sarasa Term SC', 'Sarasa Mono SC', 'Sarasa UI SC', 'LXGW WenKai', 'TT-黎ミンY10 B', 'FOT-Reimin', 'DFPKaiW5-GB', 'Cormorant Garamond', 'Cinzel', 'Source Han Serif SC', 'Noto Serif SC', 'Maple Mono', 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', monospace;
-  --font-message: 'Sarasa Gothic Mono', 'Sarasa Term SC', 'Sarasa Mono SC', 'Sarasa UI SC', 'LXGW WenKai', 'TT-黎ミンY10 B', 'FOT-Reimin', 'DFPKaiW5-GB', 'Cormorant Garamond', 'Cinzel', 'Source Han Serif SC', 'Noto Serif SC', 'Maple Mono', 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', monospace;
-  --font-code: 'TT-黎ミンY10 B', 'FOT-Reimin', 'DFPKaiW5-GB', 'DFPKaiShuW5-B5', 'Cormorant Garamond', 'Cinzel', 'Source Han Serif SC', 'Noto Serif SC', 'Maple Mono', Consolas, 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', monospace;
+  --font-system: 'Sarasa Gothic Mono', 'Sarasa Term SC', 'Sarasa Mono SC', 'Sarasa UI SC', 'LXGW WenKai', 'Maple Mono', 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', ui-monospace, monospace;
+  --font-message: 'Sarasa Gothic Mono', 'Sarasa Term SC', 'Sarasa Mono SC', 'Sarasa UI SC', 'LXGW WenKai', 'Maple Mono', 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', ui-monospace, monospace;
+  --font-code: 'Maple Mono', 'Sarasa Gothic Mono', 'Sarasa Term SC', 'Sarasa Mono SC', 'Sarasa UI SC', Consolas, 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', ui-monospace, monospace;
   --v4-font: var(--font-system, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif);
   --v4-mono: var(--font-code, ui-monospace, 'Cascadia Code', 'Sarasa Term SC', 'Sarasa Mono SC', Consolas, 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', monospace);
   --v4-bb-offset: 65px;
@@ -49,9 +49,9 @@
   --v4-code-bg: #f4f5f8;
   --v4-code-head-bg: rgba(0, 0, 0, 0.03);
   --v4-scrollbar-thumb: rgba(0, 0, 0, 0.22);
-  --font-system: 'Sarasa Gothic Mono', 'Sarasa Term SC', 'Sarasa Mono SC', 'Sarasa UI SC', 'LXGW WenKai', 'TT-黎ミンY10 B', 'FOT-Reimin', 'DFPKaiW5-GB', 'Cormorant Garamond', 'Cinzel', 'Source Han Serif SC', 'Noto Serif SC', 'Maple Mono', 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', monospace;
-  --font-message: 'Sarasa Gothic Mono', 'Sarasa Term SC', 'Sarasa Mono SC', 'Sarasa UI SC', 'LXGW WenKai', 'TT-黎ミンY10 B', 'FOT-Reimin', 'DFPKaiW5-GB', 'Cormorant Garamond', 'Cinzel', 'Source Han Serif SC', 'Noto Serif SC', 'Maple Mono', 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', monospace;
-  --font-code: 'TT-黎ミンY10 B', 'FOT-Reimin', 'DFPKaiW5-GB', 'DFPKaiShuW5-B5', 'Cormorant Garamond', 'Cinzel', 'Source Han Serif SC', 'Noto Serif SC', 'Maple Mono', Consolas, 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', monospace;
+  --font-system: 'Sarasa Gothic Mono', 'Sarasa Term SC', 'Sarasa Mono SC', 'Sarasa UI SC', 'LXGW WenKai', 'Maple Mono', 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', ui-monospace, monospace;
+  --font-message: 'Sarasa Gothic Mono', 'Sarasa Term SC', 'Sarasa Mono SC', 'Sarasa UI SC', 'LXGW WenKai', 'Maple Mono', 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', ui-monospace, monospace;
+  --font-code: 'Maple Mono', 'Sarasa Gothic Mono', 'Sarasa Term SC', 'Sarasa Mono SC', 'Sarasa UI SC', Consolas, 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', ui-monospace, monospace;
   --v4-font: var(--font-system, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif);
   --v4-mono: var(--font-code, ui-monospace, 'Cascadia Code', 'Sarasa Term SC', 'Sarasa Mono SC', Consolas, 'ExoCore Kaomoji', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'ExoCore Desktop Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', monospace);
   --v4-bb-offset: 65px;

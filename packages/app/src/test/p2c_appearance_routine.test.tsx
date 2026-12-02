@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
@@ -260,9 +262,9 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
       expect(localStorage.getItem('exo_font_system')).toBe('wenkai');
       expect(document.documentElement.getAttribute('data-font-system')).toBe('wenkai');
 
-      // Message font switch to maple (Bloodborne stack)
+      // Message font switch to maple (Maple Mono)
       const msgGroup = screen.getByRole('radiogroup', { name: '会话正文字体' });
-      const mapleMsg = within(msgGroup).getByRole('radio', { name: /黎ミン|Bloodborne|Maple Mono/i });
+      const mapleMsg = within(msgGroup).getByRole('radio', { name: /Maple Mono/i });
       fireEvent.click(mapleMsg);
 
       expect(localStorage.getItem('exo_font_message')).toBe('maple');
@@ -367,7 +369,7 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
       // Initial defaults: system=sarasa, message=sarasa, code=maple
       assertFallbackOrder('--font-system', 'Sarasa Gothic Mono', 'monospace');
       assertFallbackOrder('--font-message', 'Sarasa Gothic Mono', 'monospace');
-      assertFallbackOrder('--font-code', 'TT-黎ミンY10 B', 'monospace');
+      assertFallbackOrder('--font-code', 'Maple Mono', 'monospace');
       assertFallbackOrder('--font-body', 'Sarasa Gothic Mono', 'monospace');
 
       for (const prop of ['--font-system', '--font-message', '--font-body'] as const) {
@@ -388,8 +390,8 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
 
       // Switch message to maple
       const msgGroup = screen.getByRole('radiogroup', { name: '会话正文字体' });
-      fireEvent.click(within(msgGroup).getByRole('radio', { name: /黎ミン|Bloodborne|Maple Mono/i }));
-      assertFallbackOrder('--font-message', 'TT-黎ミンY10 B', 'monospace');
+      fireEvent.click(within(msgGroup).getByRole('radio', { name: /Maple Mono/i }));
+      assertFallbackOrder('--font-message', 'Maple Mono', 'monospace');
 
       // Switch code to sarasa
       const codeGroup = screen.getByRole('radiogroup', { name: '代码与标记字体' });
@@ -407,6 +409,35 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
       expect(twice).toBe(once);
       expect(once.match(/ExoCore Desktop Emoji/g)).toHaveLength(1);
       expect(once.match(/Sarasa Term SC/g)).toHaveLength(1);
+    });
+
+    it('keeps Noto Sans Symbols free of Latin ranges with normalized metrics and removes Bloodborne fonts', () => {
+      const gboardCss = readFileSync(resolve(process.cwd(), 'src/styles/fonts-gboard.css'), 'utf8');
+      const bloodborneCss = readFileSync(resolve(process.cwd(), 'src/styles/theme-bloodborne.css'), 'utf8');
+      const baseCss = readFileSync(resolve(process.cwd(), 'src/styles/base.css'), 'utf8');
+      const indexHtml = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+
+      // Symbols faces must never hijack ASCII / Latin-1 / General Punctuation
+      expect(gboardCss).not.toContain('U+0000-00FF');
+      expect(gboardCss).not.toContain('U+0100-02BA');
+      expect(gboardCss).not.toContain('noto-sans-symbols-400-1.woff2');
+      expect(gboardCss).not.toContain('noto-sans-symbols-400-2.woff2');
+      expect(gboardCss).not.toContain('noto-sans-symbols2-400-4.woff2');
+      expect(gboardCss).not.toContain('noto-sans-symbols2-400-5.woff2');
+
+      const symbolFaceBlocks = [...gboardCss.matchAll(/@font-face\s*\{[^}]*font-family:\s*'Noto Sans Symbols(?: 2)?'[^}]*\}/g)];
+      expect(symbolFaceBlocks.length).toBeGreaterThan(0);
+      for (const [block] of symbolFaceBlocks) {
+        expect(block).toContain('ascent-override:');
+        expect(block).toContain('descent-override:');
+        expect(block).toContain('line-gap-override:');
+      }
+
+      // Bloodborne theme pack keeps visual styling without overriding fonts or loading Google Fonts
+      expect(bloodborneCss).not.toMatch(/--font-(?:system|message|code)|--v4-font/);
+      expect(bloodborneCss).not.toMatch(/TT-黎ミン|Cormorant Garamond|Cinzel/);
+      expect(baseCss).not.toMatch(/TT-黎ミン|Cormorant Garamond|Cinzel/);
+      expect(indexHtml).not.toContain('fonts.googleapis.com');
     });
   });
 
