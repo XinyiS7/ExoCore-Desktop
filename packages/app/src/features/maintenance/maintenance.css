@@ -1,0 +1,590 @@
+/* V4 Maintenance Ledger, Molt Note Detail & Archived Register styles (#145) */
+
+.maintenance-page {
+  padding: 16px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 1080px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+@media (min-width: 768px) {
+  .maintenance-page {
+    padding: 20px;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+}
+
+.maintenance-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.maintenance-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.maintenance-section-heading .app-h2 {
+  margin: 0;
+}
+
+.maintenance-section-sub {
+  margin: 4px 0 0;
+  font-size: calc(12px * var(--exo-font-scale, 1));
+}
+
+.maintenance-ledger-split {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (min-width: 960px) {
+  .maintenance-ledger-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    align-items: start;
+  }
+}
+
+.maintenance-ledger-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.maintenance-ledger-container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.maintenance-ledger-count {
+  font-size: calc(12.5px * var(--exo-font-scale, 1));
+}
+
+.maintenance-ledger-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.maintenance-ledger-item {
+  margin: 0;
+}
+
+.maintenance-ledger-row {
+  width: 100%;
+  text-align: left;
+  background: var(--v4-panel);
+  border: 1px solid var(--v4-line);
+  border-radius: var(--v4-radius);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  color: inherit;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.maintenance-ledger-row:hover {
+  border-color: var(--v4-line-strong);
+  background: var(--v4-hover-overlay);
+}
+
+.maintenance-ledger-row--selected {
+  border-color: var(--v4-accent);
+  background: var(--v4-accent-soft);
+}
+
+.maintenance-ledger-row-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: calc(12px * var(--exo-font-scale, 1));
+}
+
+.maintenance-run-id {
+  font-family: var(--v4-mono);
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  color: var(--v4-text-mute);
+}
+
+.maintenance-ledger-time {
+  margin-left: auto;
+  color: var(--v4-text-mute);
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+}
+
+.maintenance-ledger-note {
+  margin: 0;
+  font-size: calc(12.5px * var(--exo-font-scale, 1));
+  line-height: 1.5;
+  color: var(--v4-text-dim);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.maintenance-op-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.maintenance-op-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--v4-line);
+  background: var(--v4-panel-2);
+  font-family: var(--v4-mono);
+  font-size: calc(11px * var(--exo-font-scale, 1));
+  color: var(--v4-text-dim);
+}
+
+.maintenance-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.maintenance-pagination-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: calc(12.5px * var(--exo-font-scale, 1));
+  padding: 4px 10px;
+}
+
+.maintenance-pagination-info {
+  font-size: calc(12px * var(--exo-font-scale, 1));
+  color: var(--v4-text-mute);
+}
+
+/* ── Detail Panel ─────────────────────────────────────────────────────── */
+
+.maintenance-detail-panel {
+  background: var(--v4-panel);
+  border: 1px solid var(--v4-line);
+  border-radius: var(--v4-radius);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.maintenance-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--v4-line);
+  gap: 8px;
+}
+
+.maintenance-detail-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.maintenance-detail-title {
+  margin: 0;
+  font-size: calc(14px * var(--exo-font-scale, 1));
+  font-weight: 600;
+  color: var(--v4-text);
+}
+
+.maintenance-detail-runid {
+  font-size: calc(11px * var(--exo-font-scale, 1));
+  font-family: var(--v4-mono);
+  color: var(--v4-text-mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.maintenance-detail-close {
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.maintenance-detail-scroll {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 700px;
+  overflow-y: auto;
+}
+
+.maintenance-detail-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.maintenance-detail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.maintenance-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.maintenance-detail-facts {
+  margin: 0;
+}
+
+.maintenance-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.maintenance-detail-section-title {
+  margin: 0;
+  font-size: calc(12.5px * var(--exo-font-scale, 1));
+  font-weight: 600;
+  color: var(--v4-text-dim);
+  letter-spacing: 0.02em;
+}
+
+.maintenance-molt-body {
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--v4-line);
+  background: var(--v4-panel-2);
+  font-size: calc(13px * var(--exo-font-scale, 1));
+  line-height: 1.65;
+  color: var(--v4-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.maintenance-empty-inline {
+  margin: 0;
+  font-size: calc(12.5px * var(--exo-font-scale, 1));
+}
+
+/* ── Phase-grouped Diff Cards ─────────────────────────────────────────── */
+
+.maintenance-phase-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.maintenance-phase-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.maintenance-phase-heading {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: calc(12px * var(--exo-font-scale, 1));
+  font-weight: 600;
+  color: var(--v4-accent);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--v4-line);
+}
+
+.maintenance-diff-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.maintenance-diff-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--v4-line);
+  background: var(--v4-panel-2);
+}
+
+.maintenance-diff-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+}
+
+.maintenance-action-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: calc(11px * var(--exo-font-scale, 1));
+  font-weight: 500;
+  border: 1px solid var(--v4-line);
+  color: var(--v4-text-dim);
+}
+
+.maintenance-action-badge--add {
+  background: rgba(74, 185, 118, 0.14);
+  border-color: rgba(74, 185, 118, 0.4);
+  color: #9be5b8;
+}
+
+.maintenance-action-badge--edit {
+  background: var(--v4-accent-soft);
+  border-color: color-mix(in srgb, var(--v4-accent) 55%, transparent);
+  color: var(--v4-accent);
+}
+
+.maintenance-action-badge--delete {
+  background: rgba(224, 82, 82, 0.14);
+  border-color: rgba(224, 82, 82, 0.4);
+  color: #f3a1a1;
+}
+
+.maintenance-action-badge--archive {
+  background: rgba(231, 169, 72, 0.14);
+  border-color: rgba(231, 169, 72, 0.4);
+  color: #f0c674;
+}
+
+.maintenance-diff-target {
+  font-family: var(--v4-mono);
+  color: var(--v4-text);
+  overflow-wrap: anywhere;
+}
+
+.maintenance-diff-time {
+  margin-left: auto;
+  color: var(--v4-text-mute);
+}
+
+.maintenance-inline-restore-btn {
+  padding: 2px 8px;
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Red/green line diff */
+.maintenance-line-diff {
+  max-height: 240px;
+  overflow-y: auto;
+  border-radius: 6px;
+  border: 1px solid var(--v4-line);
+  background: var(--v4-bg);
+  padding: 6px 0;
+  font-family: var(--v4-mono);
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  line-height: 1.45;
+}
+
+.maintenance-diff-line {
+  display: flex;
+  gap: 6px;
+  padding: 1px 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.maintenance-diff-line--same {
+  color: var(--v4-text-mute);
+}
+
+.maintenance-diff-line--added {
+  background: rgba(74, 185, 118, 0.14);
+  color: #9be5b8;
+}
+
+.maintenance-diff-line--removed {
+  background: rgba(224, 82, 82, 0.14);
+  color: #f3a1a1;
+}
+
+.maintenance-diff-mark {
+  flex: 0 0 10px;
+  user-select: none;
+  opacity: 0.85;
+}
+
+.maintenance-diff-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Side-by-side non-content field table */
+.maintenance-fields-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--v4-line);
+  border-radius: 6px;
+  background: var(--v4-bg);
+  padding: 6px 8px;
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+}
+
+.maintenance-fields-header,
+.maintenance-field-row {
+  display: grid;
+  grid-template-columns: minmax(72px, 0.7fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.maintenance-fields-header {
+  color: var(--v4-text-mute);
+  font-weight: 500;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--v4-line);
+}
+
+.maintenance-field-key {
+  font-family: var(--v4-mono);
+  color: var(--v4-text-dim);
+  overflow-wrap: anywhere;
+}
+
+.maintenance-field-val {
+  color: var(--v4-text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.maintenance-field-val--before {
+  color: var(--v4-text-dim);
+}
+
+/* ── Archived Register Panel ──────────────────────────────────────────── */
+
+.maintenance-archived-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.maintenance-archived-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--v4-radius);
+  border: 1px solid var(--v4-line);
+  background: var(--v4-panel);
+}
+
+.maintenance-archived-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.maintenance-archived-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  color: var(--v4-text-mute);
+}
+
+.maintenance-archived-time {
+  color: var(--v4-text-mute);
+}
+
+.maintenance-archived-content {
+  margin: 0;
+  font-size: calc(13px * var(--exo-font-scale, 1));
+  line-height: 1.55;
+  color: var(--v4-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.maintenance-restore-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: calc(12px * var(--exo-font-scale, 1));
+  padding: 5px 10px;
+}
+
+/* ── AgentProfilePage recent Molt Note preview card ───────────────────── */
+
+.agent-maintenance-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--v4-radius);
+  border: 1px solid var(--v4-line);
+  background: var(--v4-panel-2);
+}
+
+.agent-maintenance-preview-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agent-maintenance-preview-note {
+  margin: 0;
+  font-size: calc(13px * var(--exo-font-scale, 1));
+  line-height: 1.6;
+  color: var(--v4-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.agent-maintenance-preview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}

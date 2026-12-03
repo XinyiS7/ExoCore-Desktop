@@ -8,6 +8,7 @@ import { NotFoundPage } from '../features/chat/NotFoundPage';
 import { AgentHubPage } from '../features/agents/AgentHubPage';
 import { AgentProfilePage } from '../features/agents/AgentProfilePage';
 import { AgentHeartbeatPage } from '../features/heartbeat/AgentHeartbeatPage';
+import { AgentMaintenancePage } from '../features/maintenance/AgentMaintenancePage';
 import { RiverPage } from '../features/river/RiverPage';
 import { CollectionWallPage } from '../features/collection/CollectionWallPage';
 import { PolaroidExpanded } from '../features/collection/PolaroidExpanded';
@@ -46,6 +47,8 @@ export const router = createBrowserRouter(
         { path: 'agents/:presetId', element: <AgentProfilePage /> },
         // Heartbeat ledger page (G045 companion)
         { path: 'agents/:presetId/heartbeat', element: <AgentHeartbeatPage /> },
+        // Maintenance ledger & Molt Note page (#145, G045 companion)
+        { path: 'agents/:presetId/maintenance', element: <AgentMaintenancePage /> },
         // P3 CP4: production River surface; basename-relative (/app/river in build).
         { path: 'river', element: <RiverPage /> },
         // P4 (#61): Library is the Collection wall; item detail nests on top of it.

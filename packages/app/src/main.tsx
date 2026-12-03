@@ -13,6 +13,7 @@ import './features/chat/chatDelete.css';
 import './features/account/account.css';
 import './features/settings/settings.css';
 import './features/heartbeat/heartbeat.css';
+import './features/maintenance/maintenance.css';
 import { AppProviders } from './app/AppProviders';
 
 // V4 service worker: P1A shell precache only (no /api caching, no push).

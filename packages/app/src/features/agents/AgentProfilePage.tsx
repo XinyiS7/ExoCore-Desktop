@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Activity, ArrowLeft, Bot, Camera, Edit3, Pencil, Plus, Star } from 'lucide-react';
+import { Activity, ArrowLeft, BookOpen, Bot, Camera, Edit3, Pencil, Plus, Star } from 'lucide-react';
 import { toAppApiError } from '../chat/api';
 import { CreateConversationDialog } from '../chat/CreateConversationDialog';
 import { ConversationDeleteMenu } from '../chat/ConversationDeleteMenu';
@@ -22,6 +22,15 @@ import {
   useAgentPresetQuery,
   useUpdateAgentPresetMutation,
 } from './queries';
+import {
+  formatMaintenanceMode,
+  formatOperationCountChips,
+  maintenanceNoteStatusClass,
+  maintenanceNoteStatusLabel,
+  maintenanceStatusBadgeClass,
+  toMaintenanceApiError,
+} from '../maintenance/api';
+import { useMaintenanceEventsQuery } from '../maintenance/queries';
 import {
   applyConversationFilter,
   deriveProjectOptions,
@@ -109,6 +118,8 @@ function AgentProfileDetail({ presetId }: { presetId: number }) {
   }, [presetId]);
 
   const preset = presetQuery.data;
+  const isG045 = preset !== undefined && isG045AgentType(preset.agent_type);
+  const recentMaintenanceQuery = useMaintenanceEventsQuery(presetId, 1, 0, isG045);
   const avatarUrl = useAgentAvatar(presetId, preset?.name);
   const entryState = conversationEntryState(`/agents/${presetId}`, preset?.name || `Taxon #${presetId}`);
 
@@ -278,14 +289,24 @@ function AgentProfileDetail({ presetId }: { presetId: number }) {
                     编辑资料
                   </button>
                   {isG045AgentType(preset.agent_type) ? (
-                    <Link
-                      to={`/agents/${preset.id}/heartbeat`}
-                      className="app-btn app-btn--subtle agent-heartbeat-link"
-                      aria-label="Heartbeat Ledger"
-                    >
-                      <Activity size={16} aria-hidden="true" />
-                      Heartbeat Ledger
-                    </Link>
+                    <>
+                      <Link
+                        to={`/agents/${preset.id}/heartbeat`}
+                        className="app-btn app-btn--subtle agent-heartbeat-link"
+                        aria-label="Heartbeat Ledger"
+                      >
+                        <Activity size={16} aria-hidden="true" />
+                        Heartbeat Ledger
+                      </Link>
+                      <Link
+                        to={`/agents/${preset.id}/maintenance`}
+                        className="app-btn app-btn--subtle agent-maintenance-link"
+                        aria-label="自检手记"
+                      >
+                        <BookOpen size={16} aria-hidden="true" />
+                        自检手记
+                      </Link>
+                    </>
                   ) : null}
                 </div>
               </div>
@@ -296,6 +317,94 @@ function AgentProfileDetail({ presetId }: { presetId: number }) {
                 <FactRow label="默认模型" value={preset.default_model || '未配置默认模型'} />
               </dl>
             </section>
+
+            {isG045 ? (
+              <section
+                className="agent-profile-section"
+                aria-labelledby="agent-maintenance-preview-title"
+              >
+                <div className="agent-section-heading">
+                  <div>
+                    <h2 id="agent-maintenance-preview-title" className="app-h2">
+                      最近自检手记
+                    </h2>
+                    <span className="app-topbar-sub">最近一次自检的 Molt Note 预览</span>
+                  </div>
+                  <Link
+                    to={`/agents/${preset.id}/maintenance`}
+                    className="app-btn app-btn-ghost"
+                  >
+                    查看全部
+                  </Link>
+                </div>
+
+                {recentMaintenanceQuery.isPending ? (
+                  <LoadingState label="正在加载最近自检手记…" />
+                ) : recentMaintenanceQuery.isError ? (
+                  <div className="app-banner" role="alert">
+                    自检手记加载失败（{toMaintenanceApiError(recentMaintenanceQuery.error).message}）
+                    <button
+                      type="button"
+                      className="app-link-btn"
+                      onClick={() => void recentMaintenanceQuery.refetch()}
+                    >
+                      重试
+                    </button>
+                  </div>
+                ) : recentMaintenanceQuery.data.events.length === 0 ? (
+                  <p className="app-muted">暂无自检手记记录。</p>
+                ) : (
+                  (() => {
+                    const latest = recentMaintenanceQuery.data.events[0];
+                    const opChips = formatOperationCountChips(latest.operationCounts);
+                    return (
+                      <div className="agent-maintenance-preview">
+                        <div className="agent-maintenance-preview-head">
+                          <span className={maintenanceStatusBadgeClass(latest.status)}>
+                            {latest.status}
+                          </span>
+                          <span className={maintenanceNoteStatusClass(latest.noteStatus)}>
+                            {maintenanceNoteStatusLabel(latest.noteStatus)}
+                          </span>
+                          <span className="app-chip app-chip--subtle">
+                            {formatMaintenanceMode(latest.mode)}
+                          </span>
+                          <span className="maintenance-ledger-time">
+                            {formatDateTime(latest.completedAt || latest.startedAt)}
+                          </span>
+                        </div>
+                        <p className="agent-maintenance-preview-note">
+                          {latest.moltNote.trim()
+                            ? latest.moltNote
+                            : latest.noteStatus === 'pending'
+                              ? '（自检进行中，手记尚未成文）'
+                              : '（本趟未生成手记）'}
+                        </p>
+                        <div className="agent-maintenance-preview-foot">
+                          {opChips.length > 0 ? (
+                            <div className="maintenance-op-chips">
+                              {opChips.map((chip) => (
+                                <span key={chip} className="maintenance-op-chip">
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="app-muted">无落库改动</span>
+                          )}
+                          <Link
+                            to={`/agents/${preset.id}/maintenance?run=${latest.runId}`}
+                            className="app-link-btn"
+                          >
+                            阅读完整手记与变更
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })()
+                )}
+              </section>
+            ) : null}
 
             <section className="agent-profile-section" aria-labelledby="agent-prompt-heading">
               <div className="agent-section-heading">

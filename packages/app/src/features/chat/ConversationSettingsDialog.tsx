@@ -11,7 +11,8 @@ import {
   useUpdateConversationSettingsMutation,
 } from './queries';
 import { formatDateTime } from './time';
-import { computePromptDiffLines, markSessionPromptRevisionSeen } from './sessionPromptSeen';
+import { computePromptDiffLines } from '../../lib/lineDiff';
+import { markSessionPromptRevisionSeen } from './sessionPromptSeen';
 import type { ConversationSummary, SessionPromptRevisionView } from './types';
 import { LoadingState } from '../../shared/AsyncState';
 import { TagInput } from '../tags/TagInput';

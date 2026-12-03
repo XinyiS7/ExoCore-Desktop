@@ -11,6 +11,7 @@ import { NotFoundPage } from '../features/chat/NotFoundPage';
 import { AgentHubPage } from '../features/agents/AgentHubPage';
 import { AgentProfilePage } from '../features/agents/AgentProfilePage';
 import { AgentHeartbeatPage } from '../features/heartbeat/AgentHeartbeatPage';
+import { AgentMaintenancePage } from '../features/maintenance/AgentMaintenancePage';
 import { RiverPage } from '../features/river/RiverPage';
 import { CollectionWallPage } from '../features/collection/CollectionWallPage';
 import { PolaroidExpanded } from '../features/collection/PolaroidExpanded';
@@ -213,6 +214,7 @@ export function renderApp(
               <Route path="agents" element={<AgentHubPage />} />
               <Route path="agents/:presetId" element={<AgentProfilePage />} />
               <Route path="agents/:presetId/heartbeat" element={<AgentHeartbeatPage />} />
+              <Route path="agents/:presetId/maintenance" element={<AgentMaintenancePage />} />
               <Route path="river" element={<RiverPage />} />
               <Route path="library" element={<CollectionWallPage />}>
                 <Route path="items/:itemId" element={<PolaroidExpanded />} />
