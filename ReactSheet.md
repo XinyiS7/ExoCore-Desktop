@@ -1218,7 +1218,7 @@ type AssistantArrivalIgnoreResponse = {
 ```
 
 - 仅对 `source=send_message` 的 arrival 有效；请求 body 不参与身份判定，也不接受任何 Register 文本（客户端提交的 content/title/body 一律忽略）。
-- 事务 + arrival 行锁：首个有效调用创建并链接**一条** short Register（preset = 发送 preset，固定 server-owned 文本 `Alicia 已忽略你的消息`，`expires_at = now + 1 小时`）；重复/并发（多设备）返回同一逻辑结果，不产生 siblings。已链接行仅两类可处理：canonical 忽略 Register（short）→ 幂等仅刷新 TTL；可解码的 legacy v1 通知信封（short）→ 就地规范化（content/TTL/created_at），不新建第二行。其余链接行（任意同 preset 文本、malformed 信封、非 short 生命周期、异 preset）一律 409 且零变更。
+- 事务 + arrival 行锁：首个有效调用创建并链接**一条** short Register（preset = 发送 preset，固定 server-owned 文本 `Alicia 已忽略你的消息`，`expires_at = now + 1 小时`）；重复/并发（多设备）返回同一逻辑结果，不产生 siblings。已链接行仅两类可处理：canonical 忽略 Register（short）→ 幂等仅刷新 TTL；可解码的 legacy v1 通知信封（short）→ 就地规范化（content/TTL/modified_at），不新建第二行。其余链接行（任意同 preset 文本、malformed 信封、非 short 生命周期、异 preset）一律 409 且零变更。
 - 忽略不导航、不清除 installation-local unread，不产生服务端 unread/seen 状态。
 - **404** `{"error": "assistant arrival not found", "code": "arrival_not_found"}`（不存在/非法 id）；**409** `{"error": "explicit ignore is only available for send_message arrivals", "code": "ignore_not_allowed"}`（ordinary Chat arrival，或 linked register 不是 canonical 忽略 Register / 可解码 legacy 短信封——含异 preset、任意同 preset 文本、malformed 信封、非 short 生命周期，一律零变更）。
 - 离线/无 client 的 OS 动作回执仍是 best-effort（stateless SW 无持久重试队列）；前台 shell 忽略失败可见且可重试。
@@ -2094,6 +2094,86 @@ Collection GC / recovery jobs 会直接查询这些表；缺表必须阻止启�
 - 只额外放行 `lifeup` 协议，其余协议的过滤行为不变。
 - 本轮出现的端点：`add_task`、`reward`、`toast`。参数值已按 RFC 3986 百分号编码（空格为 `%20`），前端不要二次编码或解码。
 - **前端本地一次性领取（#138，纯前端）**：持久化助手消息内的非白名单 `lifeup://api/<method>` 链接（`goto`、`toast`、`query`、`query_skill`、`query_skill_group` 放行可重复点）在首次点击时同步记录到本地 `localStorage`（`exo:v4:lifeup-claims`），之后显示为「已领取 · 时间」并提供行内二次确认「重新打开」兜底；流式输出尚未落库时先显示「回复完成后可领取」。不改动后端接口与消息读模型。
+
+## 第十五篇  自检事件与归档 Register（#145）
+
+每趟自检（ordinary / deep）对应一条 `MaintenanceEvent`，`run_id` 与自检日志 / run-state 一致。错误信封同第九篇：`{"error": "...", "code": "..."}`。
+
+### 15.1 自检事件 — 列表
+
+**GET /api/agents/maintenance/events/?preset_id=<int>&limit=<int>&offset=<int>**
+
+参数校验与第九篇 9.1 相同（`preset_id` 必填且存在；`limit` 默认 20、最大 50；`offset` 非负；违规 → 400，code 为 `preset_id_required` / `invalid_preset_id` / `preset_not_found` / `invalid_limit` / `invalid_offset`）。排序 `started_at DESC, id DESC`。
+
+```json
+{
+  "events": [{
+    "run_id": "a1b2c3d4",
+    "preset_id": 1,
+    "mode": "ordinary",
+    "status": "succeeded",
+    "note_status": "written",
+    "molt_note": "…",
+    "operation_counts": {"Register": {"edit": 1, "archive": 2}, "recent_alicia": {"edit": 1}},
+    "started_at": "2026-12-03T02:00:00+00:00",
+    "completed_at": "2026-12-03T02:20:00+00:00"
+  }],
+  "total_count": 1,
+  "has_more": false
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| run_id | string | 8 位小写 hex |
+| preset_id | int | |
+| mode | string | ordinary / deep |
+| status | string | running / succeeded / failed |
+| note_status | string | pending / written / missing（Molt Note 是否写成） |
+| molt_note | string | 本体亲笔整理手记；未写成为空字符串 |
+| operation_counts | object | `{table: {action: n}}`，由 `diff_records` 派生；失败 run 同样给出已落库改动 |
+| started_at / completed_at | datetime | ISO-8601；`completed_at` 运行中为 null |
+
+### 15.2 自检事件 — 详情
+
+**GET /api/agents/maintenance/events/<run_id>/** — 非 8 位 hex → 400 `invalid_run_id`；不存在 → 404 `event_not_found`。
+
+在列表字段之外返回：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| diff_records | array | 确定性变更账本，见下 |
+| register_before / register_after | array | active long Register 快照 `[{id, content, modified_at}]`（`register_after` 仅成功收口时写入，否则 `[]`） |
+| error_summary | string | 失败原因码；成功为空字符串 |
+| curation_window_start | datetime | 可为 null（首次 / force） |
+| window_end | datetime | 本趟冻结窗口上界 |
+
+`diff_records` 每项：
+
+```json
+{"seq": 0, "phase": "phase1|branch1|branch2|archive|molt",
+ "table": "Register|PrivateLog|MemoryPlasmid|ChronicleEntry|recent_alicia",
+ "target": null, "action": "add|edit|delete|archive", "id": 12,
+ "before": {"content": "…"}, "after": {"content": "…"}, "at": "2026-12-03T02:05:00+00:00"}
+```
+
+- `add` 时 `before=null`；`delete` 时 `after=null`；只记录实际成功的改动。
+- 快照字段：Register `content, lifespan, modified_at`；PrivateLog `content, vibe`；MemoryPlasmid `content, scope, tags, trigger_keywords`；ChronicleEntry `content, event_time, scope, kind, keywords`；recent_alicia `{"text": 全文}`（此时 `id=null`，`target="CacheContext/20_recent_alicia.md"`）。
+- 所有时间值均为 ISO-8601 字符串（`event_time` 为 `YYYY-MM-DD`）。
+
+### 15.3 归档 Register — 列表
+
+**GET /api/agents/registers/archived/?preset_id=<int>** — `preset_id` 校验同 15.1。按 `last_modified_at` 升序。
+
+```json
+{"registers": [{"id": 42, "content": "…", "last_modified_at": "2026-11-20T02:00:00+00:00"}]}
+```
+
+`last_modified_at` 是条目最后一次被编辑的时间（系统归档本身不刷新它）；不提供 `archived_at`。
+
+### 15.4 归档 Register — 恢复
+
+**POST /api/agents/registers/<pk>/restore/** — 无请求体。archived → long（`expires_at=null`，刷新 `last_modified_at`），200 返回与 15.3 同形的单项。目标不是 archived → 409 `not_archived`；不存在 → 404 `register_not_found`。
 
 ## 附录 A — Typed Error Shape (§P1-11 commit 6)
 
