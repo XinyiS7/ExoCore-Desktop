@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { SIDEBAR_COLLAPSED_STORAGE_KEY } from '../shell/AppShell';
 import {
   callsToPath,
   installFetch,
@@ -42,7 +43,10 @@ function homeRoutes(convs: unknown[]): MockRoute[] {
   ];
 }
 
-afterEach(() => unmockFetch());
+afterEach(() => {
+  unmockFetch();
+  window.localStorage.removeItem(SIDEBAR_COLLAPSED_STORAGE_KEY);
+});
 
 describe('App Shell navigation (D1: M1 bottom bar projection)', () => {
   it('enables Chat, Home and River in primary navigation', async () => {
@@ -215,5 +219,53 @@ describe('Conversation detail states', () => {
     expect(await screen.findByText('还没有消息')).toBeTruthy();
     expect(screen.getByRole('textbox')).toBeTruthy();
     expect(screen.getByRole('button', { name: /发送/ })).toBeTruthy();
+  });
+});
+
+describe('Desktop collapsible sidebar rail (#73)', () => {
+  it('collapses to an icon rail, adds hover tooltips, persists in localStorage and restores on remount', async () => {
+    installFetch(homeRoutes([baseConv(1)]));
+    const first = renderApp(['/']);
+    await screen.findByText('conv 1');
+
+    const aside = document.querySelector('aside.app-sidebar') as HTMLElement;
+    expect(aside).not.toBeNull();
+    expect(aside.getAttribute('data-collapsed')).toBe('false');
+    expect(aside).not.toHaveClass('app-sidebar--collapsed');
+    expect(within(aside).getByText('ExoCore V4')).toBeTruthy();
+
+    const collapseBtn = within(aside).getByRole('button', { name: '收起侧边栏' });
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(collapseBtn);
+
+    expect(aside.getAttribute('data-collapsed')).toBe('true');
+    expect(aside).toHaveClass('app-sidebar--collapsed');
+    expect(within(aside).queryByText('ExoCore V4')).toBeNull();
+    expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe('1');
+
+    // Collapsed rail items keep accessible names and expose hover titles.
+    const chatLink = within(aside).getByRole('link', { name: 'Chat' });
+    expect(chatLink).toHaveAttribute('title', 'Chat');
+    expect(within(aside).getByRole('link', { name: 'Home' })).toHaveAttribute('title', 'Home');
+    expect(within(aside).getByRole('link', { name: 'River' })).toHaveAttribute('title', 'River');
+
+    const expandBtn = within(aside).getByRole('button', { name: '展开侧边栏' });
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+
+    // Remount reads persisted collapsed state from localStorage.
+    first.unmount();
+    renderApp(['/']);
+    await screen.findByText('conv 1');
+
+    const remountedAside = document.querySelector('aside.app-sidebar') as HTMLElement;
+    expect(remountedAside.getAttribute('data-collapsed')).toBe('true');
+    expect(remountedAside).toHaveClass('app-sidebar--collapsed');
+
+    // Clicking expand restores full sidebar and persists '0'.
+    fireEvent.click(within(remountedAside).getByRole('button', { name: '展开侧边栏' }));
+    expect(remountedAside.getAttribute('data-collapsed')).toBe('false');
+    expect(remountedAside).not.toHaveClass('app-sidebar--collapsed');
+    expect(within(remountedAside).getByText('ExoCore V4')).toBeTruthy();
+    expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe('0');
   });
 });

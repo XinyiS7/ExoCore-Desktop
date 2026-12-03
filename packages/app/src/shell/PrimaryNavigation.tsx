@@ -10,7 +10,7 @@ import { useNotifications } from '../features/notifications/notificationContext'
  * navigation data (Chat | Home | River).
  */
 
-function NavItemRow({ item }: { item: NavItem }) {
+function NavItemRow({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const { pathname } = useLocation();
   const { unreadCount } = useNotifications();
   const Icon = item.icon;
@@ -23,6 +23,7 @@ function NavItemRow({ item }: { item: NavItem }) {
       <Link
         to={item.to}
         aria-current={active ? 'page' : undefined}
+        title={collapsed ? item.label : undefined}
         className={`app-nav-item${active ? ' app-nav-item--active' : ''}`}
       >
         <Icon size={18} aria-hidden="true" />
@@ -48,11 +49,18 @@ function NavItemRow({ item }: { item: NavItem }) {
   );
 }
 
-export function PrimaryNavigation({ variant }: { variant: 'sidebar' | 'bottom' }) {
+export function PrimaryNavigation({
+  variant,
+  collapsed = false,
+}: {
+  variant: 'sidebar' | 'bottom';
+  collapsed?: boolean;
+}) {
+  const isCollapsedRail = variant === 'sidebar' && collapsed;
   return (
     <div className={variant === 'sidebar' ? 'app-nav app-nav--sidebar' : 'app-nav app-nav--bottom'}>
       {NAV_ITEMS.map((item) => (
-        <NavItemRow key={item.id} item={item} />
+        <NavItemRow key={item.id} item={item} collapsed={isCollapsedRail} />
       ))}
     </div>
   );
