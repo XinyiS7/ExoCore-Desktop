@@ -297,7 +297,15 @@ function ReadingSections({ detail, onCalibrate }: { detail: CollectionDetail; on
         <p>
           {[SOURCE_LABELS[detail.source.type], role, message ? localDateTime(message.created_at) : null].filter(Boolean).join(' · ')}
           {detail.source.available && message && (
-            <> · <Link to={`/chat/${message.conversation_id}`}>打开来源会话</Link></>
+            <>
+              {' · '}
+              <Link
+                to={`/chat/${message.conversation_id}?message=${message.message_id}`}
+                state={{ targetMessageIndex: message.index_in_session }}
+              >
+                打开来源会话
+              </Link>
+            </>
           )}
           {!detail.source.available && <span className="library-note">（来源已不可用）</span>}
         </p>

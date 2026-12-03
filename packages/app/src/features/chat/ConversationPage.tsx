@@ -30,6 +30,7 @@ import { useComposerToys } from './inlineTags/useComposerToys';
 import type { ReconcileOutcome } from './runtime/types';
 import { readBackTarget } from './backTarget';
 import { MessageMinimap } from './minimap/MessageMinimap';
+import { useMessageJump } from './useMessageJump';
 import type { MessageView } from './types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '../../shared/useDocumentTitle';
@@ -259,6 +260,22 @@ export function ConversationPage() {
     setIsAwayFromBottom(false);
   }, [id]);
 
+  // #90: deep-link `?message=<id>` locator (runs after the `[id]` reset effect
+  // so missing-message notices survive cached same-tick mounts).
+  const { hasActiveJump: hasActiveMessageJump, isLocating: isLocatingMessage } = useMessageJump({
+    conversationId: id,
+    conversationReady,
+    merged,
+    queryClient,
+    isFetchingNextPage: pagesQuery.isFetchingNextPage,
+    isError: pagesQuery.isError,
+    isFetchNextPageError: pagesQuery.isFetchNextPageError,
+    scrollRef,
+    isNearBottomRef,
+    setIsAwayFromBottom,
+    onNotice: setControlNotice,
+  });
+
   const onTurnReconciledBridgeRef = useRef<
     | ((
         messages: readonly MessageView[],
@@ -428,7 +445,10 @@ export function ConversationPage() {
     if (!route.initialized) {
       route.initialized = true;
       route.canonicalRevision = pagesQuery.dataUpdatedAt;
-      if (route.userScrolled) return;
+      if (route.userScrolled || hasActiveMessageJump) {
+        if (hasActiveMessageJump) isNearBottomRef.current = false;
+        return;
+      }
       el.scrollTop = el.scrollHeight;
       isNearBottomRef.current = true;
       setIsAwayFromBottom(false);
@@ -439,6 +459,7 @@ export function ConversationPage() {
     route.canonicalRevision = pagesQuery.dataUpdatedAt;
     if (
       rowsChanged &&
+      !hasActiveMessageJump &&
       pendingAnchor.current === null &&
       !pagesQuery.isFetchingNextPage &&
       isNearBottomRef.current
@@ -446,7 +467,7 @@ export function ConversationPage() {
       el.scrollTop = el.scrollHeight;
       setIsAwayFromBottom(false);
     }
-  }, [id, merged, pagesQuery.dataUpdatedAt, pagesQuery.isFetchingNextPage]);
+  }, [id, merged, pagesQuery.dataUpdatedAt, pagesQuery.isFetchingNextPage, hasActiveMessageJump]);
 
   // Auto-scroll when new content streams in only if the reader stayed near
   // bottom. Scrolled-up reading position is never displaced.
@@ -565,7 +586,14 @@ export function ConversationPage() {
 
   const handleLoadMore = () => {
     const el = scrollRef.current;
-    if (!el || pendingAnchor.current !== null || pagesQuery.isFetchingNextPage) return;
+    if (
+      !el ||
+      pendingAnchor.current !== null ||
+      pagesQuery.isFetchingNextPage ||
+      isLocatingMessage
+    ) {
+      return;
+    }
     pendingAnchor.current = { top: el.scrollTop, height: el.scrollHeight };
     void pagesQuery.fetchNextPage();
   };
@@ -844,7 +872,7 @@ export function ConversationPage() {
                     conversationId={id}
                     messages={merged.rows}
                     hasOlder={merged.hasOlder}
-                    loadingMore={pagesQuery.isFetchingNextPage}
+                    loadingMore={pagesQuery.isFetchingNextPage || isLocatingMessage}
                     onLoadMore={handleLoadMore}
                     optimisticUser={optimisticUser}
                     runtimeAssistant={runtimeAssistant}
@@ -895,7 +923,7 @@ export function ConversationPage() {
               open={minimapOpen}
               onClose={closeMinimap}
               hasOlder={merged.hasOlder}
-              loadingMore={pagesQuery.isFetchingNextPage}
+              loadingMore={pagesQuery.isFetchingNextPage || isLocatingMessage}
               onLoadMore={handleLoadMore}
             />
           ) : null}

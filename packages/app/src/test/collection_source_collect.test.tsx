@@ -311,7 +311,7 @@ describe('#74 Library (D3)', () => {
     fireEvent.click(await screen.findByRole('link', { name: '藏品 5' }));
     const view = within(await screen.findByRole('dialog', { name: /^藏品 / }));
     expect(await view.findByText(/聊天附件 · Taxon · /)).toBeTruthy();
-    expect(view.getByRole('link', { name: '打开来源会话' }).getAttribute('href')).toBe('/chat/12');
+    expect(view.getByRole('link', { name: '打开来源会话' }).getAttribute('href')).toBe('/chat/12?message=88');
     expect(document.querySelector('audio')?.getAttribute('src')).toBe('/api/collection/items/5/original/');
   });
 
