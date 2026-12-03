@@ -535,8 +535,15 @@ a {
 .app-code-block code {
   font-family: var(--v4-mono);
   background: none;
+  padding: 0;
   white-space: inherit;
   overflow-wrap: inherit;
+}
+
+.app-code-block code.hljs {
+  padding: 0;
+  background: transparent;
+  overflow-x: visible;
 }
 
 /* ── Scoped Highlight.js light overrides (Plan §3 D8) ── */

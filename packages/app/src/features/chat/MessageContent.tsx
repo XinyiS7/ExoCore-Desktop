@@ -141,7 +141,17 @@ function MermaidDiagram({ code }: { code: string }) {
 // Note: the optional copy action is intentionally absent in P1A (razor route,
 // C1A-R1-05): no clipboard API surface, hence no silent-failure channel.
 
-function CodeBlock({ lang, code }: { lang: string; code: string }) {
+function CodeBlock({
+  lang,
+  code,
+  codeClassName,
+  children,
+}: {
+  lang: string;
+  code: string;
+  codeClassName?: string;
+  children?: ReactNode;
+}) {
   const [copied, setCopied] = useState(false);
   const copyTimeoutRef = useRef<number | null>(null);
 
@@ -199,7 +209,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
         </button>
       </div>
       <pre className="app-code-block">
-        <code>{code}</code>
+        <code className={codeClassName || undefined}>{children ?? code}</code>
       </pre>
     </div>
   );
@@ -208,7 +218,8 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 const MD_COMPONENTS: Components = {
   pre({ children }) {
     // react-markdown renders the (custom) code component as a child element
-    // with props on it — lift className/children into our own block wrapper.
+    // with props on it — lift className/children into our own block wrapper
+    // while preserving rehype-highlight's span tree for syntax coloring (#95).
     const codeChild = (Array.isArray(children) ? children : [children]).find(
       (child) => typeof child === 'object' && child !== null && 'props' in child,
     ) as { props?: { className?: string; children?: ReactNode } } | undefined;
@@ -219,7 +230,15 @@ const MD_COMPONENTS: Components = {
           .split(' ')
           .find((token) => token.startsWith('language-'))
           ?.replace('language-', '') ?? '';
-      return <CodeBlock lang={lang} code={extractText(codeChild.props.children)} />;
+      return (
+        <CodeBlock
+          lang={lang}
+          code={extractText(codeChild.props.children)}
+          codeClassName={className}
+        >
+          {codeChild.props.children}
+        </CodeBlock>
+      );
     }
     return <pre className="app-code-block">{children}</pre>;
   },

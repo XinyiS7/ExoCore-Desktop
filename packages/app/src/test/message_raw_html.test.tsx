@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render } from '@testing-library/react';
 import { MessageContent } from '../features/chat/MessageContent';
 
 /**
@@ -94,11 +94,46 @@ describe('MessageContent raw HTML cards', () => {
     // Sanitizer ran before katex, so the classes remark-math needs survived it.
     expect(container.querySelector('.katex')).not.toBeNull();
     expect(container.querySelector('div[style]')).not.toBeNull();
-    // Fenced code still goes through CodeBlock (lang label + copy button).
-    // NOTE: hljs classes are flattened by CodeBlock today (pre-existing V4
-    // behaviour, tracked separately) — this asserts the block path, not colour.
+    // Fenced code goes through CodeBlock (lang label + copy button) and
+    // preserves rehype-highlight's hljs span tree (#95).
     expect(container.querySelector('.app-code-lang')?.textContent).toBe('js');
-    expect(container.querySelector('pre code')?.textContent).toContain('const answer = 42;');
+    const codeEl = container.querySelector('pre.app-code-block code');
+    expect(codeEl?.classList.contains('hljs')).toBe(true);
+    expect(codeEl?.querySelector('.hljs-keyword')?.textContent).toBe('const');
+    expect(codeEl?.querySelector('.hljs-number')?.textContent).toBe('42');
+    expect(codeEl?.textContent).toBe('const answer = 42;\n');
+  });
+
+  it('preserves hljs token spans while copying plain source text (#95)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const content = [
+      'Inline `const x = 1` stays inline.',
+      '',
+      '```js',
+      'const greeting = "hello";',
+      '```',
+    ].join('\n');
+    const { container, getByRole } = render(<MessageContent content={content} />);
+
+    // Inline code remains unhighlighted inline chip.
+    const inlineCode = container.querySelector('code.app-inline-code');
+    expect(inlineCode?.textContent).toBe('const x = 1');
+    expect(inlineCode?.classList.contains('hljs')).toBe(false);
+
+    // Block code retains hljs classes & spans, and textContent equals raw source.
+    const blockCode = container.querySelector('pre.app-code-block code');
+    expect(blockCode?.classList.contains('hljs')).toBe(true);
+    expect(blockCode?.querySelector('.hljs-keyword')?.textContent).toBe('const');
+    expect(blockCode?.querySelector('.hljs-string')?.textContent).toBe('"hello"');
+    expect(blockCode?.textContent).toBe('const greeting = "hello";\n');
+
+    fireEvent.click(getByRole('button', { name: '复制代码' }));
+    expect(writeText).toHaveBeenCalledWith('const greeting = "hello";\n');
   });
 
   it('survives an HTML tag that is still streaming in', () => {
