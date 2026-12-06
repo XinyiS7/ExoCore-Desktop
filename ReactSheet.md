@@ -57,17 +57,13 @@
 **POST /api/agents/conversations/** — name + project (必填) / agent_preset (可选)
 
 **行内标签状态（#130 CP2）**
-- `GET /api/agents/conversations/<pk>/` additive 返回 `inline_state: { pins: InlinePin[] }`（列表端点不返回）。`InlinePin = { id: number; content: string; author: "user" | "assistant"; created_at: string /* ISO-8601 */ }`，按创建顺序；只含未取消的便签。前端把它渲染为独立于消息流、常驻可见的纸质便利贴区，每轮回复结束后重新读取 detail 以更新。
+- `GET /api/agents/conversations/<pk>/` additive 返回 `inline_state: { pins: InlinePin[] }`（列表端点不返回）。`InlinePin = { id: number; content: string; author: "user" | "assistant"; color: "butter" | "mint" | "blush" | "sky" | "lavender" | "crimson"; created_at: string /* ISO-8601 */ }`，按创建顺序；只含未取消的便签。前端把它渲染为独立于消息流、常驻可见的纸质便利贴区，每轮回复结束后重新读取 detail 以更新。
 - 便签由消息正文中的有效 `<pin>…</pin>` 创建、由 `<unpin id=N>` 取消（user 与 assistant 均可）；消息正文原样保留标签，前端不再把 pin/unpin 渲染为卡片。
 
 **行内标签状态（#130 CP4）**
 - 同一 `inline_state` additive 增加 `block: { unblock_at: string /* ISO-8601 */ } | null` 与 `staged: StagedMessage[]`。`block` 只在禁言生效中（`unblock_at` 未到）时非空；`StagedMessage = { id: number; content: string; clicked_at: string /* ISO-8601 */; failed: boolean }`，只含尚未送达模型的暂存消息，按发送顺序。
 - `failed: true`：该批 flush 以非 busy 原因失败（模型/预检错误或崩溃）。这是终态：后端不再自动重发（包括重启），只展示给用户，由用户丢弃或手动重新发送。
 - 前端在 composer 上方显示禁言倒计时与暂存气泡（不进消息流）。`block` 非空或存在 `failed: false` 的暂存时 composer 只能发文字：附件、录音、发送/重试已有录音、带藏品与编辑/重新生成均禁用，已有的录音与附件保留到解锁后再发。期间 detail 每 2s 重新读取一次，直到 `block` 为空且没有未失败的暂存为止。
-
-**行内标签状态（#130 timers）**
-- 同一 `inline_state` additive 增加 `timers: InlineTimer[]`。`InlineTimer = { id: number; title: string; fire_at: string /* ISO-8601 */; created_at: string /* ISO-8601 */ }`，仅含 `status="pending"` 的会话计时器，按 `(fire_at, id)` 升序。
-- 前端在输入框上方浮出小沙漏与短倒计时，点击浮出 `title`（消息流中原 `<timer>` 提示继续保留）；倒计时归零后重读 detail 收起。
 
 **DELETE /api/agents/conversations/<pk>/staged/<staged_id>/** — 丢弃发送失败的暂存消息（#130 CP4）
 - `204 No Content`：删除该行（之后不再出现在 `inline_state.staged`）。
@@ -79,18 +75,50 @@
 
 **PATCH /api/agents/conversations/<pk>/** — name / project / archive / `is_prime` / `tags` / `session_prompt`
 - `tags` 为整体替换（`[]` 清空）；冲突 400 时原 tag 保持不变。
-- `session_prompt` 经 `SessionPromptService` 写入（Web 侧固定署名 `Alicia`），文本变化时生成 `SessionPromptRevision` 并失效当前会话 ContextCache；响应走详情序列化器返回最新 `session_prompt_revision` 与 `session_reload`。
 - `{"is_prime": true}`：仅接受唯一 G045 所属 Conversation；旧 Prime 清除与目标设置是一个原子结果（排他转移）；重复设置当前 Prime 幂等；成功响应目标 `is_prime=true`。
 - `{"is_prime": false}`：`400`（Prime 不能清空，只能转移）；非 JSON boolean 同样 `400`。
 
-**Session Prompt 变更留痕与会话重载预约（#122，additive）**
-- `GET / PATCH /api/agents/conversations/<pk>/`（详情端点）additive 返回：
-  - `session_prompt_revision`: `{ id: number; modified_by: string; modified_at: string; before: string } | null`（最新一条变更记录；未曾修改过为 `null`）。
-  - `session_reload`: `{ id, version, status, reason, requested_by, requested_at, created_at, cancelled_at, consumed_at, consumed_path, old_generation, new_generation, instructions_changed, last_failure_code, last_failed_at } | null`（当前 `pending` 重载预约，无待生效预约为 `null`）。
-- **GET /api/agents/conversations/<pk>/session-reload/** — 查询 `{ pending, history }`。
-- **POST /api/agents/conversations/<pk>/session-reload/** — 请求体可选 `{ "reason": string | null }`（Web 侧固定以 `Alicia` 署名预约）；返回 `{ reload, created }`。
-- **DELETE /api/agents/conversations/<pk>/session-reload/** — 撤回当前 `pending` 预约；返回 `{ cancelled }`；无 pending 时返回 `409 {"code": "no_pending_reload", "message": "没有可撤回的刷新预约"}`。
-- 前端会话页「设」挂牌读取 `session_prompt_revision` 对比本地已读水位点亮/消除小红点，打开浮层触发 detail refetch（带草稿防覆盖保护），并在浮层内展示署名、行级变更对比及 Reload/Cancel 控制区。
+**Session prompt revision & session reload（#122 CP4a，additive，仅 detail）**
+- `PATCH` 的 `session_prompt` 原样保存（不 trim、保留换行与空白，`""` 清空）；内容有变化时记一条 revision，修改人固定 `"Alicia"`（请求体里的 `modified_by` / `actor` 等键不被读取）。内容未变不记 revision。
+- `GET` / `PATCH /api/agents/conversations/<pk>/` 响应 additive 返回（列表端点不返回）：
+
+```json
+{
+  "session_prompt": "<当前全文>",
+  "session_prompt_revision": null,
+  "session_reload": null
+}
+```
+
+  - `session_prompt_revision`: `null | { id: number; modified_by: "Alicia" | "Alessandro"; modified_at: string /* ISO-8601 */; before: string /* 本次修改前全文 */ }`——最新一条 revision；无 revision（包括创建时自带的 prompt）为 `null`。前端以 `id` 维护本机已读状态：`modified_by !== "Alicia"` 且 `id` 未读 → 挂牌红点；高亮 = `before` 与当前 `session_prompt` 的前端 diff。PATCH 响应里即是新 revision，可直接记为已读。
+  - `session_reload`: `null | ReloadRequest`——只有 pending 时非 `null`。
+
+`ReloadRequest`（detail 与下方 reload 端点同一形状）：
+
+```json
+{
+  "id": 7, "version": 2, "status": "pending",
+  "reason": "manual", "requested_by": "Alicia",
+  "requested_at": "2026-12-01T10:00:00Z", "created_at": "2026-12-01T09:58:00Z",
+  "cancelled_at": null, "consumed_at": null, "consumed_path": "",
+  "old_generation": null, "new_generation": null, "instructions_changed": null,
+  "last_failure_code": "", "last_failed_at": null
+}
+```
+
+- `status`: `"pending" | "cancelled" | "consumed"`；`requested_by`: `"Alicia" | "Alessandro"`（网页 / exo CLI）。
+- `version`: 同一 pending 每次被重复预约 +1（幂等：同一会话至多一个 pending，重复预约只刷新 `requested_at` / `reason` / `requested_by`）。
+- `consumed_path`: `"" | "direct" | "runtime_rebase" | "runtime_new_generation"`；`old_generation` / `new_generation` 只有 Runtime 消费时有值（新建首代时 `old_generation=null`）；`instructions_changed`: `boolean | null`（`null` = 无法判断）。
+- `last_failure_code` / `last_failed_at`: 最近一次消费失败（仍是 pending，下次发送重试）；无失败为 `""` / `null`。
+
+**GET / POST / DELETE /api/agents/conversations/<pk>/session-reload/** — 预约 / 查询 / 撤回“下轮刷新上下文”（#122 CP4a）
+- 预约不会打断当前生成：只写一条 pending，在**下一次用户消息落库之前**消费——Direct 会话丢弃旧 context cache 后按最新数据重建；Subscription Runtime 会话换代（retire 旧 generation，以最新数据库事实和 canonical history 建新 generation）。canonical 消息、摘要与 ToolNote 均保留。生成中点击也可以。
+- 不传 actor：网页预约 / 撤回一律记为 `"Alicia"`；与 `exo` CLI 共用同一套规则（CLI 预约可在网页撤回，反之亦然）。
+- `GET` → `200 { "pending": ReloadRequest | null, "history": ReloadRequest[] /* 最近 10 条，按 requested_at 倒序 */ }`
+- `POST` body `{}` 或 `{ "reason": "<短标签>" }`（其它键忽略；缺省 / 空 → `"manual"`） → `200 { "reload": ReloadRequest, "created": boolean }`（`created=false` = 更新了已有 pending，`version` 已 +1）。`reason` 非字符串、超过 64 字符或含换行 / 控制字符 → `400 {"code": "invalid_reason", "message": "..."}`，不写入。
+- `DELETE` → `200 { "cancelled": ReloadRequest }`；没有 pending（包括刚被下一轮消费掉）→ `409 {"code": "no_pending_reload", "message": "没有可撤回的刷新预约"}`，前端重新读取 detail 即可。
+- 会话不存在或为 Bridge 会话 → `404 {"code": "conversation_not_found", "message": "会话不存在"}`（三个方法相同）。
+- Desktop 接线（独立前端 CP）：只放在现有 `SessionSettingTag` 展开面板内——`session_reload == null` 显示“下轮刷新上下文”（POST）；非 `null` 时同一位置显示“已预约，将在下次发送前刷新”，操作原位变为“撤回”（DELETE）。收起态可做轻量 pending 提示（与未读红点区分）；不在 Chat 顶栏加常驻按钮。
 
 **DELETE /api/agents/conversations/<pk>/**
 - `204 No Content`: 物理删除成功（空响应体）。Django CASCADE 处理 Message/HistoryChunk/SessionAttachment 元数据；MemoryPlasmid SET_NULL 脱钩保留；物理附件文件留存。
@@ -604,8 +632,10 @@ type InlineRoll = { tag_index: number; expression: string; dice: number[]; total
 
 **GET /api/memory/plasmids/**
 
-Query: `preset_id`（必填），可选 `scope` / `source` / `is_processed`。`is_processed`
+Query: `preset_id`（必填），可选 `scope` / `type` / `tacit` / `inside_joke` / `is_processed`。`is_processed`
 为兼容筛选：`true` 等价于 `processing_status=ready`。
+`type` 取 `protocol | fiction | experience | trait | fact`，或 `null`（筛未标注）；`tacit` / `inside_joke`
+只接受 `true` / `false`（不区分大小写）。非法值 → 400；已退役的 `source` 参数出现即 400（#131）。
 
 ```json
 [{
@@ -613,7 +643,9 @@ Query: `preset_id`（必填），可选 `scope` / `source` / `is_processed`。`i
   "preset": 6,
   "conversation": 1,
   "message": null,
-  "source": "user_manual",
+  "type": "fact",
+  "tacit": false,
+  "inside_joke": false,
   "content": "Always use dark mode",
   "scope": "global",
   "tags": ["preference"],
@@ -633,12 +665,15 @@ Query: `preset_id`（必填），可选 `scope` / `source` / `is_processed`。`i
 `is_processed` 是只读兼容字段。embedding 与正文 hash 不对前端暴露。
 
 **POST /api/memory/plasmids/** — 手动创建：
-`{preset_id, content, scope?, tags?, trigger_keywords?, weight?}`。即使提供 scope，创建后也先
-进入 pending，embedding 成功后转为 ready。
+`{preset_id, content, scope?, tags?, trigger_keywords?, weight?, type?, tacit?, inside_joke?}`。即使提供 scope，创建后也先
+进入 pending，embedding 成功后转为 ready。`type` 为 null / `""`（存为 null）或五个合法值之一；`tacit` / `inside_joke`
+必须是 JSON 布尔，缺省 `false`。请求体含 `source`、非法 `type` 或非布尔先验 → 400。
 
 **PATCH /api/memory/plasmids/<pk>/** —
-可修改 `content`（沿用现有全局条目权限）、`scope`、`tags`、`trigger_keywords`、`weight`。
-修改正文会触发重新索引；processing 字段只读。
+可修改 `content`（沿用现有全局条目权限）、`scope`、`tags`、`trigger_keywords`、`weight`、`type`、`tacit`、`inside_joke`。
+`type` 传 null / `""` 清空；`tacit` / `inside_joke` 必须是 JSON 布尔（null → 400）；含 `source` → 400。
+先验元数据与 scope/tags 同口径，任意 preset 的条目都可改；只有 `content` 限 preset 2（否则 403）。
+修改正文会触发重新索引；只改先验或权重不会；processing 字段只读。
 
 **DELETE /api/memory/plasmids/<pk>/**
 
@@ -702,18 +737,23 @@ Query: `preset_id`（必填），可选 `scope` / `source` / `is_processed`。`i
     "execution_type": "direct_api", "execution_adapter": "internal_http",
     "payload_format": "gemini", "cache_transport": "remote_reference",
     "attachment_transports": ["file_uri", "inline_text", "inline_image"],
-    "configured": true, "enabled": true
+    "configured": true, "enabled": true, "api_key_alias": "gemini-main"
   }],
   "roles": {
     "main": [
       {"model": "deepseek-v4-pro", "default_endpoint": 1,
-       "style_shadow": null, "position": 0}
+       "style_shadow": null, "position": 0,
+       "background_endpoint": 9, "style_shadow_endpoint": null, "issues": []}
     ],
     "support": {
-      "general_sub_agent": {"model": "deepseek-v4-flash", "default_endpoint": 1},
-      "vision_helper": {"model": "gemini-2.5-flash-lite", "default_endpoint": 2},
-      "grounding":     {"model": "gemini-2.5-flash", "default_endpoint": 2},
-      "image_gen":     {"model": "gemini-3-pro-image", "default_endpoint": 2}
+      "general_sub_agent": {"model": "deepseek-v4-flash", "default_endpoint": 1,
+                            "background_endpoint": null, "issues": []},
+      "vision_helper": {"model": "gemini-2.5-flash-lite", "default_endpoint": 2,
+                        "background_endpoint": null, "issues": []},
+      "grounding":     {"model": "gemini-2.5-flash", "default_endpoint": 2,
+                        "background_endpoint": null, "issues": []},
+      "image_gen":     {"model": "gemini-3-pro-image", "default_endpoint": 2,
+                        "background_endpoint": null, "issues": []}
     }
   },
   "providers": [{
@@ -727,11 +767,16 @@ Query: `preset_id`（必填），可选 `scope` / `source` / `is_processed`。`i
     "cache_transport": "runtime_managed",
     "attachment_transports": [],
     "supported_families": [],
-    "supported_models": ["gemini-3.8-flash", "gemini-4-argon"],
+    "supported_models": ["gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"],
     "model_name_overrides": {}
   }]
 }
 ```
+
+`endpoints[].api_key_alias`（#149）：绑定的 ApiKey alias，未绑定为 null；只返回 alias，从不返回 Key 原文。
+`roles` 中的线路字段与 §3.7 GET 同义；`issues` 是该 binding 自身线路配置的问题码列表
+（`background_endpoint_*` / `shadow_endpoint_*` / `shadow_model_disabled` / `shadow_model_missing_fc`），
+空数组表示线路合法。auto 影子（`style_shadow: null`）不展开 general_sub_agent 的问题。
 
 `compatible_endpoint_ids` 是 backend 逐个执行 `Endpoint.configured` 与
 `Endpoint.supports_model(model)` 得出的反向 projection；同一 logical model 可同时列出
@@ -778,20 +823,25 @@ Query: `preset_id`（必填），可选 `scope` / `source` / `is_processed`。`i
 
 以下字段由 ProviderProfile 派生，**只读**：
 `base_url` / `payload_format` / `cache_transport` / `attachment_transports` /
-`supported_families` / `supported_models` / `excluded_models` /
-`model_name_prefix` / `model_name_overrides` / `execution_type` /
-`execution_adapter` 等。Endpoint 的旧 `processor` 字段已删除；
+`execution_type` / `execution_adapter`。Provider 级模型能力目录（`supported_families` /
+`supported_models` / `model_name_overrides`）不再复制到每行 Endpoint 响应，统一由
+§3.3 `GET /api/core/model-catalog/` 的 `providers[]` 唯一提供。Endpoint 的旧 `processor` 字段已删除；
 `engines.model_registry.ProviderConfig.processor` 仅表示 legacy CLI bridge route，属于另一命名空间。
 
-`configured` 只表示 Endpoint 本地完整性：`direct_api + internal_http` 必须有 Endpoint
-ApiKey；`antigravity + managed_runtime + subscription_runtime` 必须完整匹配 backend
-ProviderProfile 且不得有 Endpoint ApiKey。`enabled` 是独立开关；disabled Endpoint即使
-configured也不会被 resolver调用。
+`configured` 只表示 Endpoint 本地完整性：`direct_api + internal_http` 按所属
+ProviderProfile 的 `requires_endpoint_api_key` 检查是否绑定 Endpoint ApiKey（需要 key 时必须有，无需 key 时必须为 null）；
+`antigravity + managed_runtime + subscription_runtime` 必须匹配 backend
+ProviderProfile 传输/执行策略且不得有 Endpoint ApiKey。`enabled` 是独立开关；disabled Endpoint 即使
+configured 也不会被 resolver 调用。
 
 provider change 触发事务校验：所有引用此 Endpoint 的 role binding + shadow model
 必须兼容新 profile；任一不兼容 → 400 回滚。
 
-**DELETE** — 被引用返回 409 (code: `endpoint_in_use`)
+**DELETE** — 被引用返回 409 (code: `endpoint_in_use`)。被 binding 线路引用时（#149）body 为
+`{"code": "endpoint_in_use", "detail": "该端点正作为〈deepseek-v4-pro 的本体后台〉端点使用，请先更换",
+"lane_references": [{"role": "main", "model": "deepseek-v4-pro", "lane": "background_endpoint",
+"owner": "deepseek-v4-pro", "lane_label": "本体后台"}]}`；`lane` 取 `background_endpoint` /
+`style_shadow_endpoint`，support role 的 `lane_label` 为“后台”。`detail` 可直接展示。
 
 ### 3.6 CRUD `/api/core/apikeys/` — API Key
 
@@ -818,22 +868,54 @@ key_value write-only，响应不返回。last_four 自动提取。
 {
   "main": [
     {"model": "deepseek-v4-pro", "default_endpoint": 1,
-     "style_shadow": "deepseek-v4-flash", "position": 0}
+     "style_shadow": "deepseek-v4-flash", "position": 0,
+     "background_endpoint": 9, "style_shadow_endpoint": 9, "issues": []}
   ],
   "support": {
-    "general_sub_agent": {"model": "deepseek-v4-flash", "default_endpoint": 1},
-    "vision_helper":     {"model": "gemini-2.5-flash-lite", "default_endpoint": 2},
-    "grounding":         {"model": "gemini-2.5-flash", "default_endpoint": 2},
-    "image_gen":         {"model": "gemini-3-pro-image", "default_endpoint": 2}
+    "general_sub_agent": {"model": "deepseek-v4-flash", "default_endpoint": 1,
+                          "background_endpoint": null, "issues": []},
+    "vision_helper":     {"model": "gemini-2.5-flash-lite", "default_endpoint": 2,
+                          "background_endpoint": null, "issues": []},
+    "grounding":         {"model": "gemini-2.5-flash", "default_endpoint": 2,
+                          "background_endpoint": null, "issues": []},
+    "image_gen":         {"model": "gemini-3-pro-image", "default_endpoint": 2,
+                          "background_endpoint": null, "issues": []}
   }
 }
 ```
 
-**PUT** — 全量替换，事务内 diff 更新
+`issues`（只读，main 与 support 每项都有）：该 binding 显式线路配置的问题码，顺序固定为
+后台在前、影子在后，与 catalog `roles[].issues` 同源（`lane_issues`）；只含 code，不含 Key。
+PUT 成功响应与 GET 同形，前端可直接用它替换缓存。
+
+运行线路（#149）：每个 main binding 有三条线路——聊天（`model @ default_endpoint`）、
+本体后台（`model @ background_endpoint`，null = 跟随前台）、影子事务
+（`style_shadow @ style_shadow_endpoint`；两者皆 null = auto，走 general_sub_agent 的后台线路）。
+support role 有前台（`default_endpoint`）与后台（`background_endpoint`，null = 跟随前台）两条。
+后台 / 影子事务 Endpoint 可与前台不同 provider，只要求启用、direct、已配置且支持该模型。
+
+**PUT** — 全量替换。全部 binding 先规划并校验，通过后才进入事务写入；任一非法 → 400，零写入。
 
 - main 至少 1 条；4 个 support role 必须齐全
-- style_shadow：model name 字符串或 null (auto → general_sub_agent)
-- main 的 style_shadow model 必须 enabled + fc ability + family 兼容 endpoint
+- `background_endpoint`（main 与 support 相同）：缺省 = 保留 DB 现值（新建 binding 为 null）；
+  `null` = 清空（跟随前台）；有值 = 按线路规则校验
+- 影子成对规则（main）：
+
+| # | 请求 | 结果 |
+|---|---|---|
+| 1 | `style_shadow` 与 `style_shadow_endpoint` 都缺省 | 两列都保留（新建 binding 为 auto） |
+| 2 | `style_shadow` 等于 DB 现值，`style_shadow_endpoint` 缺省 | 旧前端幂等保存，两列都保留 |
+| 3 | `style_shadow: null`（或空串） | 两列一起清空（auto）；同时带非 null `style_shadow_endpoint` → 400 `shadow_endpoint_without_model` |
+| 4 | `style_shadow` 是新值（与 DB 不同，或新建 binding），或同值但 `style_shadow_endpoint: null` | 必须同时给出非 null `style_shadow_endpoint`，否则 400 `shadow_endpoint_required` |
+| 5 | 只给 `style_shadow_endpoint`，`style_shadow` 缺省 | 400 `shadow_model_required` |
+
+- 影子模型必须 enabled + fc ability，且被 `style_shadow_endpoint` 支持（`shadow_endpoint_incompatible`）
+- 线路错误码：`background_endpoint_{disabled|not_direct|incompatible|not_configured}`、
+  `shadow_endpoint_{disabled|not_direct|incompatible|not_configured}`；另有 `endpoint_not_found`、
+  `shadow_model_not_found`
+- 400 body：DRF 校验错误，形如 `{"code": ["background_endpoint_disabled"], "role": ["main"],
+  "model": ["deepseek-v4-pro"], "endpoint": ["9"], "message": ["..."]}`
+- 旧前端（不发送新字段）保存时，后台与影子事务线路保持不变
 
 ### 3.8 Projects — 项目管理
 
@@ -1563,6 +1645,7 @@ shared server 冻结，不代表 Moonlight 已接入。
     "effective_utc": "2026-09-09T11:30:00Z",
     "effective_local": "2026-09-09 13:30:00",
     "message": "",
+    "silent": false,
     "resume_check": false,
     "status": "pending"
   },
@@ -1581,7 +1664,8 @@ shared server 冻结，不代表 Moonlight 已接入。
       "effective_utc": "2026-09-09T13:00:00Z",
       "effective_local": "2026-09-09 15:00:00",
       "message": "下午三点记得看论文",
-      "resume_check": false,
+      "silent": false,
+    "resume_check": false,
       "status": "pending"
     }
   ],
@@ -1640,6 +1724,7 @@ shared server 冻结，不代表 Moonlight 已接入。
     "target_utc": "2026-09-09T11:00:00Z",
     "target_local": "2026-09-09 13:00:00",
     "message": "指定唤醒提醒内容",
+    "silent": false,
     "resume_check": false,
     "source": "user",
     "status": "pending"
@@ -1839,7 +1924,10 @@ failed_retryable  -> 生成失败可重试（保留播放控件，展示重试�
   `CollectionItem` 表示一个已收藏的来源。同一来源身份（attachment provenance、
   Chronicle highlight、整条 Message 文本或同一 Message 中的同一摘录）只对应一个
   Item；重复收藏不新建 Item，只为该收藏者 `collect_count` +1（§13.3）。`type=text`
-  自由文本无来源身份，每次提交各建一个 Item。相同字节可复用一个 Asset。
+  自由文本无来源身份，每次提交各建一个 Item。
+- 一个 `StoredAsset`（同一份字节）最多对应一个 Item（#89）：另一次上传或另一个
+  Artifact 带来相同字节时，归并到既有 Item（按重复收藏处理），原 Item 的 kind、
+  原件、来源、`collected_at`、标题与 Tags 不变。
 - 只有新 multipart 上传确认成功后才有 `provenance_id`。旧附件与 JSON
   `storage_path` 草稿不能冒充可收藏原件。
 - 已软移除的聊天附件（#83）不能再新收藏（`409 source_provenance_unavailable`）；移除前已存在的藏品保留 provenance 与原件，不受影响。
@@ -1925,9 +2013,12 @@ failed_retryable  -> 生成失败可重试（保留播放控件，展示重试�
   超 500 字截为 499 字 + `…`。显式传 `""` 保持空；重复收藏不重新预填。
 - **collect-or-increment**：来源身份为 `(source.type, 实体, scope)`，message 来源中
   `text` 等于整条 `Message.content` 与摘录各自算不同 scope。来源尚未收藏 → 新建
-  Item 并返回 `201`；已收藏 → 返回既有 Item 与 `200`，本次的 `title` / `tags`
-  不改写既有 Item；非空且与原值不同的 `description` 覆盖旧描述。两种响应正文均为 §13.4 详情，并额外带
+  Item 并返回 `201`；已收藏（含 §13.1 的同字节归并）→ 返回既有 Item 与 `200`，本次的
+  `title` / `tags` 不改写既有 Item；非空 `description` **只在既有描述为空时补全**，既有
+  非空描述永不被覆盖（#89 D4-A；改描述请用 `PATCH`）。两种响应正文均为 §13.4 详情，并额外带
   `"collect_outcome": "created" | "already_collected"`。
+- 每次被接受的收藏（首次、重复、同字节归并；Alicia 或 Agent）都追加一条只增不改的
+  收藏经历 `collect_events[]`（§13.4），与 Item 写入同一事务。
 - 每次被接受的 POST 都为 Alicia 计一次 `collect_count`（含首次）；不承诺调用级幂等，
   客户端重试即算再收藏一次。
 - 首次收藏的 `collection_context` 保留在 Item 上。重复收藏时的非空
@@ -1979,6 +2070,14 @@ producer 投影为 `human` / `manual-v1`。不可变 source、kind、asset 与�
   "comments": [
     {"id": <int>, "author_type": "human", "author_label": "Alicia", "body": "...", "created_at": "<ISO-8601>", "can_delete": true}
   ],
+  "collect_events": [
+    {
+      "id": <int>, "collector_type": "human", "collector_label": "Alicia",
+      "source_type": "attachment",
+      "source_message": {"message_id": 123, "conversation_id": 7, "index_in_session": 4, "role": "user", "created_at": "<ISO-8601>"},
+      "note": "", "collected_at": "<ISO-8601>"
+    }
+  ],
   "viewer_stats": [
     {
       "viewer_type": "human", "viewer_key": "alicia", "label": "Alicia",
@@ -1992,6 +2091,12 @@ producer 投影为 `human` / `manual-v1`。不可变 source、kind、asset 与�
 - `comments` 按 `created_at, id` 正序，不暴露作者 key；`can_delete` 只在 `author_type=human` 时为 true，前端据此显示删除入口，不自行推断（#92；Library 展示时倒序为新到旧）；`viewer_stats` 每个 viewer 一行，human 在前。
   `label` / `author_label`：human → `Alicia`；`preset:N` → 该 `AgentPreset.name`，preset 已不存在 → `preset:N`。
   两个字段只出现在详情形状（GET / PATCH / POST 创建 / retry 的响应），列表 item 没有。
+- `collect_events`（#89）按 `collected_at, id` 正序，每次被接受的收藏一条，只在详情形状里出现。
+  `collector_type` ∈ `human` / `agent` / `legacy`（`legacy` 仅为 migration 0010 回填的历史收藏）；
+  `collector_label` 规则同 `author_label`，`legacy` 固定为 `早期记录`。
+  `source_type` 是这一次收藏的来源类型，同字节归并时可与 Item 自身的 `source.type` 不同。`source_message` 与 `source.snapshot.message` 同形，
+  无法确定时为 `null`。`note` 是本次附言原文；附言既有的 reason / comment 落点不变。
+  Library 的「收藏经历」展示尚未施工，现有 Desktop 不读取该字段。
 
 `source.snapshot.message` 是来源 Message 的 canonical 快照，attachment 与 message
 两类来源同形：`{message_id, conversation_id, index_in_session, role, created_at}`；
@@ -2086,14 +2191,29 @@ Collection GC / recovery jobs 会直接查询这些表；缺表必须阻止启�
 
 错误信封为 `{"error": <message>, "code": <code>}`，400 额外带 `details`。
 
+### 14.1b `POST /api/lifeup/sync/` 与 `POST /api/lifeup/open/` — 清单同步 / 打开人升（设备通道，非前端，#136 阶段 1.6）
+
+认证与错误码同 14.1。请求体是手机从人升 Cloud 拉到的快照，四个分段都可选，但至少给一个；只给出的分段会被更新（partial sync）：
+
+| 分段 | 形状 | 说明 |
+|---|---|---|
+| `tasks` | 行数组 | 每行 `gid`（必需，正整数）、`name`（必需）、`id`、`frequency`、`category_id`/`categoryId`、`is_frozen`/`isFrozen`（`true`/`false`/`null`，`null` 表示未知） |
+| `items` | 行数组 | 每行 `id`（必需）、`name`（必需）、`price`、`own_number`/`ownNumber`、`category_id`/`categoryId`、`unlist`（为真的不入清单） |
+| `skills` | 行数组 | 每行 `id`（必需）、`name`（必需）、`level`、`exp` |
+| `coin` | 整数 / 数字字符串 / `{"value": int}` | `api_result: false` 拒收 |
+
+- 每个分段也可以是 Cloud 原始信封 `{"code": 200, "message": ..., "data": [...]}`，`code` 不是 200 时整笔 400。
+- 分段不是列表、金币不合法、请求体为空对象（`/sync/`）→ 400 `lifeup_invalid_payload`；单行无效（非对象、空名、缺正整数 id）跳过并计入 `skipped`。
+- **`/sync/`**：只写清单，**绝不派发** queue。响应 200 JSON：`{"ok": true, "synced_at": "<UTC ISO>", "counts": {"tasks": N, "items": N, "skills": N}, "skipped": N, "coin": int|null}`。
+- **`/open/`**：body 非空时先按上表校验并同步（校验失败 400，既不同步也不派发），然后派发全部待派发指令；body 为 `{}` 时只派发。响应与 14.1 相同（`text/plain`，每行一条链接），不写完成记录。
+
 ### 14.2 `lifeup:` 链接协议（Desktop 渲染约定）
 
-阿莱的 `lifeup` 工具在 `link` 模式下，会在助手回复里写 Markdown 链接 `[文字](lifeup://api/<api>?k=v&...)`。
+阿莱的 `lifeup_checker` / `lifeup_gift` / `lifeup_raw` 工具在 `link` 模式下，会在助手回复里写 Markdown 链接 `[文字](lifeup://api/<api>?k=v&...)`。
 
 - 前端必须把它渲染为 **href 原样保留**的 `<a>`，点击交给系统唤起人升 App。
 - 只额外放行 `lifeup` 协议，其余协议的过滤行为不变。
-- 本轮出现的端点：`add_task`、`reward`、`toast`。参数值已按 RFC 3986 百分号编码（空格为 `%20`），前端不要二次编码或解码。
-- **前端本地一次性领取（#138，纯前端）**：持久化助手消息内的非白名单 `lifeup://api/<method>` 链接（`goto`、`toast`、`query`、`query_skill`、`query_skill_group` 放行可重复点）在首次点击时同步记录到本地 `localStorage`（`exo:v4:lifeup-claims`），之后显示为「已领取 · 时间」并提供行内二次确认「重新打开」兜底；流式输出尚未落库时先显示「回复完成后可领取」。不改动后端接口与消息读模型。
+- 常见端点：`goto`（`page=task_detail`）、`complete`、`add_task`、`reward`、`add_item`，`lifeup_raw` 可出现官方任意方法。参数值已按 RFC 3986 百分号编码（空格为 `%20`），`callback` 参数里嵌套的 `lifeup://` 链接是二次编码的，前端不要二次编码或解码。
 
 ## 第十五篇  自检事件与归档 Register（#145）
 
@@ -2158,7 +2278,7 @@ Collection GC / recovery jobs 会直接查询这些表；缺表必须阻止启�
 ```
 
 - `add` 时 `before=null`；`delete` 时 `after=null`；只记录实际成功的改动。
-- 快照字段：Register `content, lifespan, modified_at`；PrivateLog `content, vibe`；MemoryPlasmid `content, scope, tags, trigger_keywords`；ChronicleEntry `content, event_time, scope, kind, keywords`；recent_alicia `{"text": 全文}`（此时 `id=null`，`target="CacheContext/20_recent_alicia.md"`）。
+- 快照字段：Register `content, lifespan, modified_at`；PrivateLog `content, vibe`；MemoryPlasmid `content, scope, tags, trigger_keywords, weight, type, tacit, inside_joke`；ChronicleEntry `content, event_time, scope, kind, keywords`；recent_alicia `{"text": 全文}`（此时 `id=null`，`target="CacheContext/20_recent_alicia.md"`）。
 - 所有时间值均为 ISO-8601 字符串（`event_time` 为 `YYYY-MM-DD`）。
 
 ### 15.3 归档 Register — 列表
@@ -2220,12 +2340,12 @@ AGY continuity 恢复是后端自动行为（#118）：普通发送遇到未决/
 
 | id | display_name | base_url | payload | cache | attachments | execution_type | execution_adapter | requires_endpoint_api_key | supported_models / mapping |
 |---|---|---|---|---|---|---|---|---|---|
-| gemini | Gemini 官方 | "" | gemini | remote_reference | file_uri, inline_text, inline_image, inline_audio, inline_document | direct_api | internal_http | true | preserve |
-| vertex | Vertex AI | "" | gemini | inline_chunk | inline_text, inline_image, inline_audio, inline_document | direct_api | internal_http | false | gemini-3-flash-preview / gemini-3-pro-image / gemini-3.1-flash-image / gemini-3.1-pro-preview / gemini-3.8-flash / gemini-4-argon / gemini-4-carbon / gemini-4-hydrogen（exact）。标准 Vertex，本机 ADC 认证（不绑 Endpoint Key，Key 页不提供 vertex 平台），后端 `.env` 的 `EXOCORE_VERTEX_PROJECT_ID`（必填）/ `EXOCORE_VERTEX_LOCATION`（默认 global），API v1，`aiplatform.googleapis.com`；无 Files API / provider cache / inline batch；发送前按 profile 上限校验体积（`request_too_large`），#134 |
-| deepseek | DeepSeek 官方 | https://api.deepseek.com/v1 | openai | inline_chunk | inline_text, inline_image | direct_api | internal_http | true | preserve |
-| openrouter | OpenRouter | https://openrouter.ai/api/v1 | openai | inline_chunk | inline_text, inline_image | direct_api | internal_http | true | preserve |
-| glm | GLM 官方 | https://open.bigmodel.cn/api/paas/v4 | openai | inline_chunk | inline_text | direct_api | internal_http | true | preserve |
-| antigravity | Antigravity Subscription | "" | runtime | runtime_managed | — | managed_runtime | subscription_runtime | false | gemini-3.8-flash / gemini-4-argon（exact；tier 归 Runtime。3.1 Pro / 3.6 Flash 已被 AGY 下线，#51） |
+| gemini | Gemini 官方 | "" | gemini | remote_reference | file_uri, inline_text, inline_image, inline_audio, inline_document | direct_api | internal_http | true | 按 `supported_families` 放行 |
+| vertex | Vertex AI | "" | gemini | inline_chunk | inline_text, inline_image, inline_audio, inline_document | direct_api | internal_http | false | exact allowlist（唯一真源：`engines/provider_profiles.py` 的 `vertex`）。标准 Vertex，本机 ADC 认证（不绑 Endpoint Key，Key 页不提供 vertex 平台），后端 `.env` 的 `EXOCORE_VERTEX_PROJECT_ID`（必填）/ `EXOCORE_VERTEX_LOCATION`（默认 global），API v1，`aiplatform.googleapis.com`；无 Files API / provider cache / inline batch；发送前按 profile 上限校验体积（`request_too_large`），#134 |
+| deepseek | DeepSeek 官方 | https://api.deepseek.com/v1 | openai | inline_chunk | inline_text, inline_image | direct_api | internal_http | true | 按 `supported_families` 放行 |
+| openrouter | OpenRouter | https://openrouter.ai/api/v1 | openai | inline_chunk | inline_text, inline_image | direct_api | internal_http | true | 按 `supported_families` 放行 |
+| glm | GLM 官方 | https://open.bigmodel.cn/api/paas/v4 | openai | inline_chunk | inline_text | direct_api | internal_http | true | 按 `supported_families` 放行 |
+| antigravity | Antigravity Subscription | "" | runtime | runtime_managed | — | managed_runtime | subscription_runtime | false | exact allowlist（唯一真源：`engines/agy_execution_map.py` 的 key 集；slug 与档位归 ExoCore，#51） |
 
 supported_families:
 - gemini: (gemini)  
@@ -2235,12 +2355,16 @@ supported_families:
 - glm: (glm)
 - antigravity: ()
 
-antigravity 的 requested model → AGY slug 解析只在 Subscription Runtime：只接受 `gemini-*`，
-去掉结尾 `-preview` 后接 AGY 的固定档位后缀（如 `gemini-4-argon` + `low` → `gemini-4-argon-low`）。
-thinking level → 档位：`off`/`low` → `low`，`medium`/`auto` → `medium`，`high`/`max` → `high`
-（与 #58 gateway 口径一致：`off` = 最低思考档，`max` 折叠最高档，`auto` 落 AGY 默认档 medium）。
+antigravity 的 requested model → AGY slug 映射只在 ExoCore 一处：
+`engines/agy_execution_map.py` 维护 `(model, thinking level) → 完整 AGY slug`，
+其结果随 `TurnRequest.requested_provider_model_slug` **原样**发给 Subscription Runtime；
+Runtime 收到后逐字应用，不再自己推算档位（仅当字段缺省时保留旧推导路径）。
+档位差异按模型各写各的：4 Carbon 只有 `-low/-medium/-high`（`auto` → `-medium`，`max` → `-high`）；
+4 Hydrogen / 4 Neon 多一档 `-xhigh`（`max` → `-xhigh`，`auto` → `-high`）；
+`off` 一律落该模型最低档（AGY 无法关闭 thinking）。
 档位只由 slug 承载，**不发送 `--effort`**（`gemini-4-argon-low` 明确拒绝该 flag）。
-slug 是否可用由 Runtime 侧 `agy models` 门判定（`frozen_execution_unavailable`）；缺档直接拒绝，不降级。
-backend Endpoint 不保存 tier 映射，`model_name_overrides` 恒为空；可配对模型以上表 exact
-`supported_models` 为准。同一会话内换模型或换档位沿用同一 Runtime binding 并续接原 AGY conversation
+slug 是否真的可卖由 Runtime 侧 `agy models` 目录门回答（`frozen_execution_unavailable`）；缺档直接拒绝，不降级。
+ExoCore 不维护 AGY 名单：可配对模型 = 上述映射表的 key（派生到 `ProviderProfile.supported_models`，
+运行期由 `Endpoint.supports_model()` 直读，不再往 DB `Endpoint` 行复印快照，#139）。
+backend Endpoint 不保存 tier 映射或独立模型筛选名单。同一会话内换模型或换档位沿用同一 Runtime binding 并续接原 AGY conversation
 （dispose + 以新 `--model` 重新 spawn，等于一次 prompt cache 冷启动）。
