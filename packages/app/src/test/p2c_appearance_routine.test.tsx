@@ -141,7 +141,7 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
 
       // Active C-3 & C-4 sections exist in rail
       expect(within(rail).getByRole('link', { name: /密钥与通道/i })).toHaveAttribute('href', '/settings/keys');
-      expect(within(rail).getByRole('link', { name: /模型角色/i })).toHaveAttribute('href', '/settings/models');
+      expect(within(rail).getByRole('link', { name: /模型与运行线路/i })).toHaveAttribute('href', '/settings/models');
       expect(within(rail).getByRole('link', { name: /MCP 与工具抽屉/i })).toHaveAttribute('href', '/settings/mcp');
     });
 

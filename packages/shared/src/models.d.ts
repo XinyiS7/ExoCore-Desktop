@@ -24,13 +24,24 @@ export interface ModelCatalogEndpoint {
   attachment_transports: string[];
   configured: boolean;
   enabled: boolean;
+  api_key_alias?: string | null;
 }
 
 export interface ModelCatalogRoleMain {
   model: string;
   default_endpoint: number;
+  background_endpoint?: number | null;
   style_shadow?: string | null;
+  style_shadow_endpoint?: number | null;
   position?: number;
+  issues?: string[];
+}
+
+export interface ModelCatalogRoleSupport {
+  model: string;
+  default_endpoint: number;
+  background_endpoint?: number | null;
+  issues?: string[];
 }
 
 export interface ModelCatalogProvider {
@@ -52,7 +63,7 @@ export interface ModelCatalog {
   endpoints: ModelCatalogEndpoint[];
   roles: {
     main: ModelCatalogRoleMain[];
-    support: Record<string, { model: string; default_endpoint: number }>;
+    support: Record<string, ModelCatalogRoleSupport>;
   };
   providers: ModelCatalogProvider[];
 }

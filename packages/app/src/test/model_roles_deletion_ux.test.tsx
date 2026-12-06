@@ -1,5 +1,5 @@
 /**
- * #126 模型角色面板：主模型下拉避重、新增行避重、保存后 draft 直接来自响应体。
+ * #126 / #149 模型与运行线路面板：主模型下拉避重（抽屉内）、新增行避重、保存后 draft 直接来自响应体。
  *
  * 这里最关键的回归是「保存成功后 draft 被旧缓存刷回」：ModelRolesPanel 的
  * useEffect 在 !isDirty 时用 catalogQuery.data.roles 覆盖 draft，如果 mutation
@@ -8,17 +8,17 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { jsonResponse, MockRoute, renderApp, unmockFetch } from './helpers';
 import type { ModelCatalog } from 'exo-shared/models';
 import { getErrorMessage } from '../features/settings/api';
 import type { RoleConfigPayload } from '../features/settings/types';
 
 const supportRoles: RoleConfigPayload['support'] = {
-  general_sub_agent: { model: 'deepseek-v4-pro', default_endpoint: 1 },
-  vision_helper: { model: 'gemini-2.5-flash', default_endpoint: 2 },
-  grounding: { model: 'gemini-2.5-flash', default_endpoint: 2 },
-  image_gen: { model: 'flux-1-schnell', default_endpoint: 3 },
+  general_sub_agent: { model: 'deepseek-v4-pro', default_endpoint: 1, background_endpoint: null, issues: [] },
+  vision_helper: { model: 'gemini-2.5-flash', default_endpoint: 2, background_endpoint: null, issues: [] },
+  grounding: { model: 'gemini-2.5-flash', default_endpoint: 2, background_endpoint: null, issues: [] },
+  image_gen: { model: 'flux-1-schnell', default_endpoint: 3, background_endpoint: null, issues: [] },
 };
 
 const baseCatalog: ModelCatalog = {
@@ -47,6 +47,7 @@ const baseCatalog: ModelCatalog = {
       id: 1,
       name: 'DeepSeek Direct',
       provider: 'deepseek',
+      api_key_alias: 'ds-main',
       configured: true,
       enabled: true,
       execution_type: 'direct_api',
@@ -59,6 +60,7 @@ const baseCatalog: ModelCatalog = {
       id: 2,
       name: 'Gemini Direct',
       provider: 'gemini',
+      api_key_alias: 'gem-main',
       configured: true,
       enabled: true,
       execution_type: 'direct_api',
@@ -71,6 +73,7 @@ const baseCatalog: ModelCatalog = {
       id: 3,
       name: 'Gemini Image',
       provider: 'gemini',
+      api_key_alias: 'gem-img',
       configured: true,
       enabled: true,
       execution_type: 'direct_api',
@@ -82,20 +85,36 @@ const baseCatalog: ModelCatalog = {
   ],
   roles: {
     main: [
-      { model: 'deepseek-v4-pro', default_endpoint: 1, style_shadow: null, position: 0 },
-      { model: 'gemini-2.5-flash', default_endpoint: 2, style_shadow: null, position: 1 },
+      {
+        model: 'deepseek-v4-pro',
+        default_endpoint: 1,
+        background_endpoint: null,
+        style_shadow: null,
+        style_shadow_endpoint: null,
+        position: 0,
+        issues: [],
+      },
+      {
+        model: 'gemini-2.5-flash',
+        default_endpoint: 2,
+        background_endpoint: null,
+        style_shadow: null,
+        style_shadow_endpoint: null,
+        position: 1,
+        issues: [],
+      },
     ],
     support: supportRoles,
   },
   providers: [
-    { id: 'deepseek', display_name: 'DeepSeek', execution_type: 'direct_api' },
-    { id: 'gemini', display_name: 'Gemini', execution_type: 'direct_api' },
+    { id: 'deepseek', display_name: 'DeepSeek', execution_type: 'direct_api', requires_endpoint_api_key: true },
+    { id: 'gemini', display_name: 'Gemini', execution_type: 'direct_api', requires_endpoint_api_key: true },
   ],
 };
 
-function mainSelect(index: number): HTMLSelectElement {
+function drawerModelSelect(): HTMLSelectElement {
   return screen.getByLabelText('基础模型', {
-    selector: `#main-role-model-${index}`,
+    selector: '#drawer-main-model',
   }) as HTMLSelectElement;
 }
 
@@ -141,22 +160,30 @@ describe('#126 model roles panel dedup and post-save draft', () => {
 
   it('主模型下拉过滤掉其它行已选的模型，并保留本行当前值', async () => {
     renderApp(['/settings/models']);
-    await screen.findByText('主模型角色 (Main Roles)');
+    await screen.findByText('主模型运行线路');
 
-    // 第 1 行当前是 deepseek-v4-pro，不允许选走第 2 行的 gemini-2.5-flash
-    expect(optionValues(mainSelect(0))).toEqual(['deepseek-v4-pro', 'flux-1-schnell']);
-    // 第 2 行当前是 gemini-2.5-flash，不允许与第 1 行重复
-    expect(optionValues(mainSelect(1))).toEqual(['gemini-2.5-flash', 'flux-1-schnell']);
+    // 打开第 1 行抽屉：当前是 deepseek-v4-pro，不允许选走第 2 行的 gemini-2.5-flash
+    fireEvent.click(screen.getByRole('button', { name: '编辑角色 #1' }));
+    expect(optionValues(drawerModelSelect())).toEqual(['deepseek-v4-pro', 'flux-1-schnell']);
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+
+    // 打开第 2 行抽屉：当前是 gemini-2.5-flash，不允许与第 1 行重复
+    fireEvent.click(screen.getByRole('button', { name: '编辑角色 #2' }));
+    expect(optionValues(drawerModelSelect())).toEqual(['gemini-2.5-flash', 'flux-1-schnell']);
   });
 
   it('添加主角色使用第一个未被占用的模型', async () => {
     renderApp(['/settings/models']);
-    await screen.findByText('主模型角色 (Main Roles)');
+    await screen.findByText('主模型运行线路');
 
     fireEvent.click(screen.getByRole('button', { name: '添加主角色' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: '删除角色 #3' })).toBeInTheDocument());
-    expect(mainSelect(2).value).toBe('flux-1-schnell');
+    const table = screen.getByRole('table', { name: '主模型运行线路' });
+    const rows = within(table).getAllByRole('row');
+    // header + 3 data rows
+    expect(rows).toHaveLength(4);
+    expect(within(rows[3]).getByText('flux-1-schnell')).toBeInTheDocument();
   });
 
   it('所有模型都被占用时拒绝新增并给出中文原因', async () => {
@@ -169,13 +196,21 @@ describe('#126 model roles panel dedup and post-save draft', () => {
             ...baseCatalog.roles,
             main: [
               ...baseCatalog.roles.main,
-              { model: 'flux-1-schnell', default_endpoint: 3, style_shadow: null, position: 2 },
+              {
+                model: 'flux-1-schnell',
+                default_endpoint: 3,
+                background_endpoint: null,
+                style_shadow: null,
+                style_shadow_endpoint: null,
+                position: 2,
+                issues: [],
+              },
             ],
           },
         }),
     });
     renderApp(['/settings/models']);
-    await screen.findByText('主模型角色 (Main Roles)');
+    await screen.findByText('主模型运行线路');
 
     fireEvent.click(screen.getByRole('button', { name: '添加主角色' }));
 
@@ -189,7 +224,15 @@ describe('#126 model roles panel dedup and post-save draft', () => {
     let catalogCalls = 0;
     const savedConfig: RoleConfigPayload = {
       main: [
-        { model: 'deepseek-v4-pro', default_endpoint: 1, style_shadow: null, position: 0 },
+        {
+          model: 'deepseek-v4-pro',
+          default_endpoint: 1,
+          background_endpoint: null,
+          style_shadow: null,
+          style_shadow_endpoint: null,
+          position: 0,
+          issues: [],
+        },
       ],
       support: supportRoles,
     };
@@ -210,18 +253,21 @@ describe('#126 model roles panel dedup and post-save draft', () => {
     });
 
     renderApp(['/settings/models']);
-    await screen.findByText('主模型角色 (Main Roles)');
+    await screen.findByText('主模型运行线路');
 
     // 删掉第 2 行再保存：服务端确认只剩一行
     fireEvent.click(screen.getByRole('button', { name: '删除角色 #2' }));
-    fireEvent.click(screen.getByRole('button', { name: '保存角色配置' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
 
     expect(
-      await screen.findByText('模型角色配置已成功更新并生效。'),
+      await screen.findByText('模型与运行线路配置已成功更新并生效。'),
     ).toBeInTheDocument();
     // 旧缓存里还有两行；若 mutation 只 invalidate，这里会被刷回第 2 行
     await waitFor(() => expect(screen.queryByRole('button', { name: '删除角色 #2' })).toBeNull());
-    expect(mainSelect(0).value).toBe('deepseek-v4-pro');
+    const table = screen.getByRole('table', { name: '主模型运行线路' });
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[1]).getByText('deepseek-v4-pro')).toBeInTheDocument();
   });
 });
 

@@ -636,11 +636,11 @@ describe('Phase 2C CP C-3 — Endpoints, API Keys & Model Roles', () => {
 
   // ── 3. Model Roles Management ────────────────────────────────────────────────
   describe('Model Roles Management', () => {
-    it('renders model roles draft with main roles and all 4 support roles', async () => {
+    it('renders model roles draft with main roles compact table and all 4 support roles', async () => {
       renderApp(['/settings/models']);
 
-      expect(await screen.findByText('主模型角色 (Main Roles)')).toBeInTheDocument();
-      expect(await screen.findByText('辅助与专职角色 (Support Roles)')).toBeInTheDocument();
+      expect(await screen.findByText('主模型运行线路')).toBeInTheDocument();
+      expect(await screen.findByText('系统专职角色 (Support Roles)')).toBeInTheDocument();
 
       // Check support roles titles
       expect(screen.getByText(/通用子代理 \(General Sub-Task\)/)).toBeInTheDocument();
@@ -648,7 +648,7 @@ describe('Phase 2C CP C-3 — Endpoints, API Keys & Model Roles', () => {
       expect(screen.getByText(/联网搜索 \(Grounding\)/)).toBeInTheDocument();
       expect(screen.getByText(/图像生成 \(Image Gen\)/)).toBeInTheDocument();
 
-      await waitFor(() => expect(document.title).toBe('模型角色 · ExoCore V4'));
+      await waitFor(() => expect(document.title).toBe('模型与运行线路 · ExoCore V4'));
     });
 
     it('enforces main role >= 1 and disables delete button when only 1 exists', async () => {
@@ -689,7 +689,7 @@ describe('Phase 2C CP C-3 — Endpoints, API Keys & Model Roles', () => {
       fireEvent.click(downBtn);
 
       // Now save button is active because draft is dirty
-      const saveBtn = screen.getByRole('button', { name: '保存角色配置' });
+      const saveBtn = screen.getByRole('button', { name: '保存配置' });
       expect(saveBtn).not.toBeDisabled();
       fireEvent.click(saveBtn);
 
@@ -704,10 +704,10 @@ describe('Phase 2C CP C-3 — Endpoints, API Keys & Model Roles', () => {
     it('filters endpoint options by model compatibility and execution adapter (direct_api + internal_http)', async () => {
       renderApp(['/settings/models']);
 
-      await screen.findByText('主模型角色 (Main Roles)');
+      await screen.findByText('主模型运行线路');
 
       // flux-1-schnell image_gen role only has endpoint 3 compatible
-      const imageGenSelect = screen.getByLabelText('绑定端点 (Endpoint)', {
+      const imageGenSelect = screen.getByLabelText('默认端点 (Endpoint)', {
         selector: '#support-role-endpoint-image_gen',
       }) as HTMLSelectElement;
 
@@ -733,10 +733,10 @@ describe('Phase 2C CP C-3 — Endpoints, API Keys & Model Roles', () => {
 
       renderApp(['/settings/models']);
 
-      await screen.findByText('主模型角色 (Main Roles)');
+      await screen.findByText('主模型运行线路');
       fireEvent.click(screen.getByRole('button', { name: '添加主角色' }));
 
-      const saveBtn = screen.getByRole('button', { name: '保存角色配置' });
+      const saveBtn = screen.getByRole('button', { name: '保存配置' });
       fireEvent.click(saveBtn);
 
       expect(
@@ -928,8 +928,11 @@ describe('Phase 2C CP C-3 — Endpoints, API Keys & Model Roles', () => {
                 {
                   model: 'deepseek-v4-pro',
                   default_endpoint: 4, // disabled endpoint
+                  background_endpoint: null,
                   style_shadow: null,
+                  style_shadow_endpoint: null,
                   position: 0,
+                  issues: [],
                 },
               ],
             },
@@ -938,27 +941,32 @@ describe('Phase 2C CP C-3 — Endpoints, API Keys & Model Roles', () => {
 
       renderApp(['/settings/models']);
 
+      // Open drawer for row #1 to inspect eligible endpoints & warning
+      fireEvent.click(await screen.findByRole('button', { name: '编辑角色 #1' }));
+
       expect(
-        await screen.findByText('当前绑定的通道端点不可用、已禁用或与模型不兼容，请重新选择有效端点。'),
+        await screen.findByText('当前绑定的前台端点不可用、已禁用或与模型不兼容，请重新选择有效端点。'),
       ).toBeInTheDocument();
 
       // Endpoint selector must only contain eligible endpoints (1, 2)
-      const epSelect = screen.getByLabelText('通道端点 (Endpoint)', {
-        selector: '#main-role-endpoint-0',
+      const epSelect = screen.getByLabelText('前台对话端点', {
+        selector: '#drawer-default-endpoint',
       }) as HTMLSelectElement;
-      const epOptions = Array.from(epSelect.options).map((o) => o.value);
+      const epOptions = Array.from(epSelect.options)
+        .filter((o) => !o.disabled)
+        .map((o) => o.value);
       expect(epOptions).toEqual(['1', '2']);
       expect(epOptions).not.toContain('4');
 
-      // Attempting to save blocks request and shows actionable error
-      // Make draft dirty by adding another role without touching role #0
+      // Close drawer without fixing and attempt to save
+      fireEvent.click(screen.getByRole('button', { name: '取消' }));
       fireEvent.click(screen.getByRole('button', { name: '添加主角色' }));
 
-      const saveBtn = screen.getByRole('button', { name: '保存角色配置' });
+      const saveBtn = screen.getByRole('button', { name: '保存配置' });
       fireEvent.click(saveBtn);
 
       expect(
-        await screen.findByText(/主模型角色 #1 当前绑定的通道端点不可用，请重新选择有效端点/),
+        await screen.findByText(/主模型 #1（deepseek-v4-pro）的前台对话端点不可用，请重新选择有效端点/),
       ).toBeInTheDocument();
       expect(putCalled).toBe(false);
     });

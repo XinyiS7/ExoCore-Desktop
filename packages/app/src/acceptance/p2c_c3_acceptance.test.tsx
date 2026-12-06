@@ -260,12 +260,11 @@ describe('P2C CP C-3 independent acceptance', () => {
 
     renderApp(['/settings/models']);
 
-    const selector = await screen.findByLabelText('通道端点 (Endpoint)', {
-      selector: '#main-role-endpoint-0',
-    });
-    const options = Array.from((selector as HTMLSelectElement).options);
+    fireEvent.click(await screen.findByRole('button', { name: '编辑角色 #1' }));
+    const selector = await screen.findByLabelText('前台对话端点');
+    const options = Array.from((selector as HTMLSelectElement).options).filter((opt) => !opt.disabled);
     expect(options.map((option) => option.value)).toEqual(['1']);
-    expect(screen.queryByText(/Disabled direct/)).toBeNull();
+    expect(options.some((opt) => /Disabled direct/.test(opt.textContent ?? ''))).toBe(false);
   });
 
   it('only offers FC-capable endpoint-compatible models as style shadows', async () => {
@@ -293,7 +292,8 @@ describe('P2C CP C-3 independent acceptance', () => {
 
     renderApp(['/settings/models']);
 
-    const shadow = await screen.findByLabelText('风格阴影模型 (可选)');
+    fireEvent.click(await screen.findByRole('button', { name: '编辑角色 #1' }));
+    const shadow = await screen.findByLabelText('影子模型');
     expect(Array.from((shadow as HTMLSelectElement).options).map((option) => option.value)).toEqual([
       '',
       'model-a',

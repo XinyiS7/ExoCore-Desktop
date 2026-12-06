@@ -9,6 +9,17 @@ function isPositiveInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;
 }
 
+function isOptionalNullablePositiveInt(value: unknown): boolean {
+  return value === undefined || value === null || isPositiveInteger(value);
+}
+
+function isOptionalStringArray(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (Array.isArray(value) && value.every((item) => typeof item === 'string'))
+  );
+}
+
 
 /**
  * Enhanced selector-facing validation for ModelCatalog.
@@ -63,7 +74,10 @@ const REQUIRED_SUPPORT_ROLES = [
       typeof endpoint.execution_adapter === 'string' &&
       endpoint.execution_adapter.trim().length > 0 &&
       Array.isArray(endpoint.attachment_transports) &&
-      endpoint.attachment_transports.every((transport) => typeof transport === 'string'),
+      endpoint.attachment_transports.every((transport) => typeof transport === 'string') &&
+      (endpoint.api_key_alias === undefined ||
+        endpoint.api_key_alias === null ||
+        typeof endpoint.api_key_alias === 'string'),
   );
 
   // Main roles validation (at least 1 main role required)
@@ -73,7 +87,10 @@ const REQUIRED_SUPPORT_ROLES = [
       (role) =>
         typeof role?.model === 'string' &&
         role.model.trim().length > 0 &&
-        isPositiveInteger(role.default_endpoint),
+        isPositiveInteger(role.default_endpoint) &&
+        isOptionalNullablePositiveInt(role.background_endpoint) &&
+        isOptionalNullablePositiveInt(role.style_shadow_endpoint) &&
+        isOptionalStringArray(role.issues),
     );
 
   // Support roles validation (all 4 canonical roles must be present and valid)
@@ -88,7 +105,9 @@ const REQUIRED_SUPPORT_ROLES = [
         typeof item !== 'object' ||
         typeof item.model !== 'string' ||
         item.model.trim().length === 0 ||
-        !isPositiveInteger(item.default_endpoint)
+        !isPositiveInteger(item.default_endpoint) ||
+        !isOptionalNullablePositiveInt(item.background_endpoint) ||
+        !isOptionalStringArray(item.issues)
       ) {
         supportRolesValid = false;
         break;

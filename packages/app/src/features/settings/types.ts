@@ -70,18 +70,29 @@ export interface ApiKeyOverwritePayload {
   key_value: string;
 }
 
-// ── Model Roles ──────────────────────────────────────────────────────────────
+// ── Model Roles & Run Lanes (#149) ───────────────────────────────────────────
+
+export type SupportRoleKey =
+  | 'general_sub_agent'
+  | 'vision_helper'
+  | 'grounding'
+  | 'image_gen';
 
 export interface MainRoleDraft {
   model: string;
   default_endpoint: number;
+  background_endpoint?: number | null;
   style_shadow?: string | null;
+  style_shadow_endpoint?: number | null;
   position: number;
+  issues?: string[];
 }
 
 export interface SupportRoleDraft {
   model: string;
   default_endpoint: number;
+  background_endpoint?: number | null;
+  issues?: string[];
 }
 
 export interface RoleConfigPayload {

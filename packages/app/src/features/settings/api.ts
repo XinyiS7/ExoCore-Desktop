@@ -395,12 +395,17 @@ export async function deleteApiKey(alias: string): Promise<void> {
 // ── Model Roles API ──────────────────────────────────────────────────────────
 
 /**
- * PUT /api/core/config/roles/ (ReactSheet §3.7).
- * Whole-packet PUT replacing role configurations.
+ * Serialize PUT /api/core/config/roles/ body strictly enforcing ReactSheet §3.7:
+ * - Strips read-only `issues` from every entry.
+ * - Normalizes `background_endpoint === default_endpoint` to `null` when present.
+ * - Enforces the 5 shadow pair rules:
+ *   1. Both `style_shadow` and `style_shadow_endpoint` omitted → omit both.
+ *   2. `style_shadow` non-empty and `style_shadow_endpoint` omitted → send `style_shadow` only.
+ *   3. `style_shadow` null/empty → reject non-null `style_shadow_endpoint`, else clear both to null.
+ *   4. `style_shadow` non-empty and `style_shadow_endpoint` present → require positive int.
+ *   5. `style_shadow` omitted and `style_shadow_endpoint` present → reject (`shadow_model_required`).
  */
-export async function putRoleConfig(
-  payload: RoleConfigPayload,
-): Promise<RoleConfigPayload> {
+export function serializeRoleConfigPutBody(payload: RoleConfigPayload): RoleConfigPayload {
   if (!Array.isArray(payload.main) || payload.main.length < 1) {
     throw contractError('至少需要配置一个主模型角色 (main role)', payload);
   }
@@ -408,32 +413,96 @@ export async function putRoleConfig(
     throw contractError('缺少辅助模型角色 (support roles) 配置', payload);
   }
 
-  const cleanBody: RoleConfigPayload = {
-    main: payload.main.map((m, idx) => ({
+  const main = payload.main.map((m, idx) => {
+    const item: RoleConfigPayload['main'][number] = {
       model: m.model.trim(),
       default_endpoint: m.default_endpoint,
-      style_shadow: m.style_shadow?.trim() || null,
       position: typeof m.position === 'number' ? m.position : idx,
-    })),
+    };
+
+    if ('background_endpoint' in m && m.background_endpoint !== undefined) {
+      if (m.background_endpoint === null || m.background_endpoint === m.default_endpoint) {
+        item.background_endpoint = null;
+      } else if (isPositiveInteger(m.background_endpoint)) {
+        item.background_endpoint = m.background_endpoint;
+      } else {
+        throw contractError('本体后台端点 ID 无效', m);
+      }
+    }
+
+    const hasShadow = 'style_shadow' in m && m.style_shadow !== undefined;
+    const hasShadowEp = 'style_shadow_endpoint' in m && m.style_shadow_endpoint !== undefined;
+
+    if (!hasShadow && hasShadowEp) {
+      throw contractError('设置影子事务端点时必须同时指定影子模型 (shadow_model_required)', m);
+    }
+
+    if (hasShadow) {
+      const shadowName = typeof m.style_shadow === 'string' ? m.style_shadow.trim() : '';
+      if (!shadowName) {
+        if (hasShadowEp && m.style_shadow_endpoint !== null) {
+          throw contractError(
+            '清空影子模型时不可同时指定非空影子端点 (shadow_endpoint_without_model)',
+            m,
+          );
+        }
+        item.style_shadow = null;
+        item.style_shadow_endpoint = null;
+      } else if (!hasShadowEp) {
+        item.style_shadow = shadowName;
+      } else {
+        if (!isPositiveInteger(m.style_shadow_endpoint)) {
+          throw contractError(
+            '指定显式影子模型时必须同时提供有效的影子事务端点 (shadow_endpoint_required)',
+            m,
+          );
+        }
+        item.style_shadow = shadowName;
+        item.style_shadow_endpoint = m.style_shadow_endpoint;
+      }
+    }
+
+    return item;
+  });
+
+  const serializeSupport = (
+    role: RoleConfigPayload['support'][keyof RoleConfigPayload['support']],
+  ) => {
+    const item: RoleConfigPayload['support']['general_sub_agent'] = {
+      model: role.model.trim(),
+      default_endpoint: role.default_endpoint,
+    };
+    if ('background_endpoint' in role && role.background_endpoint !== undefined) {
+      if (role.background_endpoint === null || role.background_endpoint === role.default_endpoint) {
+        item.background_endpoint = null;
+      } else if (isPositiveInteger(role.background_endpoint)) {
+        item.background_endpoint = role.background_endpoint;
+      } else {
+        throw contractError('系统专职后台端点 ID 无效', role);
+      }
+    }
+    return item;
+  };
+
+  return {
+    main,
     support: {
-      general_sub_agent: {
-        model: payload.support.general_sub_agent.model.trim(),
-        default_endpoint: payload.support.general_sub_agent.default_endpoint,
-      },
-      vision_helper: {
-        model: payload.support.vision_helper.model.trim(),
-        default_endpoint: payload.support.vision_helper.default_endpoint,
-      },
-      grounding: {
-        model: payload.support.grounding.model.trim(),
-        default_endpoint: payload.support.grounding.default_endpoint,
-      },
-      image_gen: {
-        model: payload.support.image_gen.model.trim(),
-        default_endpoint: payload.support.image_gen.default_endpoint,
-      },
+      general_sub_agent: serializeSupport(payload.support.general_sub_agent),
+      vision_helper: serializeSupport(payload.support.vision_helper),
+      grounding: serializeSupport(payload.support.grounding),
+      image_gen: serializeSupport(payload.support.image_gen),
     },
   };
+}
+
+/**
+ * PUT /api/core/config/roles/ (ReactSheet §3.7).
+ * Whole-packet PUT replacing role configurations.
+ */
+export async function putRoleConfig(
+  payload: RoleConfigPayload,
+): Promise<RoleConfigPayload> {
+  const cleanBody = serializeRoleConfigPutBody(payload);
 
   try {
     const raw = await apiFetch('/api/core/config/roles/', {
@@ -450,12 +519,19 @@ export async function putRoleConfig(
     }
 
     const data = raw as Record<string, unknown>;
+    const isOptNullableId = (v: unknown): boolean =>
+      v === undefined || v === null || isPositiveInteger(v);
+    const isOptIssues = (v: unknown): boolean =>
+      v === undefined || (Array.isArray(v) && v.every((code) => typeof code === 'string'));
+
     const isSupportBinding = (b: unknown): boolean =>
       typeof b === 'object' &&
       b !== null &&
       typeof (b as { model?: unknown }).model === 'string' &&
       Boolean((b as { model: string }).model.trim()) &&
-      isPositiveInteger((b as { default_endpoint?: unknown }).default_endpoint);
+      isPositiveInteger((b as { default_endpoint?: unknown }).default_endpoint) &&
+      isOptNullableId((b as { background_endpoint?: unknown }).background_endpoint) &&
+      isOptIssues((b as { issues?: unknown }).issues);
 
     const isMainRoleValid =
       Array.isArray(data.main) &&
@@ -466,7 +542,10 @@ export async function putRoleConfig(
           m !== null &&
           typeof (m as { model?: unknown }).model === 'string' &&
           Boolean((m as { model: string }).model.trim()) &&
-          isPositiveInteger((m as { default_endpoint?: unknown }).default_endpoint),
+          isPositiveInteger((m as { default_endpoint?: unknown }).default_endpoint) &&
+          isOptNullableId((m as { background_endpoint?: unknown }).background_endpoint) &&
+          isOptNullableId((m as { style_shadow_endpoint?: unknown }).style_shadow_endpoint) &&
+          isOptIssues((m as { issues?: unknown }).issues),
       );
 
     const support = data.support as Record<string, unknown> | undefined;

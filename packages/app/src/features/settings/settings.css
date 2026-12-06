@@ -192,8 +192,20 @@
   margin: 0 auto;
 }
 
+.settings-panel--wide {
+  max-width: 1120px;
+}
+
 .settings-panel-header {
   margin-bottom: 24px;
+}
+
+.settings-panel-header--split {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
 .settings-panel-title {
@@ -930,4 +942,218 @@
   color: var(--v4-warn);
   line-height: 1.4;
 }
+
+/* ── Model Run Lanes Compact Table & Drawer (#149) ── */
+.settings-lanes-table th,
+.settings-lanes-table td {
+  padding: 8px 10px;
+}
+
+.settings-lanes-row {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.settings-lanes-row:hover {
+  background: var(--v4-hover-overlay, rgba(255, 255, 255, 0.04));
+}
+
+.settings-lane-model-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.settings-role-index--compact {
+  width: 22px;
+  height: 20px;
+  font-size: calc(11px * var(--exo-font-scale, 1));
+  flex-shrink: 0;
+}
+
+.settings-lane-model-name {
+  font-weight: 600;
+  color: var(--v4-text);
+  white-space: nowrap;
+}
+
+.settings-lane-ep-cell {
+  font-size: calc(12px * var(--exo-font-scale, 1));
+  color: var(--v4-text-dim);
+  white-space: nowrap;
+}
+
+.settings-lane-follow {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--v4-line);
+  background: var(--v4-panel-2);
+  color: var(--v4-text-mute);
+  font-size: calc(11px * var(--exo-font-scale, 1));
+}
+
+.settings-lane-auto {
+  color: var(--v4-text-mute);
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+}
+
+.settings-lane-shadow-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.3;
+}
+
+.settings-lane-shadow-model {
+  color: var(--v4-text);
+  font-weight: 500;
+  font-size: calc(12px * var(--exo-font-scale, 1));
+}
+
+.settings-lane-shadow-ep {
+  color: var(--v4-text-mute);
+  font-size: calc(11px * var(--exo-font-scale, 1));
+}
+
+.settings-lane-issues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.settings-role-actions--end {
+  justify-content: flex-end;
+}
+
+/* Support role background lane summary & expandable editor */
+.settings-support-bg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--v4-line);
+  font-size: calc(12px * var(--exo-font-scale, 1));
+}
+
+.settings-support-bg-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.settings-support-bg-label {
+  color: var(--v4-text-mute);
+}
+
+.settings-support-bg-val {
+  color: var(--v4-text-dim);
+  font-weight: 500;
+}
+
+.settings-support-bg-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--v4-line);
+  background: var(--v4-panel);
+  color: var(--v4-text-dim);
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.settings-support-bg-toggle:hover {
+  background: var(--v4-hover-overlay, rgba(255, 255, 255, 0.05));
+  color: var(--v4-text);
+}
+
+.settings-support-bg-editor {
+  padding-top: 4px;
+}
+
+/* Slide-over drawer for Main Role lane editing */
+.settings-lane-drawer {
+  width: min(460px, calc(100vw - 24px));
+}
+
+.settings-lane-drawer-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.settings-lane-drawer-title {
+  margin: 0;
+  font-size: calc(14px * var(--exo-font-scale, 1));
+  font-weight: 600;
+  color: var(--v4-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-lane-drawer-body {
+  flex: 1;
+  padding: 16px;
+  gap: 16px;
+}
+
+.settings-lane-drawer-issues-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.settings-lane-drawer-issues-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+}
+
+.settings-lane-drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--v4-line);
+  background: var(--v4-panel-2);
+}
+
+.settings-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--v4-radius);
+  font-size: calc(12.5px * var(--exo-font-scale, 1));
+  line-height: 1.45;
+  margin-bottom: 14px;
+}
+
+.settings-alert--success {
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.25);
+  color: #22c55e;
+}
+
+.settings-alert--warning {
+  background: rgba(234, 179, 8, 0.1);
+  border: 1px solid rgba(234, 179, 8, 0.28);
+  color: #eab308;
+}
+
+.settings-alert--error {
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  color: #ef4444;
+}
+
 

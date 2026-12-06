@@ -1,25 +1,50 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Cpu,
-  Plus,
-  Trash2,
-  ChevronUp,
-  ChevronDown,
-  RefreshCw,
   AlertCircle,
   Check,
-  Save,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Cpu,
+  Edit2,
+  Plus,
+  RefreshCw,
   RotateCcw,
+  Save,
+  Trash2,
+  X,
 } from 'lucide-react';
+import type {
+  ModelCatalogEndpoint,
+  ModelCatalogModel,
+  ModelCatalogProvider,
+} from 'exo-shared/models';
 import { useDocumentTitle } from '../../shared/useDocumentTitle';
 import { useModelCatalogQuery } from '../../shared/modelCatalog';
-import { useUpdateRoleConfigMutation } from './queries';
-import type { MainRoleDraft, RoleConfigPayload, SupportRoleDraft } from './types';
+import { useDialogA11y } from '../chat/dialogA11y';
 import { getErrorMessage } from './api';
-import type { ModelCatalogModel, ModelCatalogEndpoint } from 'exo-shared/models';
+import {
+  buildRoleConfigPutPayload,
+  formatAutoShadowSummary,
+  formatEndpointAlias,
+  formatEndpointCell,
+  formatLaneIssue,
+  getEligibleDirectEndpoints,
+  getEligibleShadowEndpoints,
+  getEligibleShadowModelsForEndpoint,
+  getSelectableMainModels,
+  normalizeBackgroundEndpoint,
+} from './modelRunLanes';
+import { useUpdateRoleConfigMutation } from './queries';
+import type {
+  MainRoleDraft,
+  RoleConfigPayload,
+  SupportRoleDraft,
+  SupportRoleKey,
+} from './types';
 
 interface SupportRoleMeta {
-  key: 'general_sub_agent' | 'vision_helper' | 'grounding' | 'image_gen';
+  key: SupportRoleKey;
   title: string;
   description: string;
 }
@@ -28,7 +53,7 @@ const SUPPORT_ROLE_DEFS: SupportRoleMeta[] = [
   {
     key: 'general_sub_agent',
     title: '通用子代理 (General Sub-Task)',
-    description: '负责执行多步拆解、常规子任务与背景资料探索。',
+    description: '负责执行多步拆解、常规子任务与背景资料探索，同时承接自动影子事务。',
   },
   {
     key: 'vision_helper',
@@ -47,134 +72,546 @@ const SUPPORT_ROLE_DEFS: SupportRoleMeta[] = [
   },
 ];
 
-/**
- * Filter endpoints eligible for a model.
- * Requirements (Plan D10, §7.8):
- * - configured === true
- * - enabled === true
- * - execution_type === 'direct_api'
- * - execution_adapter === 'internal_http'
- * - model.compatible_endpoint_ids.includes(endpoint.id)
- * Ineligible endpoints are NEVER offered as selectable candidates.
- */
-function getEligibleEndpoints(
-  modelName: string,
-  models: ModelCatalogModel[],
-  endpoints: ModelCatalogEndpoint[],
-): ModelCatalogEndpoint[] {
-  const model = models.find((m) => m.name === modelName);
-  if (!model) return [];
-  return endpoints.filter(
-    (ep) =>
-      ep.configured &&
-      ep.enabled &&
-      ep.execution_type === 'direct_api' &&
-      ep.execution_adapter === 'internal_http' &&
-      model.compatible_endpoint_ids.includes(ep.id),
-  );
-}
-
-/**
- * Filter style shadow models for a given endpoint ID.
- * Requirements (Plan §7.8):
- * - abilities.includes('fc')
- * - compatible_endpoint_ids.includes(endpointId)
- */
-function getEligibleShadowModels(
-  endpointId: number,
-  models: ModelCatalogModel[],
-): ModelCatalogModel[] {
-  if (!endpointId || endpointId <= 0) return [];
-  return models.filter(
-    (m) =>
-      Array.isArray(m.abilities) &&
-      m.abilities.includes('fc') &&
-      Array.isArray(m.compatible_endpoint_ids) &&
-      m.compatible_endpoint_ids.includes(endpointId),
-  );
-}
-
-/**
- * #126: 主模型池不允许重复（服务端 `duplicate_main_model` 会整包 400）。
- * 下拉直接**过滤掉**其它行已选的模型（不置灰占位），本行当前值始终保留。
- */
-function getSelectableMainModels(
-  models: ModelCatalogModel[],
-  main: MainRoleDraft[],
-  index: number,
-): ModelCatalogModel[] {
-  const current = main[index]?.model;
-  const taken = new Set(
-    main.filter((_, i) => i !== index).map((role) => role.model),
-  );
-  return models.filter((m) => m.name === current || !taken.has(m.name));
-}
-
 function cloneRoleConfig(source: RoleConfigPayload): RoleConfigPayload {
+  const cloneSupport = (role: SupportRoleDraft): SupportRoleDraft => ({
+    model: role.model,
+    default_endpoint: role.default_endpoint,
+    background_endpoint: role.background_endpoint ?? null,
+    issues: Array.isArray(role.issues) ? [...role.issues] : [],
+  });
+
   return {
-    main: source.main.map((m, idx) => ({
+    main: (source.main ?? []).map((m, idx) => ({
       model: m.model,
       default_endpoint: m.default_endpoint,
+      background_endpoint: m.background_endpoint ?? null,
       style_shadow: m.style_shadow ?? null,
+      style_shadow_endpoint: m.style_shadow_endpoint ?? null,
       position: typeof m.position === 'number' ? m.position : idx,
+      issues: Array.isArray(m.issues) ? [...m.issues] : [],
     })),
     support: {
-      general_sub_agent: { ...source.support.general_sub_agent },
-      vision_helper: { ...source.support.vision_helper },
-      grounding: { ...source.support.grounding },
-      image_gen: { ...source.support.image_gen },
+      general_sub_agent: cloneSupport(source.support.general_sub_agent),
+      vision_helper: cloneSupport(source.support.vision_helper),
+      grounding: cloneSupport(source.support.grounding),
+      image_gen: cloneSupport(source.support.image_gen),
     },
   };
 }
 
+interface MainRoleLaneDrawerProps {
+  isOpen: boolean;
+  rowIndex: number;
+  row: MainRoleDraft;
+  allMain: MainRoleDraft[];
+  gsa: SupportRoleDraft;
+  models: ModelCatalogModel[];
+  endpoints: ModelCatalogEndpoint[];
+  providers: ModelCatalogProvider[];
+  onClose: () => void;
+  onApply: (updated: MainRoleDraft) => void;
+}
+
+function MainRoleLaneDrawer({
+  isOpen,
+  rowIndex,
+  row,
+  allMain,
+  gsa,
+  models,
+  endpoints,
+  providers,
+  onClose,
+  onApply,
+}: MainRoleLaneDrawerProps) {
+  const [localRow, setLocalRow] = useState<MainRoleDraft>(() => ({ ...row }));
+  const [drawerError, setDrawerError] = useState<string | null>(null);
+  const dialogRef = useDialogA11y(isOpen, onClose);
+
+  useEffect(() => {
+    if (isOpen) {
+      setLocalRow({ ...row });
+      setDrawerError(null);
+    }
+  }, [isOpen, row]);
+
+  if (!isOpen) return null;
+
+  const selectableModels = getSelectableMainModels(models, allMain, rowIndex);
+  const isCurrentModelMissing = !models.some((m) => m.name === localRow.model);
+  const eligibleMainEps = getEligibleDirectEndpoints(localRow.model, models, endpoints);
+  const isDefaultEpEligible = eligibleMainEps.some((ep) => ep.id === localRow.default_endpoint);
+
+  const normalizedBgEp = normalizeBackgroundEndpoint(
+    localRow.background_endpoint,
+    localRow.default_endpoint,
+  );
+  const bgEpCandidates = eligibleMainEps.filter((ep) => ep.id !== localRow.default_endpoint);
+  const isBgEpValid =
+    normalizedBgEp === null || eligibleMainEps.some((ep) => ep.id === normalizedBgEp);
+
+  const eligibleShadowEps = getEligibleShadowEndpoints(models, endpoints);
+  const hasExplicitShadow = Boolean(localRow.style_shadow);
+  const isShadowEpEligible =
+    localRow.style_shadow_endpoint != null &&
+    eligibleShadowEps.some((ep) => ep.id === localRow.style_shadow_endpoint);
+
+  // When explicit shadow endpoint is selected & valid, filter shadow model candidates by its compatible_endpoint_ids.
+  // In auto mode (or before an endpoint is chosen), list FC-capable models with at least one eligible direct endpoint.
+  const shadowModelFilterEpId =
+    hasExplicitShadow && isShadowEpEligible ? (localRow.style_shadow_endpoint ?? null) : null;
+  const eligibleShadowModels = getEligibleShadowModelsForEndpoint(
+    shadowModelFilterEpId,
+    models,
+    endpoints,
+  );
+  const isCurrentShadowMissing =
+    hasExplicitShadow && !eligibleShadowModels.some((m) => m.name === localRow.style_shadow);
+
+  const autoShadowText = formatAutoShadowSummary(gsa, endpoints);
+  const serverIssues = row.issues ?? [];
+
+  const handleModelChange = (nextModel: string) => {
+    const nextEligible = getEligibleDirectEndpoints(nextModel, models, endpoints);
+    const nextDefaultEp = nextEligible.some((ep) => ep.id === localRow.default_endpoint)
+      ? localRow.default_endpoint
+      : (nextEligible[0]?.id ?? 0);
+    const currentBg = normalizeBackgroundEndpoint(localRow.background_endpoint, nextDefaultEp);
+    const nextBgEp =
+      currentBg !== null && nextEligible.some((ep) => ep.id === currentBg) ? currentBg : null;
+
+    setLocalRow((prev) => ({
+      ...prev,
+      model: nextModel,
+      default_endpoint: nextDefaultEp,
+      background_endpoint: nextBgEp,
+    }));
+    setDrawerError(null);
+  };
+
+  const handleDefaultEndpointChange = (nextEpId: number) => {
+    setLocalRow((prev) => ({
+      ...prev,
+      default_endpoint: nextEpId,
+      background_endpoint: normalizeBackgroundEndpoint(prev.background_endpoint, nextEpId),
+    }));
+    setDrawerError(null);
+  };
+
+  const handleBackgroundEndpointChange = (rawVal: string) => {
+    const nextBg = rawVal ? Number(rawVal) : null;
+    setLocalRow((prev) => ({
+      ...prev,
+      background_endpoint: normalizeBackgroundEndpoint(nextBg, prev.default_endpoint),
+    }));
+    setDrawerError(null);
+  };
+
+  const handleShadowModelChange = (rawVal: string) => {
+    if (!rawVal) {
+      // Back to auto: clear both style_shadow and style_shadow_endpoint
+      setLocalRow((prev) => ({
+        ...prev,
+        style_shadow: null,
+        style_shadow_endpoint: null,
+      }));
+      setDrawerError(null);
+      return;
+    }
+
+    const nextShadow = rawVal;
+    const compatibleForShadow = getEligibleDirectEndpoints(nextShadow, models, endpoints);
+    let nextShadowEp: number | null = localRow.style_shadow_endpoint ?? null;
+
+    if (
+      nextShadowEp == null ||
+      !compatibleForShadow.some((ep) => ep.id === nextShadowEp)
+    ) {
+      const preferredId =
+        normalizeBackgroundEndpoint(localRow.background_endpoint, localRow.default_endpoint) ??
+        localRow.default_endpoint;
+      if (compatibleForShadow.some((ep) => ep.id === preferredId)) {
+        nextShadowEp = preferredId;
+      } else {
+        nextShadowEp = compatibleForShadow[0]?.id ?? null;
+      }
+    }
+
+    setLocalRow((prev) => ({
+      ...prev,
+      style_shadow: nextShadow,
+      style_shadow_endpoint: nextShadowEp,
+    }));
+    setDrawerError(null);
+  };
+
+  const handleShadowEndpointChange = (rawVal: string) => {
+    if (!rawVal) {
+      setLocalRow((prev) => ({
+        ...prev,
+        style_shadow_endpoint: null,
+      }));
+      setDrawerError(null);
+      return;
+    }
+
+    const nextEpId = Number(rawVal);
+    const compatibleShadows = getEligibleShadowModelsForEndpoint(nextEpId, models, endpoints);
+    const keepCurrent =
+      localRow.style_shadow && compatibleShadows.some((m) => m.name === localRow.style_shadow);
+    const nextShadow = keepCurrent
+      ? localRow.style_shadow
+      : (compatibleShadows[0]?.name ?? localRow.style_shadow);
+
+    setLocalRow((prev) => ({
+      ...prev,
+      style_shadow: nextShadow,
+      style_shadow_endpoint: nextEpId,
+    }));
+    setDrawerError(null);
+  };
+
+  const handleConfirm = () => {
+    if (!localRow.model.trim()) {
+      setDrawerError('请选择基础模型。');
+      return;
+    }
+    if (!eligibleMainEps.some((ep) => ep.id === localRow.default_endpoint)) {
+      setDrawerError('前台对话端点不可用、已禁用或与模型不兼容，请重新选择有效端点。');
+      return;
+    }
+    const finalBg = normalizeBackgroundEndpoint(
+      localRow.background_endpoint,
+      localRow.default_endpoint,
+    );
+    if (finalBg !== null && !eligibleMainEps.some((ep) => ep.id === finalBg)) {
+      setDrawerError('本体后台端点不可用或与模型不兼容，请重新选择或改为跟随前台。');
+      return;
+    }
+
+    if (localRow.style_shadow) {
+      if (localRow.style_shadow_endpoint == null || localRow.style_shadow_endpoint <= 0) {
+        setDrawerError('指定显式影子模型时，影子事务端点为必填项。');
+        return;
+      }
+      if (!eligibleShadowEps.some((ep) => ep.id === localRow.style_shadow_endpoint)) {
+        setDrawerError('所选影子事务端点不可用，请重新选择有效直连端点。');
+        return;
+      }
+      const allowedShadows = getEligibleShadowModelsForEndpoint(
+        localRow.style_shadow_endpoint,
+        models,
+        endpoints,
+      );
+      if (!allowedShadows.some((m) => m.name === localRow.style_shadow)) {
+        setDrawerError('所选影子模型不支持函数调用 (FC) 或与所选影子事务端点不兼容。');
+        return;
+      }
+    }
+
+    onApply({
+      ...localRow,
+      background_endpoint: finalBg,
+      style_shadow: localRow.style_shadow ? localRow.style_shadow : null,
+      style_shadow_endpoint: localRow.style_shadow ? (localRow.style_shadow_endpoint ?? null) : null,
+    });
+  };
+
+  return (
+    <div
+      className="v4-drawer-backdrop settings-lane-drawer-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className="v4-drawer settings-lane-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lane-drawer-title"
+      >
+        <div className="v4-drawer-head">
+          <div className="settings-lane-drawer-title-wrap">
+            <span className="settings-role-index">#{rowIndex + 1}</span>
+            <h3 id="lane-drawer-title" className="settings-lane-drawer-title">
+              编辑运行线路 · {localRow.model}
+            </h3>
+          </div>
+          <button
+            type="button"
+            className="app-icon-btn"
+            aria-label="关闭抽屉"
+            onClick={onClose}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="v4-drawer-body settings-lane-drawer-body">
+          {serverIssues.length > 0 && (
+            <div className="settings-alert settings-alert--warning" role="status">
+              <AlertCircle size={15} aria-hidden="true" />
+              <div>
+                <div className="settings-lane-drawer-issues-title">当前服务端线路诊断：</div>
+                <ul className="settings-lane-drawer-issues-list">
+                  {serverIssues.map((code, i) => (
+                    <li key={`${code}-${i}`}>{formatLaneIssue(code)}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {drawerError && (
+            <div className="settings-alert settings-alert--error" role="alert">
+              <AlertCircle size={15} aria-hidden="true" />
+              <span>{drawerError}</span>
+            </div>
+          )}
+
+          {/* 0. Base Model */}
+          <div className="settings-field-group">
+            <label htmlFor="drawer-main-model" className="settings-field-label">
+              基础模型
+            </label>
+            <select
+              id="drawer-main-model"
+              className="settings-field-select"
+              value={localRow.model}
+              onChange={(e) => handleModelChange(e.target.value)}
+            >
+              {isCurrentModelMissing && (
+                <option value={localRow.model}>{localRow.model}（未在模型目录中）</option>
+              )}
+              {selectableModels.map((m) => (
+                <option key={m.name} value={m.name}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* 1. Foreground Chat Endpoint */}
+          <div className="settings-field-group">
+            <label htmlFor="drawer-default-endpoint" className="settings-field-label">
+              前台对话端点
+            </label>
+            <select
+              id="drawer-default-endpoint"
+              className="settings-field-select"
+              value={isDefaultEpEligible ? String(localRow.default_endpoint) : ''}
+              onChange={(e) => handleDefaultEndpointChange(Number(e.target.value))}
+            >
+              {eligibleMainEps.length === 0 ? (
+                <option value="">无兼容的可用端点</option>
+              ) : (
+                <>
+                  {!isDefaultEpEligible && (
+                    <option value="" disabled>
+                      请选择有效前台端点...
+                    </option>
+                  )}
+                  {eligibleMainEps.map((ep) => (
+                    <option key={ep.id} value={ep.id}>
+                      {ep.name} · {formatEndpointAlias(ep, providers)}
+                    </option>
+                  ))}
+                </>
+              )}
+            </select>
+            {!isDefaultEpEligible && (
+              <div className="settings-field-warning" role="alert">
+                当前绑定的前台端点不可用、已禁用或与模型不兼容，请重新选择有效端点。
+              </div>
+            )}
+          </div>
+
+          {/* 2. Identity Background Endpoint */}
+          <div className="settings-field-group">
+            <label htmlFor="drawer-background-endpoint" className="settings-field-label">
+              本体后台端点
+            </label>
+            <select
+              id="drawer-background-endpoint"
+              className="settings-field-select"
+              value={isBgEpValid && normalizedBgEp !== null ? String(normalizedBgEp) : ''}
+              onChange={(e) => handleBackgroundEndpointChange(e.target.value)}
+            >
+              <option value="">
+                跟随前台（{formatEndpointCell(localRow.default_endpoint, endpoints, providers)}）
+              </option>
+              {bgEpCandidates.map((ep) => (
+                <option key={ep.id} value={ep.id}>
+                  {ep.name} · {formatEndpointAlias(ep, providers)}
+                </option>
+              ))}
+            </select>
+            <span className="settings-field-hint">
+              用于 Heartbeat、自检、Diary 终稿与 Deep Curation 终审；支持跨供应商独立通道。
+            </span>
+            {!isBgEpValid && (
+              <div className="settings-field-warning" role="alert">
+                当前本体后台端点已不可用，保存前请切换为跟随前台或其他有效直连端点。
+              </div>
+            )}
+          </div>
+
+          {/* 3. Shadow Model */}
+          <div className="settings-field-group">
+            <label htmlFor="drawer-shadow-model" className="settings-field-label">
+              影子模型
+            </label>
+            <select
+              id="drawer-shadow-model"
+              className="settings-field-select"
+              value={localRow.style_shadow ?? ''}
+              onChange={(e) => handleShadowModelChange(e.target.value)}
+            >
+              <option value="">{autoShadowText}</option>
+              {isCurrentShadowMissing && localRow.style_shadow && (
+                <option value={localRow.style_shadow} disabled>
+                  {localRow.style_shadow}（当前端点不兼容）
+                </option>
+              )}
+              {eligibleShadowModels.map((m) => (
+                <option key={m.name} value={m.name}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+            <span className="settings-field-hint">
+              用于会话压缩、Diary 批次与 MemoAssist 提议；选“自动”时走通用子代理后台线路。
+            </span>
+          </div>
+
+          {/* 4. Shadow Transaction Endpoint (required when explicit shadow is selected) */}
+          {hasExplicitShadow && (
+            <div className="settings-field-group">
+              <label htmlFor="drawer-shadow-endpoint" className="settings-field-label">
+                影子事务端点 *
+              </label>
+              <select
+                id="drawer-shadow-endpoint"
+                className="settings-field-select"
+                value={isShadowEpEligible ? String(localRow.style_shadow_endpoint) : ''}
+                onChange={(e) => handleShadowEndpointChange(e.target.value)}
+              >
+                <option value="">请选择影子事务端点...</option>
+                {eligibleShadowEps.map((ep) => (
+                  <option key={ep.id} value={ep.id}>
+                    {ep.name} · {formatEndpointAlias(ep, providers)}
+                  </option>
+                ))}
+              </select>
+              <span className="settings-field-hint">
+                切换影子事务端点后，影子模型候选将按该端点兼容的 FC 模型自动过滤。
+              </span>
+              {!isShadowEpEligible && (
+                <div className="settings-field-warning" role="alert">
+                  指定显式影子模型时必须选择一个可用的直连影子事务端点。
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="settings-lane-drawer-footer">
+          <button
+            type="button"
+            className="app-btn app-btn--secondary"
+            onClick={onClose}
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            className="app-btn app-btn--primary"
+            onClick={handleConfirm}
+          >
+            应用修改
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ModelRolesPanel() {
-  useDocumentTitle('模型角色');
+  useDocumentTitle('模型与运行线路');
 
   const catalogQuery = useModelCatalogQuery();
   const updateRoleConfigMutation = useUpdateRoleConfigMutation();
 
   const [draft, setDraft] = useState<RoleConfigPayload | null>(null);
+  const [baseline, setBaseline] = useState<RoleConfigPayload | null>(null);
   const [isDirty, setIsDirty] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // Slide-over drawer editing state
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  // Expanded background endpoint editor per support role
+  const [expandedSupportBg, setExpandedSupportBg] = useState<Record<SupportRoleKey, boolean>>({
+    general_sub_agent: false,
+    vision_helper: false,
+    grounding: false,
+    image_gen: false,
+  });
 
   const models = useMemo(() => catalogQuery.data?.models ?? [], [catalogQuery.data?.models]);
   const endpoints = useMemo(
     () => catalogQuery.data?.endpoints ?? [],
     [catalogQuery.data?.endpoints],
   );
+  const providers = useMemo(
+    () => catalogQuery.data?.providers ?? [],
+    [catalogQuery.data?.providers],
+  );
 
-  // Sync draft from catalog truth when not dirty
+  // Sync draft & baseline from catalog truth when not dirty
   useEffect(() => {
     if (catalogQuery.data?.roles && !isDirty) {
       const serverRoles = catalogQuery.data.roles;
-      const initialDraft: RoleConfigPayload = {
+      const cloned = cloneRoleConfig({
         main: (serverRoles.main ?? []).map((m, idx) => ({
           model: m.model,
           default_endpoint: m.default_endpoint,
+          background_endpoint: m.background_endpoint ?? null,
           style_shadow: m.style_shadow ?? null,
+          style_shadow_endpoint: m.style_shadow_endpoint ?? null,
           position: typeof m.position === 'number' ? m.position : idx,
+          issues: m.issues ?? [],
         })),
         support: {
           general_sub_agent: {
             model: serverRoles.support.general_sub_agent.model,
             default_endpoint: serverRoles.support.general_sub_agent.default_endpoint,
+            background_endpoint: serverRoles.support.general_sub_agent.background_endpoint ?? null,
+            issues: serverRoles.support.general_sub_agent.issues ?? [],
           },
           vision_helper: {
             model: serverRoles.support.vision_helper.model,
             default_endpoint: serverRoles.support.vision_helper.default_endpoint,
+            background_endpoint: serverRoles.support.vision_helper.background_endpoint ?? null,
+            issues: serverRoles.support.vision_helper.issues ?? [],
           },
           grounding: {
             model: serverRoles.support.grounding.model,
             default_endpoint: serverRoles.support.grounding.default_endpoint,
+            background_endpoint: serverRoles.support.grounding.background_endpoint ?? null,
+            issues: serverRoles.support.grounding.issues ?? [],
           },
           image_gen: {
             model: serverRoles.support.image_gen.model,
             default_endpoint: serverRoles.support.image_gen.default_endpoint,
+            background_endpoint: serverRoles.support.image_gen.background_endpoint ?? null,
+            issues: serverRoles.support.image_gen.issues ?? [],
           },
         },
-      };
-      setDraft(initialDraft);
+      });
+      setDraft(cloned);
+      setBaseline(cloneRoleConfig(cloned));
     }
   }, [catalogQuery.data?.roles, isDirty]);
 
@@ -190,14 +627,17 @@ export function ModelRolesPanel() {
       return;
     }
     const defaultModel = candidate.name;
-    const eligible = getEligibleEndpoints(defaultModel, models, endpoints);
+    const eligible = getEligibleDirectEndpoints(defaultModel, models, endpoints);
     const defaultEp = eligible[0]?.id ?? 0;
 
     const newRole: MainRoleDraft = {
       model: defaultModel,
       default_endpoint: defaultEp,
+      background_endpoint: null,
       style_shadow: null,
+      style_shadow_endpoint: null,
       position: draft.main.length,
+      issues: [],
     };
 
     setDraft({
@@ -211,13 +651,18 @@ export function ModelRolesPanel() {
 
   const handleRemoveMainRole = (index: number) => {
     if (!draft || draft.main.length <= 1) return;
-    const newMain = draft.main.filter((_, idx) => idx !== index);
-    // Re-index positions
-    const reindexed = newMain.map((item, idx) => ({ ...item, position: idx }));
+    const newMain = draft.main
+      .filter((_, idx) => idx !== index)
+      .map((item, idx) => ({ ...item, position: idx }));
     setDraft({
       ...draft,
-      main: reindexed,
+      main: newMain,
     });
+    if (editingIndex === index) {
+      setEditingIndex(null);
+    } else if (editingIndex !== null && editingIndex > index) {
+      setEditingIndex(editingIndex - 1);
+    }
     setIsDirty(true);
     setSaveSuccess(false);
     setSaveError(null);
@@ -243,55 +688,27 @@ export function ModelRolesPanel() {
     setSaveError(null);
   };
 
-  const handleMainRoleChange = (
-    index: number,
-    field: keyof MainRoleDraft,
-    value: string | number | null,
-  ) => {
-    if (!draft) return;
+  const handleApplyDrawerRow = (updated: MainRoleDraft) => {
+    if (!draft || editingIndex === null) return;
     const newMain = [...draft.main];
-    const current = { ...newMain[index] };
-
-    if (field === 'model') {
-      current.model = String(value);
-      // Auto-select first eligible endpoint for new model if current endpoint is incompatible
-      const eligible = getEligibleEndpoints(current.model, models, endpoints);
-      const isStillEligible = eligible.some((ep) => ep.id === current.default_endpoint);
-      if (!isStillEligible) {
-        current.default_endpoint = eligible[0]?.id ?? 0;
-      }
-      if (current.style_shadow) {
-        const eligibleShadows = getEligibleShadowModels(current.default_endpoint, models);
-        if (!eligibleShadows.some((m) => m.name === current.style_shadow)) {
-          current.style_shadow = null;
-        }
-      }
-    } else if (field === 'default_endpoint') {
-      current.default_endpoint = Number(value);
-      if (current.style_shadow) {
-        const eligibleShadows = getEligibleShadowModels(current.default_endpoint, models);
-        if (!eligibleShadows.some((m) => m.name === current.style_shadow)) {
-          current.style_shadow = null;
-        }
-      }
-    } else if (field === 'style_shadow') {
-      current.style_shadow = value ? String(value) : null;
-    }
-
-    newMain[index] = current;
+    newMain[editingIndex] = {
+      ...updated,
+      position: editingIndex,
+    };
     setDraft({
       ...draft,
       main: newMain,
     });
+    setEditingIndex(null);
     setIsDirty(true);
     setSaveSuccess(false);
     setSaveError(null);
   };
 
   const handleSupportRoleChange = (
-    roleKey: 'general_sub_agent' | 'vision_helper' | 'grounding' | 'image_gen',
-    field: keyof SupportRoleDraft,
-    value: string | number,
+    roleKey: SupportRoleKey,
+    field: 'model' | 'default_endpoint' | 'background_endpoint',
+    value: string | number | null,
   ) => {
     if (!draft) return;
     const currentSupport = { ...draft.support };
@@ -299,13 +716,31 @@ export function ModelRolesPanel() {
 
     if (field === 'model') {
       targetRole.model = String(value);
-      const eligible = getEligibleEndpoints(targetRole.model, models, endpoints);
-      const isStillEligible = eligible.some((ep) => ep.id === targetRole.default_endpoint);
-      if (!isStillEligible) {
+      const eligible = getEligibleDirectEndpoints(targetRole.model, models, endpoints);
+      if (!eligible.some((ep) => ep.id === targetRole.default_endpoint)) {
         targetRole.default_endpoint = eligible[0]?.id ?? 0;
+      }
+      const nextBg = normalizeBackgroundEndpoint(
+        targetRole.background_endpoint,
+        targetRole.default_endpoint,
+      );
+      if (nextBg !== null && !eligible.some((ep) => ep.id === nextBg)) {
+        targetRole.background_endpoint = null;
+      } else {
+        targetRole.background_endpoint = nextBg;
       }
     } else if (field === 'default_endpoint') {
       targetRole.default_endpoint = Number(value);
+      targetRole.background_endpoint = normalizeBackgroundEndpoint(
+        targetRole.background_endpoint,
+        targetRole.default_endpoint,
+      );
+    } else if (field === 'background_endpoint') {
+      const nextBg = value === null || value === '' ? null : Number(value);
+      targetRole.background_endpoint = normalizeBackgroundEndpoint(
+        nextBg,
+        targetRole.default_endpoint,
+      );
     }
 
     currentSupport[roleKey] = targetRole;
@@ -319,36 +754,9 @@ export function ModelRolesPanel() {
   };
 
   const handleReset = () => {
-    if (catalogQuery.data?.roles) {
-      const serverRoles = catalogQuery.data.roles;
-      setDraft(
-        cloneRoleConfig({
-          main: (serverRoles.main ?? []).map((m, idx) => ({
-            model: m.model,
-            default_endpoint: m.default_endpoint,
-            style_shadow: m.style_shadow ?? null,
-            position: typeof m.position === 'number' ? m.position : idx,
-          })),
-          support: {
-            general_sub_agent: {
-              model: serverRoles.support.general_sub_agent.model,
-              default_endpoint: serverRoles.support.general_sub_agent.default_endpoint,
-            },
-            vision_helper: {
-              model: serverRoles.support.vision_helper.model,
-              default_endpoint: serverRoles.support.vision_helper.default_endpoint,
-            },
-            grounding: {
-              model: serverRoles.support.grounding.model,
-              default_endpoint: serverRoles.support.grounding.default_endpoint,
-            },
-            image_gen: {
-              model: serverRoles.support.image_gen.model,
-              default_endpoint: serverRoles.support.image_gen.default_endpoint,
-            },
-          },
-        }),
-      );
+    if (baseline) {
+      setDraft(cloneRoleConfig(baseline));
+      setEditingIndex(null);
       setIsDirty(false);
       setSaveError(null);
       setSaveSuccess(false);
@@ -363,46 +771,71 @@ export function ModelRolesPanel() {
       return;
     }
 
-    // Validate all main roles have eligible endpoints and shadows
+    const baselineMainByModel = new Map<string, MainRoleDraft>();
+    if (baseline) {
+      for (const row of baseline.main) {
+        baselineMainByModel.set(row.model, row);
+      }
+    }
+
     for (let i = 0; i < draft.main.length; i++) {
       const role = draft.main[i];
       if (!role.model.trim()) {
-        setSaveError(`主模型角色 #${i + 1} 尚未选择模型`);
+        setSaveError(`主模型 #${i + 1} 尚未选择模型`);
         return;
       }
-      const eligible = getEligibleEndpoints(role.model, models, endpoints);
+      const eligible = getEligibleDirectEndpoints(role.model, models, endpoints);
       if (!eligible.some((ep) => ep.id === role.default_endpoint)) {
-        setSaveError(`主模型角色 #${i + 1} 当前绑定的通道端点不可用，请重新选择有效端点`);
+        setSaveError(`主模型 #${i + 1}（${role.model}）的前台对话端点不可用，请重新选择有效端点`);
         return;
       }
-      if (role.style_shadow) {
-        const eligibleShadows = getEligibleShadowModels(role.default_endpoint, models);
-        if (!eligibleShadows.some((m) => m.name === role.style_shadow)) {
-          setSaveError(`主模型角色 #${i + 1} 的风格阴影模型当前不可用，请重新选择或设为无`);
+
+      const prev = baselineMainByModel.get(role.model);
+      const shadowChanged =
+        !prev ||
+        (role.style_shadow ?? null) !== (prev.style_shadow ?? null) ||
+        (role.style_shadow_endpoint ?? null) !== (prev.style_shadow_endpoint ?? null);
+
+      if (role.style_shadow && shadowChanged) {
+        if (role.style_shadow_endpoint == null || role.style_shadow_endpoint <= 0) {
+          setSaveError(`主模型 #${i + 1}（${role.model}）指定显式影子时必须选择影子事务端点`);
+          return;
+        }
+        const allowedShadows = getEligibleShadowModelsForEndpoint(
+          role.style_shadow_endpoint,
+          models,
+          endpoints,
+        );
+        if (!allowedShadows.some((m) => m.name === role.style_shadow)) {
+          setSaveError(
+            `主模型 #${i + 1}（${role.model}）的影子模型与所选影子事务端点不兼容或不支持 FC`,
+          );
           return;
         }
       }
     }
 
-    // Validate all support roles have eligible endpoints
     for (const def of SUPPORT_ROLE_DEFS) {
       const role = draft.support[def.key];
       if (!role.model.trim()) {
-        setSaveError(`辅助角色 [${def.title}] 尚未选择模型`);
+        setSaveError(`系统专职角色 [${def.title}] 尚未选择模型`);
         return;
       }
-      const eligible = getEligibleEndpoints(role.model, models, endpoints);
+      const eligible = getEligibleDirectEndpoints(role.model, models, endpoints);
       if (!eligible.some((ep) => ep.id === role.default_endpoint)) {
-        setSaveError(`辅助角色 [${def.title}] 当前绑定的通道端点不可用，请重新选择有效端点`);
+        setSaveError(`系统专职角色 [${def.title}] 的默认端点不可用，请重新选择有效端点`);
         return;
       }
     }
 
     setSaveError(null);
     try {
-      const saved = await updateRoleConfigMutation.mutateAsync(draft);
-      // #126: 用服务端响应体重建 draft，旧 draft 不再有二次提交的机会
-      setDraft(cloneRoleConfig(saved));
+      const putPayload = buildRoleConfigPutPayload(draft, baseline);
+      const saved = await updateRoleConfigMutation.mutateAsync(putPayload);
+      // #126: 用服务端响应体重建 draft 与 baseline，旧 draft 不再有二次提交的机会
+      const fresh = cloneRoleConfig(saved);
+      setDraft(fresh);
+      setBaseline(cloneRoleConfig(fresh));
       setIsDirty(false);
       setSaveSuccess(true);
     } catch (err) {
@@ -410,13 +843,18 @@ export function ModelRolesPanel() {
     }
   };
 
+  const editingRow =
+    editingIndex !== null && draft && editingIndex >= 0 && editingIndex < draft.main.length
+      ? draft.main[editingIndex]
+      : null;
+
   return (
-    <div className="settings-panel">
-      <header className="settings-panel-header">
+    <div className="settings-panel settings-panel--wide">
+      <header className="settings-panel-header settings-panel-header--split">
         <div className="settings-panel-title-wrap">
-          <h2 className="settings-panel-title">模型角色分配 (Model Roles)</h2>
+          <h2 className="settings-panel-title">模型与运行线路</h2>
           <p className="settings-panel-subtitle">
-            配置系统主对话模型与各辅助专职角色的底层模型及通道映射，整包生效。
+            配置主模型的前台对话、本体后台与影子事务线路，以及系统专职角色的通道映射，整包生效。
           </p>
         </div>
         <div className="settings-panel-actions">
@@ -442,7 +880,7 @@ export function ModelRolesPanel() {
             ) : (
               <Save size={14} aria-hidden="true" />
             )}
-            <span>保存角色配置</span>
+            <span>保存配置</span>
           </button>
         </div>
       </header>
@@ -451,7 +889,7 @@ export function ModelRolesPanel() {
       {saveSuccess && (
         <div className="settings-alert settings-alert--success" role="status">
           <Check size={16} aria-hidden="true" />
-          <span>模型角色配置已成功更新并生效。</span>
+          <span>模型与运行线路配置已成功更新并生效。</span>
         </div>
       )}
 
@@ -465,7 +903,7 @@ export function ModelRolesPanel() {
       {catalogQuery.isLoading && (
         <div className="settings-loading-card">
           <RefreshCw className="settings-spin-icon" size={18} aria-hidden="true" />
-          <span>加载模型目录与角色配置中...</span>
+          <span>加载模型目录与运行线路配置中...</span>
         </div>
       )}
 
@@ -485,13 +923,13 @@ export function ModelRolesPanel() {
 
       {!catalogQuery.isLoading && !catalogQuery.isError && draft && (
         <div className="settings-roles-container">
-          {/* ── Section 1: Main Roles ── */}
+          {/* ── Section 1: Main Models Compact Lanes Table ── */}
           <section className="settings-section">
             <div className="settings-section-header">
               <div>
-                <h3 className="settings-section-title">主模型角色 (Main Roles)</h3>
+                <h3 className="settings-section-title">主模型运行线路</h3>
                 <p className="settings-section-desc">
-                  主对话核心模型池，支持设置排序与外观阴影模型。至少需配置一个主角色。
+                  点击任意主模型行或编辑按钮打开侧边抽屉调整前台对话、本体后台与影子事务线路。至少需保留一个主模型。
                 </p>
               </div>
               <button
@@ -505,163 +943,147 @@ export function ModelRolesPanel() {
               </button>
             </div>
 
-            <div className="settings-roles-list">
-              {draft.main.map((role, idx) => {
-                const eligibleEps = getEligibleEndpoints(
-                  role.model,
-                  models,
-                  endpoints,
-                );
-                const isEndpointEligible = eligibleEps.some((ep) => ep.id === role.default_endpoint);
-                const eligibleShadows = getEligibleShadowModels(role.default_endpoint, models);
-                const isShadowEligible =
-                  !role.style_shadow || eligibleShadows.some((m) => m.name === role.style_shadow);
-                const selectableModels = getSelectableMainModels(models, draft.main, idx);
-                // 当前值不在目录里（catalog 刷新与旧 draft 错位）时补一个兜底 option，
-                // 否则原生 <select> 会静默跳到第一项。
-                const isCurrentModelMissing = !models.some((m) => m.name === role.model);
+            <div className="settings-table-wrapper">
+              <table className="settings-table settings-lanes-table" aria-label="主模型运行线路">
+                <thead>
+                  <tr>
+                    <th scope="col">主模型</th>
+                    <th scope="col">前台对话</th>
+                    <th scope="col">本体后台</th>
+                    <th scope="col">影子事务</th>
+                    <th scope="col">状态</th>
+                    <th scope="col" className="settings-actions-cell">
+                      操作
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {draft.main.map((role, idx) => {
+                    const normalizedBg = normalizeBackgroundEndpoint(
+                      role.background_endpoint,
+                      role.default_endpoint,
+                    );
+                    const issues = role.issues ?? [];
 
-                return (
-                  <div key={idx} className="settings-role-card">
-                    <div className="settings-role-card-header">
-                      <div className="settings-role-badge-wrap">
-                        <span className="settings-role-index">#{idx + 1}</span>
-                        <span className="settings-role-title">主模型角色</span>
-                      </div>
-                      <div className="settings-role-actions">
-                        <button
-                          type="button"
-                          className="app-icon-btn"
-                          aria-label={`上移角色 #${idx + 1}`}
-                          disabled={idx === 0}
-                          onClick={() => handleMoveMainRole(idx, 'up')}
-                        >
-                          <ChevronUp size={16} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="app-icon-btn"
-                          aria-label={`下移角色 #${idx + 1}`}
-                          disabled={idx === draft.main.length - 1}
-                          onClick={() => handleMoveMainRole(idx, 'down')}
-                        >
-                          <ChevronDown size={16} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="app-icon-btn app-icon-btn--danger"
-                          aria-label={`删除角色 #${idx + 1}`}
-                          disabled={draft.main.length <= 1}
-                          onClick={() => handleRemoveMainRole(idx)}
-                        >
-                          <Trash2 size={15} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="settings-role-fields">
-                      {/* Model Selector */}
-                      <div className="settings-field-group">
-                        <label htmlFor={`main-role-model-${idx}`} className="settings-field-label">
-                          基础模型
-                        </label>
-                        <select
-                          id={`main-role-model-${idx}`}
-                          className="settings-field-select"
-                          value={role.model}
-                          onChange={(e) => handleMainRoleChange(idx, 'model', e.target.value)}
-                        >
-                          {isCurrentModelMissing && (
-                            <option value={role.model}>{role.model}（未在模型目录中）</option>
-                          )}
-                          {selectableModels.map((m) => (
-                            <option key={m.name} value={m.name}>
-                              {m.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {/* Endpoint Selector */}
-                      <div className="settings-field-group">
-                        <label
-                          htmlFor={`main-role-endpoint-${idx}`}
-                          className="settings-field-label"
-                        >
-                          通道端点 (Endpoint)
-                        </label>
-                        <select
-                          id={`main-role-endpoint-${idx}`}
-                          className="settings-field-select"
-                          value={role.default_endpoint}
-                          onChange={(e) =>
-                            handleMainRoleChange(idx, 'default_endpoint', Number(e.target.value))
-                          }
-                        >
-                          {eligibleEps.length === 0 ? (
-                            <option value={0}>无兼容的可用端点</option>
+                    return (
+                      <tr
+                        key={`${role.model}-${idx}`}
+                        className="settings-lanes-row"
+                        onClick={() => setEditingIndex(idx)}
+                      >
+                        <td>
+                          <div className="settings-lane-model-cell">
+                            <span className="settings-role-index settings-role-index--compact">
+                              #{idx + 1}
+                            </span>
+                            <span className="settings-lane-model-name">{role.model}</span>
+                          </div>
+                        </td>
+                        <td className="settings-lane-ep-cell">
+                          {formatEndpointCell(role.default_endpoint, endpoints, providers)}
+                        </td>
+                        <td className="settings-lane-ep-cell">
+                          {normalizedBg === null ? (
+                            <span className="settings-lane-follow">跟随前台</span>
                           ) : (
-                            eligibleEps.map((ep) => (
-                              <option key={ep.id} value={ep.id}>
-                                {ep.name} ({ep.provider})
-                              </option>
-                            ))
+                            formatEndpointCell(normalizedBg, endpoints, providers)
                           )}
-                        </select>
-                        {!isEndpointEligible && (
-                          <div className="settings-field-warning" role="alert">
-                            当前绑定的通道端点不可用、已禁用或与模型不兼容，请重新选择有效端点。
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Style Shadow Selector */}
-                      <div className="settings-field-group">
-                        <label
-                          htmlFor={`main-role-shadow-${idx}`}
-                          className="settings-field-label"
+                        </td>
+                        <td className="settings-lane-ep-cell">
+                          {!role.style_shadow ? (
+                            <span className="settings-lane-auto">
+                              {formatAutoShadowSummary(draft.support.general_sub_agent, endpoints)}
+                            </span>
+                          ) : (
+                            <div className="settings-lane-shadow-cell">
+                              <span className="settings-lane-shadow-model">
+                                {role.style_shadow}
+                              </span>
+                              <span className="settings-lane-shadow-ep">
+                                {formatEndpointCell(
+                                  role.style_shadow_endpoint,
+                                  endpoints,
+                                  providers,
+                                )}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          {issues.length === 0 ? (
+                            <span className="settings-badge settings-badge--success">正常</span>
+                          ) : (
+                            <div className="settings-lane-issues">
+                              {issues.map((code, issueIdx) => (
+                                <span
+                                  key={`${code}-${issueIdx}`}
+                                  className="settings-badge settings-badge--warning"
+                                  title={code}
+                                >
+                                  {formatLaneIssue(code)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td
+                          className="settings-actions-cell"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          风格阴影模型 (可选)
-                        </label>
-                        <select
-                          id={`main-role-shadow-${idx}`}
-                          className="settings-field-select"
-                          value={role.style_shadow ?? ''}
-                          onChange={(e) =>
-                            handleMainRoleChange(
-                              idx,
-                              'style_shadow',
-                              e.target.value ? e.target.value : null,
-                            )
-                          }
-                        >
-                          <option value="">无 (跟随主模型风格)</option>
-                          {eligibleShadows.map((m) => (
-                            <option key={m.name} value={m.name}>
-                              {m.name}
-                            </option>
-                          ))}
-                        </select>
-                        {!isShadowEligible && (
-                          <div className="settings-field-warning" role="alert">
-                            当前风格阴影模型 ({role.style_shadow}) 不支持函数调用 (FC) 或与当前通道端点不兼容，请重新选择或设为无。
+                          <div className="settings-role-actions settings-role-actions--end">
+                            <button
+                              type="button"
+                              className="app-icon-btn"
+                              aria-label={`编辑角色 #${idx + 1}`}
+                              title="编辑运行线路"
+                              onClick={() => setEditingIndex(idx)}
+                            >
+                              <Edit2 size={14} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="app-icon-btn"
+                              aria-label={`上移角色 #${idx + 1}`}
+                              disabled={idx === 0}
+                              onClick={() => handleMoveMainRole(idx, 'up')}
+                            >
+                              <ChevronUp size={15} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="app-icon-btn"
+                              aria-label={`下移角色 #${idx + 1}`}
+                              disabled={idx === draft.main.length - 1}
+                              onClick={() => handleMoveMainRole(idx, 'down')}
+                            >
+                              <ChevronDown size={15} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="app-icon-btn app-icon-btn--danger"
+                              aria-label={`删除角色 #${idx + 1}`}
+                              disabled={draft.main.length <= 1}
+                              onClick={() => handleRemoveMainRole(idx)}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                            </button>
                           </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </section>
 
-          {/* ── Section 2: Support Roles ── */}
+          {/* ── Section 2: System Support Roles ── */}
           <section className="settings-section">
             <div className="settings-section-header">
               <div>
-                <h3 className="settings-section-title">辅助与专职角色 (Support Roles)</h3>
+                <h3 className="settings-section-title">系统专职角色 (Support Roles)</h3>
                 <p className="settings-section-desc">
-                  涵盖通用子代理、视觉解析、联网搜索和图像生成等四个标准专职支持角色。
+                  通用子代理、视觉解析、联网搜索与图像生成。默认展示主要端点，可按需展开设置独立后台端点。
                 </p>
               </div>
             </div>
@@ -669,7 +1091,7 @@ export function ModelRolesPanel() {
             <div className="settings-roles-list">
               {SUPPORT_ROLE_DEFS.map((def) => {
                 const currentRole = draft.support[def.key];
-                const eligibleEps = getEligibleEndpoints(
+                const eligibleEps = getEligibleDirectEndpoints(
                   currentRole.model,
                   models,
                   endpoints,
@@ -677,6 +1099,15 @@ export function ModelRolesPanel() {
                 const isEndpointEligible = eligibleEps.some(
                   (ep) => ep.id === currentRole.default_endpoint,
                 );
+                const normalizedBg = normalizeBackgroundEndpoint(
+                  currentRole.background_endpoint,
+                  currentRole.default_endpoint,
+                );
+                const bgCandidates = eligibleEps.filter(
+                  (ep) => ep.id !== currentRole.default_endpoint,
+                );
+                const isBgExpanded = expandedSupportBg[def.key];
+                const issues = currentRole.issues ?? [];
 
                 return (
                   <div key={def.key} className="settings-role-card settings-role-card--support">
@@ -684,6 +1115,19 @@ export function ModelRolesPanel() {
                       <div className="settings-role-badge-wrap">
                         <Cpu size={16} aria-hidden="true" className="settings-role-icon" />
                         <span className="settings-role-title">{def.title}</span>
+                        {issues.length === 0 ? (
+                          <span className="settings-badge settings-badge--success">正常</span>
+                        ) : (
+                          issues.map((code, issueIdx) => (
+                            <span
+                              key={`${code}-${issueIdx}`}
+                              className="settings-badge settings-badge--warning"
+                              title={code}
+                            >
+                              {formatLaneIssue(code)}
+                            </span>
+                          ))
+                        )}
                       </div>
                       <span className="settings-role-card-desc">{def.description}</span>
                     </div>
@@ -701,7 +1145,9 @@ export function ModelRolesPanel() {
                           id={`support-role-model-${def.key}`}
                           className="settings-field-select"
                           value={currentRole.model}
-                          onChange={(e) => handleSupportRoleChange(def.key, 'model', e.target.value)}
+                          onChange={(e) =>
+                            handleSupportRoleChange(def.key, 'model', e.target.value)
+                          }
                         >
                           {models.map((m) => (
                             <option key={m.name} value={m.name}>
@@ -711,18 +1157,18 @@ export function ModelRolesPanel() {
                         </select>
                       </div>
 
-                      {/* Endpoint Selector */}
+                      {/* Default Endpoint Selector */}
                       <div className="settings-field-group">
                         <label
                           htmlFor={`support-role-endpoint-${def.key}`}
                           className="settings-field-label"
                         >
-                          绑定端点 (Endpoint)
+                          默认端点 (Endpoint)
                         </label>
                         <select
                           id={`support-role-endpoint-${def.key}`}
                           className="settings-field-select"
-                          value={currentRole.default_endpoint}
+                          value={isEndpointEligible ? String(currentRole.default_endpoint) : ''}
                           onChange={(e) =>
                             handleSupportRoleChange(
                               def.key,
@@ -732,28 +1178,120 @@ export function ModelRolesPanel() {
                           }
                         >
                           {eligibleEps.length === 0 ? (
-                            <option value={0}>无兼容的可用端点</option>
+                            <option value="">无兼容的可用端点</option>
                           ) : (
-                            eligibleEps.map((ep) => (
-                              <option key={ep.id} value={ep.id}>
-                                {ep.name} ({ep.provider})
-                              </option>
-                            ))
+                            <>
+                              {!isEndpointEligible && (
+                                <option value="" disabled>
+                                  请选择有效默认端点...
+                                </option>
+                              )}
+                              {eligibleEps.map((ep) => (
+                                <option key={ep.id} value={ep.id}>
+                                  {ep.name} · {formatEndpointAlias(ep, providers)}
+                                </option>
+                              ))}
+                            </>
                           )}
                         </select>
                         {!isEndpointEligible && (
                           <div className="settings-field-warning" role="alert">
-                            当前绑定的通道端点不可用、已禁用或与模型不兼容，请重新选择有效端点。
+                            当前绑定的默认端点不可用、已禁用或与模型不兼容，请重新选择有效端点。
                           </div>
                         )}
                       </div>
                     </div>
+
+                    {/* Optional Background Endpoint Summary & Expandable Editor */}
+                    <div className="settings-support-bg-row">
+                      <div className="settings-support-bg-summary">
+                        <span className="settings-support-bg-label">后台端点：</span>
+                        {normalizedBg === null ? (
+                          <span className="settings-lane-follow">跟随前台</span>
+                        ) : (
+                          <span className="settings-support-bg-val">
+                            {formatEndpointCell(normalizedBg, endpoints, providers)}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="settings-support-bg-toggle"
+                        aria-expanded={isBgExpanded}
+                        aria-controls={`support-role-bg-wrap-${def.key}`}
+                        onClick={() =>
+                          setExpandedSupportBg((prev) => ({
+                            ...prev,
+                            [def.key]: !prev[def.key],
+                          }))
+                        }
+                      >
+                        {isBgExpanded ? (
+                          <ChevronDown size={13} aria-hidden="true" />
+                        ) : (
+                          <ChevronRight size={13} aria-hidden="true" />
+                        )}
+                        <span>{isBgExpanded ? '收起后台端点' : '配置后台端点'}</span>
+                      </button>
+                    </div>
+
+                    {isBgExpanded && (
+                      <div
+                        id={`support-role-bg-wrap-${def.key}`}
+                        className="settings-field-group settings-support-bg-editor"
+                      >
+                        <label
+                          htmlFor={`support-role-bg-endpoint-${def.key}`}
+                          className="settings-field-label"
+                        >
+                          后台端点（可选）
+                        </label>
+                        <select
+                          id={`support-role-bg-endpoint-${def.key}`}
+                          className="settings-field-select"
+                          value={normalizedBg === null ? '' : String(normalizedBg)}
+                          onChange={(e) =>
+                            handleSupportRoleChange(
+                              def.key,
+                              'background_endpoint',
+                              e.target.value ? Number(e.target.value) : null,
+                            )
+                          }
+                        >
+                          <option value="">
+                            跟随前台（
+                            {formatEndpointCell(currentRole.default_endpoint, endpoints, providers)}
+                            ）
+                          </option>
+                          {bgCandidates.map((ep) => (
+                            <option key={ep.id} value={ep.id}>
+                              {ep.name} · {formatEndpointAlias(ep, providers)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
           </section>
         </div>
+      )}
+
+      {editingRow && draft && editingIndex !== null && (
+        <MainRoleLaneDrawer
+          isOpen={true}
+          rowIndex={editingIndex}
+          row={editingRow}
+          allMain={draft.main}
+          gsa={draft.support.general_sub_agent}
+          models={models}
+          endpoints={endpoints}
+          providers={providers}
+          onClose={() => setEditingIndex(null)}
+          onApply={handleApplyDrawerRow}
+        />
       )}
     </div>
   );

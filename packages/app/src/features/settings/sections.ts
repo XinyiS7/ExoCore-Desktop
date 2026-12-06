@@ -22,10 +22,10 @@ export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
   },
   {
     id: 'models',
-    label: '模型角色',
+    label: '模型与运行线路',
     path: '/settings/models',
     icon: Cpu,
-    description: '主模型与辅助角色绑定',
+    description: '前台对话、本体后台与影子事务线路',
   },
   {
     id: 'mcp',
