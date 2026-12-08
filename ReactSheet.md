@@ -177,7 +177,7 @@
 
 **POST /api/agents/chat/<session_id>/** — SSE 流式响应
 
-`galatea_mcp` 已废弃：后端即使收到该旧字段也不得把 Galatea MCP declarations 拼入主会话。standard live chat 只暴露恒定 `use_drawer` 代理，并在每次请求的 `<ExoCore>` 中列出当前 preset 已授权且 credential-ready 的 Drawer/短工具名；模型先 `describe` 获取 schema，再 `call`。Heartbeat 继续使用既有 `tool_activate` 抽屉机制；g045 主会话不参与本代理。前端应停止发送旧字段。
+`galatea_mcp` 已废弃：后端即使收到该旧字段也不得把 Galatea MCP declarations 拼入主会话。standard live chat 只暴露恒定 `use_drawer` 代理，并在每次请求的 `<ExoCore>` 中列出当前 preset 已授权且 credential-ready 的 Drawer/短工具名；模型先 `describe` 获取 schema，再 `call`。Heartbeat / go_to / 群聊广播等后台面同样只经 `use_drawer` 中继（#154，`tool_activate` 已删除）；g045 主会话只有 integrations 抽屉。前端应停止发送旧字段。
 
 event types: `delta` / `tool_call` / `tool_result` / `error` / `done`
 
@@ -1354,7 +1354,7 @@ Query 参数：
 | preset_id | int | 归属 preset |
 | preset_name | string | 归属 preset 名称 |
 | launch_source | string | auto / agent / notification / user |
-| domain | string | trusted initial Drawer 域（可为空字符串） |
+| domain | string | trusted domain：唤醒时预载 tool schema 的 Drawer（可为空字符串） |
 | status | string | pending / running / succeeded / failed |
 | content | string | 最终摘要正文（失败时为空字符串） |
 | started_at | datetime | aware UTC ISO-8601；可为 null |
@@ -1482,7 +1482,7 @@ preset 的 live main Conversation 都可显示和领取结果。最新 user 请�
 - visitor 授权不创建、复制或删除凭证；
 - 取消 visitor 不删除已存 alias/binding；
 - 配置变化只影响后续 standard live-chat 请求与后续 HeartbeatActor；已开始的请求/Actor 保留 run-scoped 快照；
-- `合法 catalog ∩ 当前 preset enabled visitor` 是 visitor 授权事实：`go_to.domain` 直接使用该集合；Heartbeat `tool_activate` 与 standard `use_drawer` runtime 再交集 credential-ready scope；
+- `合法 catalog ∩ 当前 preset enabled visitor` 是 visitor 授权事实：`go_to.domain` 直接使用该集合；后台 drawer session 与 standard `use_drawer` runtime 再交集 credential-ready scope；
 - standard 的真实 `mcp_*` declarations 不进入模型工具面；恒定 `use_drawer` + 当轮 manifest 保持 context-cache tools hash 不随 Drawer 授权变化。
 
 ### 10.3 MCP Credential alias CRUD
@@ -1599,7 +1599,7 @@ shared server 冻结，不代表 Moonlight 已接入。
 - `none` server 不接受 binding；
 - `resolved_source` 为 `public | preset | none`；
 - required server 无有效解析结果时 `credential_ready=false`，Drawer visitor 可以保存，
-  但 `go_to`/`tool_activate`/MCP dispatch 必须在网络调用前 fail closed；
+  但 `go_to`/`use_drawer`/MCP dispatch 必须在网络调用前 fail closed；
 - resolver 只使用 server-owned caller preset identity，不接受 tool args 中的 preset、alias、token。
 
 ### 10.6 稳定错误信封

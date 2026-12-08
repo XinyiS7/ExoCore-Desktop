@@ -16,7 +16,7 @@
 2. 每个 Drawer 独立维护 visitor 授权；授权关系不保存为 `AgentPreset` 的 JSON/list 字段。
 3. 每个 AgentPreset 可以对同一 MCP server 使用公共凭证或一对一凭证。
 4. 凭证写入后只以 alias 管理；前端永远不读取明文，运行时由后端按可信 caller preset 从数据库解析。
-5. 同一份 per-preset Drawer Registry 同时约束 `go_to(domain)` 和 Heartbeat `tool_activate(domain)`。
+5. 同一份 per-preset Drawer Registry 同时约束 `go_to(domain)` 和 Heartbeat `use_drawer`。
 
 ## 2. 冻结领域结构
 
@@ -88,7 +88,7 @@ mode = inherit_public | dedicated
 
 - 公共 alias 可以为 null；专属 binding 的 credential FK 在 `dedicated` 时必须非空。
 - required server 解析不到有效 alias 时 `credential_ready=false`。
-- visitor 授权允许先保存，但运行时 `go_to`、`tool_activate` 与 MCP dispatch 必须在网络前拒绝未 ready 配置。
+- visitor 授权允许先保存，但运行时 `go_to`、`use_drawer` 与 MCP dispatch 必须在网络前拒绝未 ready 配置。
 - 不因 dedicated alias 缺失而静默 fallback 到 public；mode 是明确选择。
 
 ## 4. 前端施工注意事项
@@ -100,7 +100,7 @@ mode = inherit_public | dedicated
 - `available=false` 的 Drawer 显示为后端未接入；不要把它等同于 `enabled=false`。
 - `credential_ready=false` 应显示独立 warning；不要擅自撤销 visitor 勾选。
 - 保存只代表后端确认；请求失败必须恢复 UI 或明确标记未保存，禁止 optimistic fake success。
-- 当前运行中的 Heartbeat 不受设置变动影响；UI 不应承诺立即关闭其 active Drawer。
+- 当前运行中的 Heartbeat 不受设置变动影响（本次 run 的 Drawer runtime 已冻结）；UI 不应承诺立即对运行中的 Heartbeat 生效。
 
 ### 4.2 MCP Server 管理页
 
@@ -141,8 +141,8 @@ catalog合法 Drawer
 该 Registry 是以下入口的唯一 domain allowlist：
 
 1. live main conversation 的 `go_to(action="spawn", domain=...)`；
-2. Heartbeat 的 `tool_activate(domain=...)`；
-3. `HeartbeatActor(initial_drawer_name=domain)` 的 trusted initial activation。
+2. Heartbeat 的 `use_drawer`；
+3. `HeartbeatActor(domain=...)` 的 trusted schema 预载。
 
 MCP dispatch 继续走既有 `mcp_{server}_{tool}` 唯一路由，只新增 server-owned credential resolution：
 
