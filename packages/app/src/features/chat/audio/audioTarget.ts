@@ -26,12 +26,19 @@ export type AudioTargetUnavailableReason = 'not_ready' | 'catalog_fetch_failed';
 /**
  * Recorded audio is sent as an ordinary attachment, which the backend delivers
  * strictly inline (`inline_audio`); `file_uri` is only the cache-reuse path.
- * Managed runtime endpoints declare no transports and keep their own handshake.
+ * Managed runtime endpoints declare supported wire MIMEs in
+ * `runtime_attachment_mimes` (AGY includes `audio/*`; Pi excludes `audio/*`).
  */
 function endpointAcceptsRecordedAudio(
-  endpoint: { execution_type?: string; attachment_transports?: string[] },
+  endpoint: {
+    execution_type?: string;
+    attachment_transports?: string[];
+    runtime_attachment_mimes?: string[];
+  },
 ): boolean {
-  if (endpoint.execution_type === 'managed_runtime') return true;
+  if (endpoint.execution_type === 'managed_runtime') {
+    return (endpoint.runtime_attachment_mimes ?? []).some((mime) => mime.startsWith('audio/'));
+  }
   return (endpoint.attachment_transports ?? []).includes('inline_audio');
 }
 

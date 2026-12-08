@@ -141,8 +141,16 @@ describe('P1C audio target gate (Task 3.2, Gate E)', () => {
           execution_type: 'managed_runtime',
           execution_adapter: 'managed_runtime',
           payload_format: 'chat',
-          cache_transport: '',
+          cache_transport: 'runtime_managed',
           attachment_transports: [],
+          runtime_attachment_mimes: [
+            'image/png',
+            'image/jpeg',
+            'image/webp',
+            'text/plain',
+            'audio/wav',
+            'audio/webm',
+          ],
           configured: true,
           enabled: true,
         },
@@ -179,6 +187,55 @@ describe('P1C audio target gate (Task 3.2, Gate E)', () => {
       if (selectedGate.state === 'unsupported') {
         expect(selectedGate.reason).toBe('model_without_audio');
       }
+    });
+
+    it('blocks managed_runtime Pi endpoints whose runtime_attachment_mimes exclude audio/*', () => {
+      const piCatalog: ModelCatalog = {
+        ...managedCatalog,
+        models: [
+          { name: 'gemini-3.8-flash', family: 'gemini', abilities: ['audio', 'vision'], compatible_endpoint_ids: [12] },
+        ],
+        endpoints: [
+          {
+            id: 12,
+            name: 'Pi Subscription',
+            provider: 'pi',
+            execution_type: 'managed_runtime',
+            execution_adapter: 'subscription_runtime',
+            payload_format: 'runtime',
+            cache_transport: 'runtime_managed',
+            attachment_transports: [],
+            runtime_attachment_mimes: ['image/png', 'image/jpeg', 'image/webp', 'text/plain'],
+            configured: true,
+            enabled: true,
+          },
+        ],
+        roles: {
+          main: [{ model: 'gemini-3.8-flash', default_endpoint: 12 }],
+          support: {},
+        },
+      };
+      const { gate, reason } = resolveAudioTarget(piCatalog, presetOf('gemini-3.8-flash'));
+      expect(gate.state).toBe('unsupported');
+      expect(reason).toBe('endpoint_without_inline_audio');
+
+      const selectedGate = resolveSelectedAudioTarget(piCatalog, { model: 'gemini-3.8-flash', endpoint: 12 });
+      expect(selectedGate).toEqual({ state: 'unsupported', reason: 'endpoint_without_inline_audio' });
+    });
+
+    it('fails closed when a managed_runtime endpoint omits runtime_attachment_mimes', () => {
+      const noMimesCatalog: ModelCatalog = {
+        ...managedCatalog,
+        endpoints: [
+          {
+            ...managedCatalog.endpoints[0],
+            runtime_attachment_mimes: undefined,
+          },
+        ],
+      };
+      const { gate, reason } = resolveAudioTarget(noMimesCatalog, presetOf('gemini-3.8-flash'));
+      expect(gate.state).toBe('unsupported');
+      expect(reason).toBe('endpoint_without_inline_audio');
     });
 
     it('retains the inline_audio requirement for cloud / direct_api endpoints', () => {

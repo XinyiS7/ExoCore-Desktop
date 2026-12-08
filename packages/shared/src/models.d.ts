@@ -22,6 +22,7 @@ export interface ModelCatalogEndpoint {
   payload_format: string;
   cache_transport: string;
   attachment_transports: string[];
+  runtime_attachment_mimes?: string[];
   configured: boolean;
   enabled: boolean;
   api_key_alias?: string | null;
@@ -50,6 +51,7 @@ export interface ModelCatalogProvider {
   execution_type: string;
   execution_adapter?: string;
   requires_endpoint_api_key?: boolean;
+  runtime_attachment_mimes?: string[];
   base_url?: string;
   supported_families?: string[];
   supported_models?: string[];
