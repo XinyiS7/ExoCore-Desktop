@@ -33,6 +33,34 @@ export function resolveContextLabel(
   return 'msg';
 }
 
+function parseRecordedAtMs(telemetry: RuntimeTelemetry | null | undefined): number | null {
+  if (!telemetry?.recordedAt) return null;
+  const ms = Date.parse(telemetry.recordedAt);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * Pick the fresher last-turn telemetry between live runtime state and the
+ * persisted Conversation detail snapshot (#164).
+ *
+ * - Both carry valid timestamps: newer wins; equal timestamps prefer live.
+ * - Missing or invalid timestamp on either side: safe fallback prefers live
+ *   when present, otherwise persisted, otherwise null.
+ */
+export function resolveHeaderLastTurn(
+  live: RuntimeTelemetry | null | undefined,
+  persisted: RuntimeTelemetry | null | undefined,
+): RuntimeTelemetry | null {
+  if (!live) return persisted ?? null;
+  if (!persisted) return live;
+  const liveMs = parseRecordedAtMs(live);
+  const persistedMs = parseRecordedAtMs(persisted);
+  if (liveMs !== null && persistedMs !== null && persistedMs > liveMs) {
+    return persisted;
+  }
+  return live;
+}
+
 export function formatLastTurnTelemetry(lastTurn: RuntimeTelemetry | null): string | null {
   if (!lastTurn) return null;
   // Prefer canonical token counts when backend provides them (avoids mixing

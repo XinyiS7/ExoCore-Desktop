@@ -131,6 +131,16 @@ export function normalizeRuntimeTelemetry(value: unknown): RuntimeTelemetry | nu
     payload.context_count === null
       ? null
       : optionalNonnegative(payload.context_count);
+  const rawRecordedAt = payload.recorded_at;
+  let recordedAt: string | undefined;
+  if (rawRecordedAt !== undefined && rawRecordedAt !== null) {
+    if (typeof rawRecordedAt !== 'string') {
+      return null;
+    }
+    if (rawRecordedAt.trim().length > 0 && Number.isFinite(Date.parse(rawRecordedAt))) {
+      recordedAt = rawRecordedAt;
+    }
+  }
   if (
     inputChars === 'invalid' ||
     outputChars === 'invalid' ||
@@ -167,6 +177,7 @@ export function normalizeRuntimeTelemetry(value: unknown): RuntimeTelemetry | nu
     ...(payload.context_count_source !== undefined
       ? { contextCountSource: payload.context_count_source }
       : {}),
+    ...(recordedAt !== undefined ? { recordedAt } : {}),
   };
 }
 

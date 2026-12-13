@@ -6,6 +6,7 @@
 
 import type { CollectionKind } from '../collection/types';
 import type { PinColor } from './inlineTags/pinColors';
+import type { RuntimeTelemetry, TelemetryPayload } from './runtime/types';
 
 // ── Transport rows (server contract) ──────────────────────────────────────
 
@@ -73,6 +74,8 @@ export interface ConversationRow {
     last_failure_code: string | null;
     last_failed_at: string | null;
   } | null;
+  /** #164 persisted latest turn telemetry snapshot (detail endpoint only). */
+  last_turn_telemetry?: TelemetryPayload | null;
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'developer';
@@ -271,6 +274,8 @@ export interface ConversationSummary {
   staged?: StagedMessageView[];
   /** Pending timers (`inline_state.timers`); optional for older fixtures. */
   timers?: ConversationTimerView[];
+  /** #164 persisted latest turn telemetry snapshot (detail endpoint only). */
+  lastTurnTelemetry?: RuntimeTelemetry | null;
 }
 
 /** Latest revision of Conversation.session_prompt (#122). */

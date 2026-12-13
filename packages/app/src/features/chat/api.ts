@@ -4,6 +4,8 @@ import { normalizeVoiceToolErrorList } from './voice/contract';
 import { normalizeMessageAttachments } from './attachments/projection';
 import { normalizePresentations } from './presentations/projection';
 import { readTagNames } from '../tags/rules';
+import { normalizeRuntimeTelemetry } from './runtime/events';
+import type { RuntimeTelemetry } from './runtime/types';
 import type {
   AgentPresetRow,
   ConversationBlockView,
@@ -142,7 +144,16 @@ function normalizeConversationRow(rawRow: unknown): ConversationSummary {
     block: normalizeBlock(rawRow.inline_state),
     staged: normalizeStaged(rawRow.inline_state),
     timers: normalizeTimers(rawRow.inline_state),
+    lastTurnTelemetry: normalizePersistedTelemetry(rawRow.last_turn_telemetry),
   };
+}
+
+/** `last_turn_telemetry` (#164): persisted last-turn snapshot, null when absent or malformed. */
+export function normalizePersistedTelemetry(raw: unknown): RuntimeTelemetry | null {
+  if (raw === null || raw === undefined) return null;
+  const normalized = normalizeRuntimeTelemetry(raw);
+  if (!normalized || Object.keys(normalized).length === 0) return null;
+  return normalized;
 }
 
 const isInt = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value);

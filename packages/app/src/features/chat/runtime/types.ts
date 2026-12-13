@@ -53,6 +53,7 @@ export interface TelemetryPayload {
   total_tokens?: number | null;
   context_count?: number | null;
   context_count_source?: string;
+  recorded_at?: string | null;
 }
 
 export interface RuntimeTelemetry {
@@ -69,6 +70,7 @@ export interface RuntimeTelemetry {
   totalTokens?: number;
   contextCount?: number | null;
   contextCountSource?: string;
+  recordedAt?: string;
 }
 
 export interface RuntimeTelemetryTotals {

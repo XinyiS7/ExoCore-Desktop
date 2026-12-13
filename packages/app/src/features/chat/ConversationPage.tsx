@@ -55,7 +55,7 @@ import { useCacheControl } from './control/useCacheControl';
 import { useAura } from './aura/useAura';
 import { AuraStage } from './aura/AuraStage';
 import { SessionSettingTag } from './SessionSettingTag';
-import { buildHeaderTelemetry } from './headerTelemetry';
+import { buildHeaderTelemetry, resolveHeaderLastTurn } from './headerTelemetry';
 import { ThemeSlotIcon } from '../../themes/ThemeSlotIcon';
 import { useEffectiveTheme, useThemePack } from '../../themes/useThemePack';
 
@@ -567,7 +567,10 @@ export function ConversationPage() {
   const headerTelemetry = buildHeaderTelemetry({
     endpoint: selectedEndpoint,
     totalCount: merged?.totalCount,
-    lastTurn: telemetryProjection.lastTurn,
+    lastTurn: resolveHeaderLastTurn(
+      telemetryProjection.lastTurn,
+      conversation?.lastTurnTelemetry ?? null,
+    ),
     sessionType: controls.preferences.sessionType,
   });
   const TaxonUnderline = activePack.decor?.taxonUnderline;
