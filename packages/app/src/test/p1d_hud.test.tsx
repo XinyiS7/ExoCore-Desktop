@@ -348,4 +348,51 @@ describe('P1D Tactical HUD (Plan Task 3 / D2, §8.6)', () => {
     const catalogCalls = calls.filter((c) => c.url.pathname.endsWith('/model-catalog/'));
     expect(catalogCalls.length).toBe(1);
   });
+
+  it('omits the standalone cache status refresh button in Session Setting while keeping release', async () => {
+    installDefaults();
+    const release = vi.fn();
+    wrap(
+      <TacticalHud
+        {...baseProps}
+        open
+        onClose={vi.fn()}
+        cacheControl={{
+          presentation: {
+            state: 'snapshot_only',
+            cache: {
+              active: false,
+              platform: 'deepseek',
+              hasSnapshot: true,
+              snapshotCacheEndIdx: 12,
+              cacheName: null,
+              model: null,
+              expiresAt: null,
+              remainingSeconds: null,
+              renewals: null,
+              ttlSeconds: null,
+            },
+          },
+          staleError: false,
+          refreshing: false,
+          renewing: false,
+          releasing: false,
+          mutationsLocked: false,
+          isOperationPending: () => false,
+          renewError: null,
+          releaseError: null,
+          renewSuccess: false,
+          releaseSuccess: false,
+          refresh: vi.fn(),
+          renew: vi.fn(),
+          release,
+        }}
+      />,
+    );
+    await waitFor(() => expect(screen.getByLabelText('选择模型')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: '刷新' })).toBeNull();
+    expect(screen.queryByTitle('重新读取缓存状态')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '释放上下文缓存' }));
+    expect(release).toHaveBeenCalledTimes(1);
+  });
 });

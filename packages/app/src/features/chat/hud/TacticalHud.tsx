@@ -11,7 +11,7 @@
  * containment, Escape/backdrop close, and runtime-uncertainty locks remain intact.
  */
 import { useMemo, useState } from 'react';
-import { Minus, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import {
   changeTargetModel,
   getCompatibleEndpoints,
@@ -202,6 +202,15 @@ export function TacticalHud({
     cachePresentation?.state === 'active' || cachePresentation?.state === 'snapshot_only';
   const cacheRenewEligible = cachePresentation?.state === 'active';
   const cacheActionsDisabled = cacheControl ? cacheControl.mutationsLocked : true;
+  const hasCacheMeta = Boolean(
+    cacheControl &&
+      (cacheRenewEligible ||
+        cacheControl.staleError ||
+        cacheControl.renewSuccess ||
+        cacheControl.releaseSuccess ||
+        releaseError ||
+        cachePresentation?.state === 'error'),
+  );
 
   return (
     <div className="v4-hud-backdrop" onClick={onClose} role="presentation">
@@ -456,7 +465,7 @@ export function TacticalHud({
                     </span>
                     <button
                       type="button"
-                      className="v4-hud-cache-pill-release"
+                      className={`v4-hud-cache-pill-release${cacheControl?.releasing ? ' is-releasing' : ''}`}
                       disabled={!cacheReleaseEligible || cacheActionsDisabled}
                       aria-label="释放上下文缓存"
                       title={
@@ -464,11 +473,11 @@ export function TacticalHud({
                           ? '当前无活跃缓存或快照可释放'
                           : cacheControl?.releasing
                             ? '正在释放上下文缓存'
-                            : '释放上下文缓存'
+                            : '释放上下文缓存并重建快照'
                       }
                       onClick={() => cacheControl?.release()}
                     >
-                      <Minus size={12} aria-hidden="true" />
+                      <RefreshCw size={12} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -479,18 +488,8 @@ export function TacticalHud({
               <p className="app-muted">传输模式由运行时提供（待接线）。</p>
             ) : null}
 
-            {cacheControl ? (
+            {cacheControl && hasCacheMeta ? (
               <div className="v4-hud-cache-meta">
-                <button
-                  type="button"
-                  className="app-btn app-btn-ghost app-btn-xs"
-                  onClick={() => void cacheControl.refresh()}
-                  disabled={cacheControl.refreshing}
-                  title="重新读取缓存状态"
-                >
-                  <RefreshCw size={11} aria-hidden="true" />
-                  <span>{cacheControl.refreshing ? '刷新中…' : '刷新'}</span>
-                </button>
                 {cacheRenewEligible ? (
                   <button
                     type="button"

@@ -7,7 +7,7 @@ import {
   useState,
 } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowLeft, FolderOpen, Map as MapIcon, Minus, Settings } from 'lucide-react';
+import { ArrowDown, ArrowLeft, FolderOpen, Map as MapIcon, RefreshCw, Settings } from 'lucide-react';
 import { stagingUnsettled, toAppApiError } from './api';
 import {
   findPersistedMessage,
@@ -576,15 +576,14 @@ export function ConversationPage() {
       ? Math.max(0, cacheControl.presentation.cache.remainingSeconds ?? 0)
       : 0;
   // Strip text stays short (remaining seconds next to the release button);
-  // the tooltip and the HUD carry the full wording.
+  // snapshot_only omits the literal '快照' text so the refresh icon alone
+  // signals releasing cache / triggering snapshot rebuild.
   const cacheSummary =
     cacheControl.presentation.state === 'active'
       ? `${cacheRemaining}s`
-      : cacheControl.presentation.state === 'snapshot_only'
-        ? '快照'
-        : cacheControl.presentation.state === 'error'
-          ? '缓存异常'
-          : '';
+      : cacheControl.presentation.state === 'error'
+        ? '缓存异常'
+        : '';
   const cacheDetail =
     cacheControl.presentation.state === 'loading'
       ? '缓存读取中'
@@ -772,13 +771,17 @@ export function ConversationPage() {
               {cacheReleaseEligible ? (
                 <button
                   type="button"
-                  className="v4-strip-cache-release"
+                  className={`v4-strip-cache-release${cacheControl.releasing ? ' is-releasing' : ''}`}
                   disabled={cacheControl.mutationsLocked}
                   aria-label="释放上下文缓存"
-                  title={cacheControl.releasing ? '正在释放上下文缓存' : '释放上下文缓存'}
+                  title={
+                    cacheControl.releasing
+                      ? '正在释放上下文缓存'
+                      : `${cacheDetail} · 释放缓存并重建快照`
+                  }
                   onClick={cacheControl.release}
                 >
-                  <Minus size={11} aria-hidden="true" />
+                  <RefreshCw size={12} aria-hidden="true" />
                 </button>
               ) : null}
             </div>

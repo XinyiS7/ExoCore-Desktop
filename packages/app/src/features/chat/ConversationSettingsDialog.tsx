@@ -462,8 +462,8 @@ function TheaterDocumentsSection({
       {state ? (
         <>
           <p className="app-muted">
-            {state.injected ? '剧场生效中' : '不被读取（仅非主会话且带 #theater 时注入）'}
-            {` · 正文 ${formatCount(state.totalChars)} / ${formatCount(state.limit)} 字符`}
+            {state.injected ? '剧场生效中 · ' : ''}
+            {`正文 ${formatCount(state.totalChars)} / ${formatCount(state.limit)} 字符`}
           </p>
           {error ? (
             <div className="app-banner app-banner--error" role="alert">

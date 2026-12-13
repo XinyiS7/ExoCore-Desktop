@@ -7,7 +7,7 @@
  * HUD owns all interaction.
  */
 import { useRef } from 'react';
-import { Minus } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { ChatTransport } from '../runtime/types';
 import { useStripFit } from './useStripFit';
 
@@ -75,13 +75,13 @@ export function HudStateStrip({
           {cacheReleaseEligible ? (
             <button
               type="button"
-              className="v4-strip-cache-release"
+              className={`v4-strip-cache-release${cacheReleasing ? ' is-releasing' : ''}`}
               onClick={onReleaseCache}
               disabled={cacheReleaseDisabled}
               aria-label="释放上下文缓存"
-              title={cacheReleasing ? '正在释放上下文缓存' : '释放上下文缓存'}
+              title={cacheReleasing ? '正在释放上下文缓存' : '释放上下文缓存并重建快照'}
             >
-              <Minus size={11} strokeWidth={2.2} aria-hidden="true" />
+              <RefreshCw size={11} strokeWidth={2} aria-hidden="true" />
             </button>
           ) : null}
         </span>

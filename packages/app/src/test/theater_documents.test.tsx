@@ -119,10 +119,11 @@ describe('Session Settings theater document section (#128)', () => {
     ]);
   });
 
-  it('stays visible but says 不被读取 when the conversation is not effectively sealed', async () => {
+  it('stays visible without the not-read hint when the conversation is not effectively sealed', async () => {
     installFetch(baseRoutes([{ test: DOCS, handler: () => jsonResponse(state([doc(1, 'a.md', 3, 1)], false)) }]));
     const dialog = await openDialog();
-    expect(await within(dialog).findByText(/不被读取（仅非主会话且带 #theater 时注入）/)).toBeTruthy();
+    expect(await within(dialog).findByText(/^正文 3 \/ 15,000 字符$/)).toBeTruthy();
+    expect(within(dialog).queryByText(/不被读取/)).toBeNull();
     expect(within(dialog).getByRole('button', { name: '上传 .md / .txt' })).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: '删除 a.md' })).toBeTruthy();
   });
