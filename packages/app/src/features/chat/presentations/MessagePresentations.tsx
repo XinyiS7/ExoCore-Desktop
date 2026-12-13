@@ -3,6 +3,7 @@ import { AttachmentImage } from '../attachments/AttachmentImage';
 import { AttachmentFileCard } from '../attachments/AttachmentFileCard';
 import { AudioPlayerBubble } from '../audio/AudioPlayerBubble';
 import { CollectionShowCardView } from '../artifacts/CollectionShowCardView';
+import { ObservationCase } from '../ObservationCase';
 
 export interface MessagePresentationsProps {
   presentations: readonly PresentationView[];
@@ -16,10 +17,12 @@ function MediaSurface({
   media,
   transcriptEligible,
   conversationId,
+  wrapImageInCase,
 }: {
   media: MessageAttachmentView;
   transcriptEligible: boolean;
   conversationId?: number;
+  wrapImageInCase: boolean;
 }) {
   if (media.kind === 'audio') {
     return (
@@ -30,7 +33,10 @@ function MediaSurface({
       />
     );
   }
-  if (media.kind === 'image') return <AttachmentImage attachment={media} />;
+  if (media.kind === 'image') {
+    const img = <AttachmentImage attachment={media} />;
+    return wrapImageInCase ? <ObservationCase kind="image">{img}</ObservationCase> : img;
+  }
   return <AttachmentFileCard attachment={media} />;
 }
 
@@ -60,6 +66,7 @@ export function MessagePresentations({ presentations, role, conversationId }: Me
               media={attachment}
               transcriptEligible={item.surface === 'voice'}
               conversationId={conversationId}
+              wrapImageInCase={role === 'assistant' && item.surface === 'image'}
             />
           ))}
         </div>

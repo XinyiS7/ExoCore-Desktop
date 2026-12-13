@@ -109,8 +109,10 @@ describe('staging area and text-only composer', () => {
     expect(within(area).getByText('在吗')).toBeInTheDocument();
     expect(area.closest('.app-scroll')).toBeNull();
     expect(screen.getByRole('button', { name: '选择图片附件' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '选择文件附件' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '开始录音' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '展开更多附件与游乐抽屉' }));
+    expect(screen.getByRole('menuitem', { name: '选择文件附件' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '展开语音输入与 Force Cache' }));
+    expect(screen.getByRole('menuitem', { name: '开始录音' })).toBeDisabled();
     expect(screen.getByRole('textbox', { name: /消息输入框/ })).toBeEnabled();
   });
 
@@ -403,7 +405,8 @@ describe('text-only composer with a kept clip / attachment / recovery (CP4-F03)'
   it('an uploaded compose attachment blocks the main send and the cache send while text-only', async () => {
     const { onSend } = mount({ withAttachment: true });
     expect(btn('发送消息').disabled).toBe(true);
-    expect(btn('生成Cache并发送').disabled).toBe(true);
+    fireEvent.click(btn('展开语音输入与 Force Cache'));
+    expect((screen.getByRole('menuitem', { name: '生成Cache并发送' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(screen.getByRole('textbox', { name: /消息输入框/ }), { key: 'Enter', shiftKey: true });
     await act(() => Promise.resolve());
     expect(onSend).not.toHaveBeenCalled();

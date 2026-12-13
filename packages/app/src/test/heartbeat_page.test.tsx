@@ -1778,10 +1778,8 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       expect(agentChipLink).toHaveClass('app-chip--link');
       expect(agentChipLink.getAttribute('href')).toBe('/agents/1');
 
-      // Drift label is plain text, NOT a link (#72 U1)
-      const driftLabel = screen.getByText('Drift');
-      expect(driftLabel.tagName.toLowerCase()).toBe('span');
-      expect(driftLabel).toHaveClass('app-topbar-project');
+      // Chat topbar omits Drift text suffix per REQ 2026-12-13
+      expect(screen.queryByText('Drift')).toBeNull();
 
       // 3. Click Agent chip -> navigates to Agent Profile
       fireEvent.click(agentChipLink);
@@ -1813,7 +1811,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       await screen.findByText('Note sent via full journey');
     });
 
-    it('renders the Project name as plain text in Chat topbar when project is assigned', async () => {
+    it('exposes the project files drawer button without displaying Project name text in Chat topbar', async () => {
       installFetch([
         {
           test: '/api/agents/conversations/43/',
@@ -1855,10 +1853,9 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       renderApp(['/chat/43']);
 
       await screen.findByText('Project Chat');
-      // #72 U1: project name is muted text, not a badge or link; the project
-      // stays reachable through the 项目文件 drawer.
-      const projectLabel = screen.getByText('Project Alpha');
-      expect(projectLabel).toHaveClass('app-topbar-project');
+      // REQ 2026-12-13: Chat topbar keeps pure title on row 1 without Project text;
+      // project files remain reachable via the top-right drawer button.
+      expect(screen.queryByText('Project Alpha')).toBeNull();
       expect(screen.queryByRole('link', { name: 'Project Alpha' })).toBeNull();
       expect(screen.getByRole('button', { name: '打开项目文件' })).toBeInTheDocument();
     });

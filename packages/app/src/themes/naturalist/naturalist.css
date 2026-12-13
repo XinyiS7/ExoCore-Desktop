@@ -1,0 +1,1110 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Naturalist Manuscript Theme Pack (博物手稿主题包)
+   - Scope: [data-theme-pack='naturalist']
+   - Aesthetic: Unified flat archival parchment plane (zero skeuomorphism),
+     sepia-charcoal pen line-art sigils, mineral & botanical pigments,
+     and pressed botanical leaf specimen overlays.
+   - Respects user font preferences (--font-system / --font-message / --font-code).
+   ══════════════════════════════════════════════════════════════════════════ */
+
+[data-theme-pack='naturalist'] {
+  --v4-bg: #f7f0de;
+  --v4-panel: #f5eedb;
+  --v4-panel-2: #efe6ce;
+  --v4-line: rgba(92, 82, 68, 0.24);
+  --v4-line-strong: rgba(92, 82, 68, 0.56);
+  --v4-text: #383026;
+  --v4-text-dim: #5a4f41;
+  --v4-text-mute: #7f7260;
+  --v4-accent: #4b6478;
+  --v4-accent-soft: rgba(75, 100, 120, 0.13);
+  --v4-danger: #9e4e42;
+  --v4-warn: #8a602b;
+  --v4-code-bg: #f1e9d4;
+  --v4-code-head-bg: #ece3cc;
+  --v4-stamp-active: #546f84;
+  --v4-stamp-unread: #9e4e42;
+  --v4-backdrop: rgba(42, 35, 25, 0.46);
+
+  --nat-paper: #f7f0de;
+  --nat-paper-recessed: #ebe2cc;
+  --nat-ink: #383026;
+  --nat-line: #5c5244;
+
+  /* ── Decoupled 4-Layer Page Architecture (Z-axis bottom -> top) ──
+     Layer 1 (z:0)  Background Ground: parchment paper texture (body / .app-main)
+     Layer 2 (z:10/17) Header Artwork: borderless snakes+compass inset inside the
+                    frame (--header-art-inset-x / --header-art-top) so the snakes
+                    stay clear of side borders & concave arches while the opaque
+                    compass disc cleanly breaks dead-center of the top rule
+     Layer 3 (z:16) Page Frame Zone: 4 independently tunable outer paddings
+                    (--page-frame-top/right/bottom/left) + fixed --page-frame-notch
+     Layer 4 (z:18) Interactive Zones: fixed top-left & top-right corner action
+                    boxes + middle info bar derived strictly from the frame */
+  --page-frame-top: 14px;
+  --page-frame-right: 16px;
+  --page-frame-bottom: 0px;
+  --page-frame-left: 16px;
+  --page-frame-inset: 16px;
+  --page-frame-notch: 48px;
+  --header-art-inset-x: calc(var(--page-frame-left) + var(--page-frame-notch) * 0.52);
+  --header-art-top: 2px;
+  --corner-btn-offset-x: calc(var(--page-frame-left) - 6px);
+  --corner-btn-offset-y: calc(var(--page-frame-top) - 6px);
+}
+
+@media (max-width: 767px) {
+  [data-theme-pack='naturalist'] {
+    --page-frame-top: 14px;
+    --page-frame-right: 10px;
+    --page-frame-left: 10px;
+    --page-frame-inset: 10px;
+    --page-frame-notch: 42px;
+    --header-art-inset-x: calc(var(--page-frame-left) + 20px);
+    --header-art-top: 4px;
+    --corner-btn-offset-x: calc(var(--page-frame-left) - 4px);
+    --corner-btn-offset-y: calc(var(--page-frame-top) - 6px);
+  }
+}
+
+@media (max-width: 540px), (max-width: 767px) and (pointer: coarse) {
+  [data-theme-pack='naturalist'] {
+    /* Mobile punch-hole alignment: compass stays ~35–36px wide around Pixel's
+       camera hole, snakes pull slightly inward to clear the concave arches,
+       and corner buttons nudge slightly inward/downward clear of the curved bezel. */
+    --page-frame-top: 16px;
+    --page-frame-right: 6px;
+    --page-frame-left: 6px;
+    --page-frame-inset: 6px;
+    --page-frame-notch: 34px;
+    --header-art-inset-x: 22px;
+    --header-art-top: 9px;
+    --corner-btn-offset-x: 8px;
+    --corner-btn-offset-y: 10px;
+  }
+}
+
+/* ── Layer 1: Parchment Ground & App Shell Chrome ────────────────────────── */
+
+[data-theme-pack='naturalist'] body,
+[data-theme-pack='naturalist'] .app-shell,
+[data-theme-pack='naturalist'] .app-main,
+[data-theme-pack='naturalist'] .app-page,
+[data-theme-pack='naturalist'] .river-page,
+[data-theme-pack='naturalist'] .library-page {
+  background-color: var(--nat-paper);
+  color: var(--nat-ink);
+}
+
+/* Naturalist hides .v4-aura (hideAura: true), so dissolve .app-page--detail's
+   stacking isolation to let the transparent snakes+compass layer cleanly
+   straddle the viewport SVG frame on Chat just like River & Library. */
+[data-theme-pack='naturalist'] .app-page--detail {
+  isolation: auto;
+}
+
+[data-theme-pack='naturalist'] body {
+  background-image:
+    radial-gradient(ellipse at 50% 42%, rgba(255, 252, 244, 0.34), rgba(215, 198, 165, 0.18) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.038'/%3E%3C/svg%3E");
+}
+
+/* ── Layer 2: Fixed-Geometry 9-Slice SVG Page Frame on .app-main ─────────── */
+/* Viewport-locked over every non-Home section (Chat, Chat List, River, Library,
+   Agents, Projects, Settings, Account, Heartbeat, Maintenance).
+   Stacking order:
+   - z:1  scrolling content
+   - z:15 parchment top-fade veil (strictly BELOW the SVG frame so concave arches
+          are never clipped by a rectangular cream mask)
+   - z:16 fixed-geometry 9-slice SVG concave double-line frame
+   - z:17 transparent borderless snakes+compass artwork (only the opaque compass
+          disc cleanly breaks the dead-center of the top horizontal double line)
+   - z:18 interactive header controls & titles */
+
+[data-theme-pack='naturalist'] .app-main:has(.river-page)::before,
+[data-theme-pack='naturalist'] .app-main:has(.library-page)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: clamp(118px, 17.5vw, 196px);
+  z-index: 15;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--nat-paper) 0%,
+    var(--nat-paper) 74%,
+    transparent 100%
+  );
+}
+
+[data-theme-pack='naturalist'] .app-main:not(:has(.app-home-page))::after {
+  content: '';
+  position: absolute;
+  top: var(--page-frame-top);
+  right: var(--page-frame-right);
+  bottom: var(--page-frame-bottom);
+  left: var(--page-frame-left);
+  z-index: 16;
+  pointer-events: none;
+  border-style: solid;
+  border-width: var(--page-frame-notch) var(--page-frame-notch) 0 var(--page-frame-notch);
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120' fill='none'%3E%3Cpath d='M2 120V44A42 42 0 0 0 44 2H76A42 42 0 0 0 118 44V120' stroke='%235c5244' stroke-width='1.4' stroke-opacity='0.78'/%3E%3Cpath d='M6.5 120V48.28A46.5 46.5 0 0 0 48.28 6.5H71.72A46.5 46.5 0 0 0 113.5 48.28V120' stroke='%235c5244' stroke-width='0.9' stroke-opacity='0.56'/%3E%3C/svg%3E");
+  border-image-slice: 50 50 10 50;
+  border-image-repeat: stretch;
+}
+
+/* Frame-derived horizontal content inset across every non-Home section */
+[data-theme-pack='naturalist'] .app-page:not(.app-home-page),
+[data-theme-pack='naturalist'] .library-page,
+[data-theme-pack='naturalist'] .river-page {
+  --chat-content-pad-x: calc(var(--page-frame-inset) + 22px);
+}
+
+/* River sticky header: pure transparent snakes+compass at z:17 (zero opaque box
+   covering the concave arches), while .river-hero overlays naturally in the top
+   info band at z:18 and scrolling cards dissolve under .app-main::before (z:15). */
+[data-theme-pack='naturalist'] .river-page {
+  position: relative;
+}
+
+[data-theme-pack='naturalist'] .river-page::before {
+  content: '';
+  position: sticky;
+  top: 0;
+  display: block;
+  width: calc(100% - 2 * var(--header-art-inset-x));
+  max-width: 960px;
+  margin-inline: auto;
+  height: clamp(110px, 16vw, 186px);
+  margin-bottom: calc(-1 * clamp(110px, 16vw, 186px));
+  z-index: 17;
+  pointer-events: none;
+  background: url('/themes/naturalist/header_snakes_only.webp') center var(--header-art-top) / 100% auto no-repeat;
+}
+
+[data-theme-pack='naturalist'] .river-content-wrap {
+  position: relative;
+  padding: 0 calc(var(--page-frame-inset) + 22px) 80px;
+}
+
+/* Soft top & bottom scroll-fade on Chat & non-home scroll panes so messages
+   dissolve smoothly under the header and above the drafting composer strip */
+[data-theme-pack='naturalist'] .app-page:not(.app-home-page) > .app-scroll-stage > .app-scroll,
+[data-theme-pack='naturalist'] .app-page:not(.app-home-page) > .app-scroll {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 20px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 20px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+}
+
+[data-theme-pack='naturalist'] .library-page .library-body {
+  padding-inline: calc(var(--page-frame-inset) + 22px);
+}
+
+[data-theme-pack='naturalist'] .app-sidebar {
+  background: #f2ead5;
+  border-right-color: var(--v4-line);
+}
+
+[data-theme-pack='naturalist'] .app-bottombar {
+  background: rgba(245, 238, 219, 0.96);
+  border-top-color: var(--v4-line-strong);
+}
+
+/* ── Layer 3: Borderless Dual-Snake Artwork & Frame-Anchored Header Grid ─── */
+
+/* Chat Conversation header: corner notches & info bar are strictly derived from
+   --page-frame-inset / --page-frame-top / --page-frame-notch so corner buttons
+   and Row 1 / Row 2 never overlap the frame or each other at any width. */
+[data-theme-pack='naturalist'] .app-topbar--conversation {
+  --topbar-corner-hit: calc(var(--page-frame-notch) - 10px);
+  --topbar-corner-icon: calc(var(--page-frame-notch) - 18px);
+  --topbar-corner-offset-y: var(--corner-btn-offset-y);
+  --topbar-corner-offset-x: var(--corner-btn-offset-x);
+  --topbar-action-hit: 34px;
+  --topbar-action-icon: 21px;
+  --topbar-body-pad-top: calc(var(--page-frame-top) + 14px);
+  --topbar-body-pad-bottom: 8px;
+  --topbar-body-pad-x: 4px;
+
+  background: transparent;
+  border-bottom: none;
+  height: clamp(136px, 16.5vw, 198px);
+  min-height: 136px;
+  align-items: stretch;
+  padding: 0;
+  gap: 0;
+  grid-template-columns:
+    calc(var(--page-frame-left) + var(--page-frame-notch) + 4px)
+    minmax(0, 1fr)
+    calc(var(--page-frame-right) + var(--page-frame-notch) + 4px);
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-banner,
+[data-theme-pack='naturalist'] .app-topbar--chat-home .app-topbar-banner {
+  inset: 0;
+  z-index: 17;
+  padding-top: var(--header-art-top);
+  padding-inline: var(--header-art-inset-x);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  background: transparent;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-banner-img,
+[data-theme-pack='naturalist'] .app-topbar--chat-home .app-topbar-banner-img {
+  width: min(100%, 960px);
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-corner-left,
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-corner-right,
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-body,
+[data-theme-pack='naturalist'] .app-topbar--chat-home .app-topbar-chat-home-actions {
+  z-index: 18;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-corner-left {
+  justify-self: start;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-corner-right {
+  justify-self: end;
+  justify-content: flex-end;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-body {
+  gap: 0;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-row--primary {
+  align-items: baseline;
+  padding-inline: 2px;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-row--secondary {
+  align-items: flex-end;
+  padding-inline: 2px;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-title--conversation .app-h1 {
+  font-size: clamp(13px, 1.45vw, 16px);
+  font-weight: 500;
+  color: #3a3228;
+  text-shadow:
+    0 0 8px rgba(247, 240, 222, 0.96),
+    0 0 3px rgba(247, 240, 222, 0.98);
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-telemetry {
+  font-size: clamp(10.5px, 1.05vw, 12.5px);
+  color: #6b5f4f;
+  text-shadow:
+    0 0 8px rgba(247, 240, 222, 0.96),
+    0 0 3px rgba(247, 240, 222, 0.98);
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-taxon-link {
+  background: transparent;
+  border: none;
+  padding: 0 2px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(15px, 1.9vw, 22px);
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  color: #5b5246;
+  text-shadow: 0 0 6px rgba(247, 240, 222, 0.96);
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-taxon-link:hover {
+  color: var(--nat-ink);
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-taxon-underline {
+  display: block;
+  margin-top: 0;
+  width: clamp(110px, 16vw, 185px);
+  height: auto;
+  pointer-events: none;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-right-actions {
+  gap: clamp(8px, 1.5vw, 18px);
+  padding-bottom: 2px;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-header-prompt-stamp svg {
+  width: 34px;
+  height: 34px;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-back-link,
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-icon-btn {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--nat-ink);
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-back-link svg,
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-icon-btn > svg {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-back-link:hover,
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-back-link:active,
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-icon-btn:hover:not(:disabled),
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-icon-btn:active:not(:disabled),
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-header-prompt-btn--open {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: #1f1912;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-back-link:hover svg {
+  transform: rotate(-10deg) scale(1.06);
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-project-btn:hover:not(:disabled) > svg {
+  transform: rotate(8deg) scale(1.06);
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-minimap-toggle:hover:not(:disabled) > svg {
+  transform: rotate(-8deg) scale(1.06);
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-topbar-setting-btn:hover:not(:disabled) > svg {
+  transform: rotate(36deg) scale(1.06);
+}
+
+[data-theme-pack='naturalist'] .app-topbar--conversation .app-header-prompt-btn:hover:not(:disabled) > svg {
+  transform: rotate(10deg) scale(1.06);
+}
+
+/* Chat Home list header: borderless dual-snake illustration + hand-drawn 8-point star
+   anchored to the fixed top-right frame notch */
+[data-theme-pack='naturalist'] .app-topbar--chat-home {
+  --topbar-corner-hit: calc(var(--page-frame-notch) - 10px);
+  --topbar-corner-icon: calc(var(--page-frame-notch) - 18px);
+  background: transparent;
+  border-bottom: none;
+  height: clamp(104px, 15.5vw, 190px);
+  min-height: 98px;
+  padding: 0;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--chat-home .app-topbar-chat-home-actions {
+  position: absolute;
+  top: var(--corner-btn-offset-y);
+  right: var(--corner-btn-offset-x);
+}
+
+/* Manuscript theme hides the mobile top-right user avatar/More trigger on Chat list
+   so the right corner notch holds only the hand-drawn 8-point New Chat star. */
+[data-theme-pack='naturalist'] .app-topbar--chat-home .app-more--top {
+  display: none;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--chat-home .app-topbar-new-chat-btn {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--nat-ink);
+}
+
+[data-theme-pack='naturalist'] .app-topbar--chat-home .app-topbar-new-chat-btn svg {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--chat-home .app-topbar-new-chat-btn:hover,
+[data-theme-pack='naturalist'] .app-topbar--chat-home .app-topbar-new-chat-btn:active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: #1f1912;
+}
+
+[data-theme-pack='naturalist'] .app-topbar--chat-home .app-topbar-new-chat-btn:hover svg {
+  transform: rotate(22.5deg) scale(1.08);
+}
+
+/* All other non-Home sections (Agents, Projects, Settings, Account, Heartbeat, Maintenance, Library) */
+[data-theme-pack='naturalist'] .app-topbar:not(.app-topbar--conversation):not(.app-topbar--chat-home) {
+  position: relative;
+  background: transparent;
+  border-bottom: none;
+  min-height: clamp(108px, 15.5vw, 182px);
+  padding:
+    max(calc(var(--page-frame-top) + 16px), calc(env(safe-area-inset-top) + 12px))
+    calc(var(--page-frame-inset) + var(--page-frame-notch) + 6px)
+    16px;
+}
+
+[data-theme-pack='naturalist'] .library-header {
+  position: sticky;
+  top: 0;
+  z-index: 17;
+  background: transparent;
+  border-bottom: none;
+  min-height: clamp(108px, 15.5vw, 182px);
+  padding:
+    max(calc(var(--page-frame-top) + 16px), calc(env(safe-area-inset-top) + 12px))
+    calc(var(--page-frame-inset) + var(--page-frame-notch) + 6px)
+    22px;
+}
+
+[data-theme-pack='naturalist'] .river-hero {
+  position: sticky;
+  top: 0;
+  z-index: 18;
+  background: transparent;
+  border-bottom: none;
+  min-height: clamp(102px, 14.5vw, 168px);
+  padding:
+    max(calc(var(--page-frame-top) + 16px), calc(env(safe-area-inset-top) + 10px))
+    calc(var(--page-frame-notch) * 0.55)
+    16px;
+}
+
+[data-theme-pack='naturalist'] .app-topbar:not(.app-topbar--conversation):not(.app-topbar--chat-home)::before,
+[data-theme-pack='naturalist'] .library-header::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--header-art-inset-x);
+  right: var(--header-art-inset-x);
+  z-index: 17;
+  pointer-events: none;
+  background: url('/themes/naturalist/header_snakes_only.webp') center var(--header-art-top) / min(100%, 960px) auto no-repeat;
+}
+
+[data-theme-pack='naturalist'] .app-topbar:not(.app-topbar--conversation):not(.app-topbar--chat-home) > *,
+[data-theme-pack='naturalist'] .river-hero > *,
+[data-theme-pack='naturalist'] .library-header > * {
+  position: relative;
+  z-index: 18;
+}
+
+[data-theme-pack='naturalist'] .river-hero h1 {
+  background-image: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  -webkit-text-fill-color: currentColor;
+  color: #261f17;
+}
+
+[data-theme-pack='naturalist'] .app-topbar:not(.app-topbar--conversation):not(.app-topbar--chat-home) .app-h1,
+[data-theme-pack='naturalist'] .app-topbar:not(.app-topbar--conversation):not(.app-topbar--chat-home) .app-topbar-sub,
+[data-theme-pack='naturalist'] .river-hero h1,
+[data-theme-pack='naturalist'] .river-hero p,
+[data-theme-pack='naturalist'] .library-header h1 {
+  text-shadow:
+    0 0 10px rgba(247, 240, 222, 0.96),
+    0 0 4px rgba(247, 240, 222, 0.98);
+}
+
+@media (max-width: 767px) {
+  [data-theme-pack='naturalist'] .app-topbar--conversation {
+    height: clamp(120px, 27vw, 152px);
+    min-height: 120px;
+    --topbar-body-pad-top: max(calc(var(--page-frame-top) + 12px), env(safe-area-inset-top));
+    --topbar-body-pad-bottom: 4px;
+  }
+
+  [data-theme-pack='naturalist'] .app-topbar--chat-home {
+    height: clamp(92px, 22vw, 128px);
+    min-height: 92px;
+  }
+
+  /* Chat list New Chat 8-point star anchored cleanly in the top-right pocket */
+  [data-theme-pack='naturalist'] .app-topbar--chat-home .app-topbar-chat-home-actions {
+    top: var(--corner-btn-offset-y);
+    right: var(--corner-btn-offset-x);
+  }
+
+  [data-theme-pack='naturalist'] .app-topbar:not(.app-topbar--conversation):not(.app-topbar--chat-home),
+  [data-theme-pack='naturalist'] .library-header {
+    min-height: 102px;
+    padding-top: max(calc(var(--page-frame-top) + 20px), calc(env(safe-area-inset-top) + 14px));
+    padding-bottom: 12px;
+  }
+}
+
+/* Phone / ultra-narrow Chat page: keep BOTH top-left Back arrow and top-right
+   Project Files tucked cleanly into the visible corner crescent (clear of Pixel's
+   curved glass bezel and clear of the concave double arch). */
+@media (max-width: 540px), (max-width: 767px) and (pointer: coarse) {
+  [data-theme-pack='naturalist'] .app-topbar--conversation {
+    --topbar-corner-hit: 30px;
+    --topbar-corner-icon: 22px;
+    --topbar-corner-offset-y: var(--corner-btn-offset-y);
+    --topbar-corner-offset-x: var(--corner-btn-offset-x);
+    --topbar-body-pad-top: max(calc(var(--page-frame-top) + 14px), env(safe-area-inset-top));
+    --topbar-body-pad-x: 2px;
+    grid-template-columns:
+      calc(var(--page-frame-left) + var(--page-frame-notch) + 2px)
+      minmax(0, 1fr)
+      calc(var(--page-frame-right) + var(--page-frame-notch) + 2px);
+  }
+
+  [data-theme-pack='naturalist'] .app-topbar--chat-home {
+    --topbar-corner-hit: 30px;
+    --topbar-corner-icon: 22px;
+  }
+}
+
+/* ── Compact Pressed-Leaf User Bubble ────────────────────────────────────── */
+
+[data-theme-pack='naturalist'] .app-msg--user .app-msg-body {
+  background: rgba(251, 246, 232, 0.92);
+  border: 1px solid rgba(92, 82, 68, 0.32);
+  border-radius: 3px;
+  padding: 8px 14px 9px 36px;
+  max-width: min(400px, 78%);
+  box-shadow: 0 1px 0 rgba(92, 82, 68, 0.08);
+  color: #362e23;
+}
+
+[data-theme-pack='naturalist'] .app-msg--user .app-msg-body--cards-only {
+  background: transparent;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+}
+
+[data-theme-pack='naturalist'] .app-msg-corner--tl {
+  left: -13px;
+  top: -7px;
+  height: calc(100% + 14px);
+  max-height: 78px;
+  width: auto;
+  mix-blend-mode: multiply;
+  opacity: 0.92;
+}
+
+[data-theme-pack='naturalist'] .app-msg-corner--br {
+  right: 12px;
+  bottom: -10px;
+  height: 16px;
+  width: auto;
+  mix-blend-mode: multiply;
+  opacity: 0.84;
+}
+
+[data-theme-pack='naturalist'] .app-msg--user .app-msg-body > *:not(.app-msg-corner) {
+  position: relative;
+  z-index: 2;
+}
+
+/* ── AI Archival Markdown Typography ─────────────────────────────────────── */
+
+[data-theme-pack='naturalist'] .app-md {
+  color: #383026;
+}
+
+[data-theme-pack='naturalist'] .app-md h1,
+[data-theme-pack='naturalist'] .app-md h2 {
+  color: #261f17;
+  border-bottom: 1px solid rgba(92, 82, 68, 0.28);
+  padding-bottom: 4px;
+}
+
+[data-theme-pack='naturalist'] .app-md h3,
+[data-theme-pack='naturalist'] .app-md h4 {
+  color: #2d251b;
+}
+
+[data-theme-pack='naturalist'] .app-md strong {
+  color: #251e16;
+}
+
+[data-theme-pack='naturalist'] .app-md em {
+  color: #5d5142;
+}
+
+[data-theme-pack='naturalist'] .app-md del {
+  color: #8d806c;
+  text-decoration-color: rgba(141, 128, 108, 0.72);
+}
+
+[data-theme-pack='naturalist'] .app-md mark {
+  background: rgba(198, 169, 98, 0.25);
+  color: #2c241a;
+  padding: 0 3px;
+}
+
+[data-theme-pack='naturalist'] .app-md a {
+  color: #4b6478;
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(75, 100, 120, 0.55);
+}
+
+[data-theme-pack='naturalist'] .app-md a:hover {
+  color: #344a5b;
+  border-bottom-style: solid;
+  border-bottom-color: #344a5b;
+}
+
+[data-theme-pack='naturalist'] .app-inline-code {
+  color: #6e3e31;
+  background: rgba(92, 82, 68, 0.065);
+  border-bottom: 1px dotted rgba(110, 62, 49, 0.42);
+  border-radius: 2px;
+}
+
+[data-theme-pack='naturalist'] .app-md blockquote {
+  border-left: 1.4px solid #8a7d68;
+  background: transparent;
+  color: #5c5142;
+  font-style: italic;
+}
+
+[data-theme-pack='naturalist'] .app-md ul {
+  list-style: none;
+  padding-left: 1.25em;
+}
+
+[data-theme-pack='naturalist'] .app-md ul > li {
+  position: relative;
+}
+
+[data-theme-pack='naturalist'] .app-md ul > li::before {
+  content: '◇';
+  position: absolute;
+  left: -1.15em;
+  top: 0.05em;
+  font-size: 0.72em;
+  color: #7d6f5b;
+}
+
+[data-theme-pack='naturalist'] .app-md table th {
+  color: #2a2218;
+  background: rgba(92, 82, 68, 0.045);
+  border-top: 1px solid rgba(92, 82, 68, 0.48);
+  border-bottom: 2px double rgba(92, 82, 68, 0.52);
+  border-left: none;
+  border-right: none;
+}
+
+[data-theme-pack='naturalist'] .app-md table td {
+  color: #463d31;
+  border-bottom: 0.85px solid rgba(92, 82, 68, 0.22);
+  border-left: none;
+  border-right: none;
+}
+
+/* ── Mineral & Botanical Pigment Syntax Highlighting (.hljs) ─────────────── */
+
+[data-theme-pack='naturalist'] .hljs {
+  color: #3a3227;
+  background: transparent;
+}
+
+[data-theme-pack='naturalist'] .hljs-keyword,
+[data-theme-pack='naturalist'] .hljs-doctag,
+[data-theme-pack='naturalist'] .hljs-meta .hljs-keyword,
+[data-theme-pack='naturalist'] .hljs-template-tag,
+[data-theme-pack='naturalist'] .hljs-template-variable,
+[data-theme-pack='naturalist'] .hljs-variable.language_ {
+  color: #8f4236;
+  font-weight: 500;
+}
+
+[data-theme-pack='naturalist'] .hljs-title.function_,
+[data-theme-pack='naturalist'] .hljs-title,
+[data-theme-pack='naturalist'] .hljs-section {
+  color: #3e5c73;
+}
+
+[data-theme-pack='naturalist'] .hljs-title.class_,
+[data-theme-pack='naturalist'] .hljs-title.class_.inherited__,
+[data-theme-pack='naturalist'] .hljs-type,
+[data-theme-pack='naturalist'] .hljs-built_in {
+  color: #6a4b63;
+  font-weight: 500;
+}
+
+[data-theme-pack='naturalist'] .hljs-string,
+[data-theme-pack='naturalist'] .hljs-regexp,
+[data-theme-pack='naturalist'] .hljs-meta .hljs-string,
+[data-theme-pack='naturalist'] .hljs-addition {
+  color: #4f684b;
+}
+
+[data-theme-pack='naturalist'] .hljs-number,
+[data-theme-pack='naturalist'] .hljs-literal,
+[data-theme-pack='naturalist'] .hljs-symbol,
+[data-theme-pack='naturalist'] .hljs-bullet,
+[data-theme-pack='naturalist'] .hljs-variable.constant_ {
+  color: #8a602b;
+}
+
+[data-theme-pack='naturalist'] .hljs-attr,
+[data-theme-pack='naturalist'] .hljs-attribute,
+[data-theme-pack='naturalist'] .hljs-params,
+[data-theme-pack='naturalist'] .hljs-meta,
+[data-theme-pack='naturalist'] .hljs-selector-attr,
+[data-theme-pack='naturalist'] .hljs-selector-pseudo,
+[data-theme-pack='naturalist'] .hljs-selector-class,
+[data-theme-pack='naturalist'] .hljs-selector-id {
+  color: #3d6864;
+}
+
+[data-theme-pack='naturalist'] .hljs-operator,
+[data-theme-pack='naturalist'] .hljs-punctuation,
+[data-theme-pack='naturalist'] .hljs-subst {
+  color: #7a6e5d;
+}
+
+[data-theme-pack='naturalist'] .hljs-comment,
+[data-theme-pack='naturalist'] .hljs-quote,
+[data-theme-pack='naturalist'] .hljs-code {
+  color: #8c806d;
+  font-style: italic;
+}
+
+[data-theme-pack='naturalist'] .hljs-deletion {
+  color: #9e4e42;
+  background: rgba(158, 78, 66, 0.08);
+}
+
+/* ── Folded Folio (> 8 lines code block: Pure Paper Crease, Zero 3D) ─────── */
+
+[data-theme-pack='naturalist'] .app-code-wrap {
+  border: 1px solid rgba(92, 82, 68, 0.52);
+  border-radius: 2px;
+  background: #f1e9d4;
+}
+
+[data-theme-pack='naturalist'] .app-code-wrap--folded {
+  overflow: visible;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(247, 240, 222, 0.92) 0%,
+      rgba(245, 238, 219, 0.98) 47%,
+      rgba(225, 214, 188, 0.56) 49.6%,
+      rgba(252, 247, 234, 0.98) 50.4%,
+      rgba(245, 238, 219, 0.94) 100%
+    );
+  outline: 1px solid rgba(92, 82, 68, 0.22);
+  outline-offset: -4px;
+  box-shadow:
+    0 3px 0 -1px var(--nat-paper),
+    0 4px 0 -1px rgba(92, 82, 68, 0.48),
+    0 7px 0 -2px var(--nat-paper),
+    0 8px 0 -2px rgba(92, 82, 68, 0.34);
+  margin-bottom: 14px;
+}
+
+[data-theme-pack='naturalist'] .app-code-wrap--folded .app-code-head {
+  background: transparent;
+  padding: 7px 14px;
+}
+
+[data-theme-pack='naturalist'] .app-code-wrap--foldable:not(.app-code-wrap--folded) .app-code-head {
+  border-bottom-style: dashed;
+  border-bottom-color: rgba(92, 82, 68, 0.36);
+}
+
+/* ── Observation Case: 9-Slice Concave-Corner Double-Line SVG Frame ──────── */
+
+[data-theme-pack='naturalist'] .app-obs-case,
+[data-theme-pack='naturalist'] .app-obs-modal {
+  border: 24px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120' fill='none' stroke='%235C5244'%3E%3Cpath d='M20,1.5 H100 A18.5,18.5 0 0 0 118.5,20 V100 A18.5,18.5 0 0 0 100,118.5 H20 A18.5,18.5 0 0 0 1.5,100 V20 A18.5,18.5 0 0 0 20,1.5 Z' stroke-width='1.35'/%3E%3Cpath d='M22.5,5.5 H97.5 A21,21 0 0 0 114.5,22.5 V97.5 A21,21 0 0 0 97.5,114.5 H22.5 A21,21 0 0 0 5.5,97.5 V22.5 A21,21 0 0 0 22.5,5.5 Z' stroke-width='0.8' opacity='0.72'/%3E%3Cpath d='M1.5,1.5 H13.5 A12,12 0 0 1 1.5,13.5 Z' stroke-width='0.95'/%3E%3Cpath d='M118.5,1.5 H106.5 A12,12 0 0 0 118.5,13.5 Z' stroke-width='0.95'/%3E%3Cpath d='M1.5,118.5 H13.5 A12,12 0 0 0 1.5,106.5 Z' stroke-width='0.95'/%3E%3Cpath d='M118.5,118.5 H106.5 A12,12 0 0 1 118.5,106.5 Z' stroke-width='0.95'/%3E%3C/svg%3E");
+  border-image-slice: 30;
+  border-image-width: 24px;
+  border-image-repeat: stretch;
+}
+
+[data-theme-pack='naturalist'] .app-obs-case-inner {
+  margin: -12px;
+  padding: 12px 14px;
+  background: var(--nat-paper-recessed);
+}
+
+[data-theme-pack='naturalist'] .app-obs-case--image .app-obs-case-inner {
+  padding: 8px;
+}
+
+[data-theme-pack='naturalist'] .app-obs-case-expand {
+  top: -6px;
+  right: -6px;
+  border: none;
+  background: rgba(235, 226, 204, 0.88);
+  color: var(--nat-line);
+}
+
+[data-theme-pack='naturalist'] .app-obs-case-expand:hover {
+  background: var(--nat-paper);
+  color: var(--nat-ink);
+}
+
+[data-theme-pack='naturalist'] .app-obs-modal {
+  background-color: var(--nat-paper);
+  background-clip: padding-box;
+  outline: 8px solid var(--nat-paper);
+  box-shadow: 0 22px 60px rgba(36, 28, 18, 0.34);
+}
+
+[data-theme-pack='naturalist'] .app-obs-modal-head,
+[data-theme-pack='naturalist'] .app-obs-modal-body {
+  margin: 0 -10px;
+  background: var(--nat-paper-recessed);
+}
+
+@media (max-width: 767px) {
+  [data-theme-pack='naturalist'] .app-obs-case {
+    border-width: 18px;
+    border-image-width: 18px;
+  }
+
+  [data-theme-pack='naturalist'] .app-obs-case-inner {
+    margin: -9px;
+    padding: 10px;
+  }
+}
+
+/* ── PinBoard: Rolled-Up Paper Scroll Folded State + Botanical Pin Tints ─── */
+
+[data-theme-pack='naturalist'] .app-itag-pinboard [data-pin-color='butter'] {
+  --itag-paper: #efe4be;
+  --itag-paper-edge: #d8c897;
+  --itag-ink: #3d3424;
+}
+
+[data-theme-pack='naturalist'] .app-itag-pinboard [data-pin-color='mint'] {
+  --itag-paper: #dde3d1;
+  --itag-paper-edge: #bcc8aa;
+  --itag-ink: #2f3b2b;
+}
+
+[data-theme-pack='naturalist'] .app-itag-pinboard [data-pin-color='blush'] {
+  --itag-paper: #ebd9d2;
+  --itag-paper-edge: #d1b5ab;
+  --itag-ink: #472e29;
+}
+
+[data-theme-pack='naturalist'] .app-itag-pinboard [data-pin-color='sky'] {
+  --itag-paper: #d8e1e4;
+  --itag-paper-edge: #b4c4cb;
+  --itag-ink: #2c3d47;
+}
+
+[data-theme-pack='naturalist'] .app-itag-pinboard [data-pin-color='lavender'] {
+  --itag-paper: #e3dce3;
+  --itag-paper-edge: #c4b8c5;
+  --itag-ink: #3f3142;
+}
+
+[data-theme-pack='naturalist'] .app-itag-pinboard [data-pin-color='crimson'] {
+  --itag-paper: #e8cfc8;
+  --itag-paper-edge: #c9a399;
+  --itag-ink: #572a23;
+}
+
+[data-theme-pack='naturalist'] .app-itag-note--fold-scroll {
+  position: relative;
+  border-radius: 999px;
+  border: 1px solid rgba(92, 82, 68, 0.44);
+  background:
+    linear-gradient(
+      90deg,
+      rgba(92, 82, 68, 0.14) 0%,
+      transparent 10%,
+      transparent 90%,
+      rgba(92, 82, 68, 0.14) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(255, 252, 242, 0.55) 0%,
+      var(--itag-paper) 36%,
+      var(--itag-paper-edge) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 242, 0.65),
+    0 2px 5px rgba(59, 48, 32, 0.14);
+}
+
+[data-theme-pack='naturalist'] .app-itag-note--fold-scroll::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 26px;
+  width: 2px;
+  background: rgba(138, 68, 53, 0.36);
+  pointer-events: none;
+}
+
+[data-theme-pack='naturalist'] .app-itag-note--expanded {
+  border: 1px solid rgba(92, 82, 68, 0.4);
+  border-radius: 2px;
+  box-shadow:
+    2px 3px 0 -1px var(--nat-paper),
+    3px 4px 0 -1px rgba(92, 82, 68, 0.34);
+}
+
+[data-theme-pack='naturalist'] .app-itag-tfloat-pill {
+  background: rgba(245, 238, 219, 0.96);
+  border-color: rgba(92, 82, 68, 0.46);
+  color: var(--nat-ink);
+  box-shadow: 0 2px 8px rgba(59, 48, 32, 0.12);
+}
+
+/* ── Bottom Composer: Quill Ink Bar (Dot-Terminated Hairline Underline) ──── */
+
+[data-theme-pack='naturalist'] .app-composer-line {
+  --composer-bg: rgba(235, 224, 198, 0.46);
+  --composer-border: none;
+  --composer-border-bottom: 1.15px solid rgba(92, 82, 68, 0.68);
+  --composer-radius: 2px 2px 0 0;
+  padding: 7px 8px 6px;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(92, 82, 68, 0.34) 7%,
+      rgba(92, 82, 68, 0.48) 50%,
+      rgba(92, 82, 68, 0.34) 93%,
+      transparent 100%
+    )
+      left top / 100% 1px no-repeat,
+    var(--composer-bg);
+}
+
+[data-theme-pack='naturalist'] .app-composer-line[data-composer-state='expanded'] {
+  --composer-bg: rgba(232, 220, 190, 0.72);
+  padding: 8px 10px 6px;
+}
+
+@media (max-width: 767px) {
+  [data-theme-pack='naturalist'] .app-composer-wrap {
+    padding-inline: calc(var(--page-frame-inset) + 12px);
+  }
+
+  [data-theme-pack='naturalist'] .app-composer-line {
+    padding: 6px 4px 5px;
+  }
+
+  [data-theme-pack='naturalist'] .app-composer-line[data-composer-state='expanded'] {
+    padding: 7px 6px 5px;
+  }
+}
+
+[data-theme-pack='naturalist'] .app-composer-primary-btn,
+[data-theme-pack='naturalist'] .app-composer-primary-btn:hover:not(:disabled),
+[data-theme-pack='naturalist'] .app-composer-caret-btn:hover {
+  background: transparent;
+  border-color: transparent;
+  color: #1f1912;
+}
+
+[data-theme-pack='naturalist'] .app-composer-stop-btn {
+  border-radius: 3px;
+  background: rgba(158, 78, 66, 0.1);
+  border-color: rgba(158, 78, 66, 0.56);
+  color: #9e4e42;
+}
+
+[data-theme-pack='naturalist'] .app-composer-stop-btn:hover:not(:disabled) {
+  background: rgba(158, 78, 66, 0.16);
+}
+
+[data-theme-pack='naturalist'] .app-composer-line::before,
+[data-theme-pack='naturalist'] .app-composer-line::after {
+  content: '';
+  position: absolute;
+  bottom: -2.5px;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: var(--nat-line);
+  pointer-events: none;
+}
+
+[data-theme-pack='naturalist'] .app-composer-line::before {
+  left: 0;
+}
+
+[data-theme-pack='naturalist'] .app-composer-line::after {
+  right: 0;
+}
+
+[data-theme-pack='naturalist'] .app-composer-menu {
+  background: #f6efdd;
+  border: 1px solid rgba(92, 82, 68, 0.56);
+  border-radius: 2px;
+  box-shadow:
+    3px 3px 0 -1px var(--nat-paper),
+    4px 4px 0 -1px rgba(92, 82, 68, 0.32),
+    0 8px 20px rgba(45, 36, 24, 0.14);
+}
+
+[data-theme-pack='naturalist'] .app-composer-primary-btn,
+[data-theme-pack='naturalist'] .app-composer-send-btn:not(:disabled) {
+  color: var(--nat-ink);
+}
+
+/* ── Archival Paper Drawers (Session Setting, Session Prompt, Minimap, Files) */
+
+[data-theme-pack='naturalist'] .v4-hud,
+[data-theme-pack='naturalist'] .app-session-sheet,
+[data-theme-pack='naturalist'] .app-minimap,
+[data-theme-pack='naturalist'] .app-project-drawer,
+[data-theme-pack='naturalist'] .app-dialog {
+  background: #f6efdd;
+  border-color: rgba(92, 82, 68, 0.58);
+  box-shadow:
+    0 6px 0 -3px var(--nat-paper),
+    0 7px 0 -3px rgba(92, 82, 68, 0.36),
+    0 18px 40px rgba(42, 34, 22, 0.2);
+}
+
+[data-theme-pack='naturalist'] .v4-hud-group {
+  border-color: rgba(92, 82, 68, 0.32);
+  border-radius: 4px;
+  background: rgba(252, 248, 237, 0.45);
+}
+
+[data-theme-pack='naturalist'] .v4-seg,
+[data-theme-pack='naturalist'] .v4-hud-cache-pill {
+  border-color: rgba(92, 82, 68, 0.44);
+  border-radius: 4px;
+  background: rgba(247, 240, 222, 0.85);
+}
+
+[data-theme-pack='naturalist'] .v4-seg-btn.is-active {
+  background: rgba(75, 100, 120, 0.14);
+  color: #364d5e;
+}
+
+/* Mermaid surface harmonizes with parchment instead of harsh #fff */
+[data-theme-pack='naturalist'] .app-mermaid {
+  background: #f5eedb;
+  color: var(--nat-ink);
+  border: 1px solid rgba(92, 82, 68, 0.28);
+}

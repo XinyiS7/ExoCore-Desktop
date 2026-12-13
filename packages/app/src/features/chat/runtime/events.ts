@@ -117,14 +117,37 @@ export function normalizeRuntimeTelemetry(value: unknown): RuntimeTelemetry | nu
   const outputChars = optionalNonnegative(payload.output_chars);
   const cachedInputChars = optionalNonnegative(payload.cached_input_chars);
   const toolCalls = optionalNonnegative(payload.tool_calls);
+  const inputTokens =
+    payload.input_tokens === null ? undefined : optionalNonnegative(payload.input_tokens);
+  const cacheReadTokens =
+    payload.cache_read_tokens === null ? undefined : optionalNonnegative(payload.cache_read_tokens);
+  const outputTokens =
+    payload.output_tokens === null ? undefined : optionalNonnegative(payload.output_tokens);
+  const thinkingTokens =
+    payload.thinking_tokens === null ? undefined : optionalNonnegative(payload.thinking_tokens);
+  const totalTokens =
+    payload.total_tokens === null ? undefined : optionalNonnegative(payload.total_tokens);
+  const contextCount =
+    payload.context_count === null
+      ? null
+      : optionalNonnegative(payload.context_count);
   if (
     inputChars === 'invalid' ||
     outputChars === 'invalid' ||
     cachedInputChars === 'invalid' ||
     toolCalls === 'invalid' ||
+    inputTokens === 'invalid' ||
+    cacheReadTokens === 'invalid' ||
+    outputTokens === 'invalid' ||
+    thinkingTokens === 'invalid' ||
+    totalTokens === 'invalid' ||
+    contextCount === 'invalid' ||
     (toolCalls !== undefined && !Number.isInteger(toolCalls)) ||
+    (contextCount !== undefined && contextCount !== null && !Number.isInteger(contextCount)) ||
     (payload.platform !== undefined && typeof payload.platform !== 'string') ||
-    (payload.model_name !== undefined && typeof payload.model_name !== 'string')
+    (payload.model_name !== undefined && typeof payload.model_name !== 'string') ||
+    (payload.context_count_source !== undefined &&
+      typeof payload.context_count_source !== 'string')
   ) {
     return null;
   }
@@ -135,6 +158,15 @@ export function normalizeRuntimeTelemetry(value: unknown): RuntimeTelemetry | nu
     ...(outputChars !== undefined ? { outputChars } : {}),
     ...(toolCalls !== undefined ? { toolCalls } : {}),
     ...(cachedInputChars !== undefined ? { cachedInputChars } : {}),
+    ...(inputTokens !== undefined ? { inputTokens } : {}),
+    ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
+    ...(outputTokens !== undefined ? { outputTokens } : {}),
+    ...(thinkingTokens !== undefined ? { thinkingTokens } : {}),
+    ...(totalTokens !== undefined ? { totalTokens } : {}),
+    ...(contextCount !== undefined ? { contextCount } : {}),
+    ...(payload.context_count_source !== undefined
+      ? { contextCountSource: payload.context_count_source }
+      : {}),
   };
 }
 

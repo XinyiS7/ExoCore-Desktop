@@ -234,7 +234,8 @@ describe('Composer Toy Drawer, Draft Pins, Dice Send Gating & Probe Integration'
     ]);
 
     renderApp(['/chat/60']);
-    const toggle = await screen.findByRole('button', { name: '游乐小抽屉' });
+    fireEvent.click(await screen.findByRole('button', { name: '展开更多附件与游乐抽屉' }));
+    const toggle = screen.getByRole('menuitem', { name: '游乐小抽屉' });
     fireEvent.click(toggle);
 
     // Switch to sticky-note tab
@@ -337,7 +338,8 @@ describe('Composer Toy Drawer, Draft Pins, Dice Send Gating & Probe Integration'
     ]);
 
     renderApp(['/chat/60']);
-    const toggle = await screen.findByRole('button', { name: '游乐小抽屉' });
+    fireEvent.click(await screen.findByRole('button', { name: '展开更多附件与游乐抽屉' }));
+    const toggle = screen.getByRole('menuitem', { name: '游乐小抽屉' });
     fireEvent.click(toggle);
 
     // Add d20 and +2 modifier
@@ -400,7 +402,8 @@ describe('Composer Toy Drawer, Draft Pins, Dice Send Gating & Probe Integration'
     ]);
 
     renderApp(['/chat/60']);
-    const toggle = await screen.findByRole('button', { name: '游乐小抽屉' });
+    fireEvent.click(await screen.findByRole('button', { name: '展开更多附件与游乐抽屉' }));
+    const toggle = screen.getByRole('menuitem', { name: '游乐小抽屉' });
     fireEvent.click(toggle);
     fireEvent.click(screen.getByRole('button', { name: '添加 d6' }));
     fireEvent.click(screen.getByRole('tab', { name: /便利贴/ }));
@@ -439,7 +442,8 @@ describe('Composer Toy Drawer, Draft Pins, Dice Send Gating & Probe Integration'
     ]);
 
     renderApp(['/chat/60']);
-    const toggle = await screen.findByRole('button', { name: '游乐小抽屉' });
+    fireEvent.click(await screen.findByRole('button', { name: '展开更多附件与游乐抽屉' }));
+    const toggle = screen.getByRole('menuitem', { name: '游乐小抽屉' });
     expect(toggle).toBeDisabled();
   });
 
@@ -452,7 +456,8 @@ describe('Composer Toy Drawer, Draft Pins, Dice Send Gating & Probe Integration'
     ]);
 
     renderApp(['/chat/60']);
-    fireEvent.click(await screen.findByRole('button', { name: '游乐小抽屉' }));
+    fireEvent.click(await screen.findByRole('button', { name: '展开更多附件与游乐抽屉' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '游乐小抽屉' }));
 
     const tray = screen.getByRole('application', { name: /把玩骰盘区/ });
     vi.spyOn(tray, 'getBoundingClientRect').mockReturnValue({
@@ -501,7 +506,8 @@ describe('Composer Toy Drawer, Draft Pins, Dice Send Gating & Probe Integration'
     ]);
 
     renderApp(['/chat/60']);
-    fireEvent.click(await screen.findByRole('button', { name: '游乐小抽屉' }));
+    fireEvent.click(await screen.findByRole('button', { name: '展开更多附件与游乐抽屉' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '游乐小抽屉' }));
     fireEvent.click(screen.getByRole('button', { name: '添加 d6' }));
 
     const tray = screen.getByRole('application', { name: /把玩骰盘区/ });

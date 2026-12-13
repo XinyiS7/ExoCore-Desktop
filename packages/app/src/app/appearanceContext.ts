@@ -1,12 +1,15 @@
 import { createContext, useContext } from 'react';
 import type { Theme } from 'exo-shared/hooks/useTheme';
 import type { FontOption, FontScaleConfig } from 'exo-shared/hooks/useFont';
+import type { ThemePackDefinition } from '../themes/types';
 
 export interface AppearanceContextValue {
   theme: Theme;
+  effectiveTheme: Theme;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
   themePack: string;
+  activePack: ThemePackDefinition;
   setThemePack: (pack: string) => void;
   systemFont: string;
   messageFont: string;

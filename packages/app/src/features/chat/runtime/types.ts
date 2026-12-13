@@ -46,6 +46,13 @@ export interface TelemetryPayload {
   output_chars?: number;
   tool_calls?: unknown;
   cached_input_chars?: number;
+  input_tokens?: number | null;
+  cache_read_tokens?: number | null;
+  output_tokens?: number | null;
+  thinking_tokens?: number | null;
+  total_tokens?: number | null;
+  context_count?: number | null;
+  context_count_source?: string;
 }
 
 export interface RuntimeTelemetry {
@@ -55,6 +62,13 @@ export interface RuntimeTelemetry {
   outputChars?: number;
   toolCalls?: number;
   cachedInputChars?: number;
+  inputTokens?: number;
+  cacheReadTokens?: number;
+  outputTokens?: number;
+  thinkingTokens?: number;
+  totalTokens?: number;
+  contextCount?: number | null;
+  contextCountSource?: string;
 }
 
 export interface RuntimeTelemetryTotals {

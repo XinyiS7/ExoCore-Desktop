@@ -242,6 +242,84 @@
   opacity: 0.45;
 }
 
+/* Folded persisted pin (default compact pill/tab; theme packs can style as rolled paper scroll). */
+.app-itag-note--folded {
+  padding: 0;
+  border-radius: 6px;
+  transform: none;
+  margin-top: 4px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+
+.app-itag-note--folded::before {
+  display: none;
+}
+
+.app-itag-note--folded:hover,
+.app-itag-note--folded:focus-within {
+  transform: translateY(-1px);
+}
+
+.app-itag-note-fold-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--itag-ink);
+  font: inherit;
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-itag-note-fold-trigger:hover {
+  background: var(--itag-note-hover);
+}
+
+.app-itag-note-fold-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  opacity: 0.72;
+}
+
+.app-itag-note-fold-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-itag-note-fold-chevron {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+.app-itag-note-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--itag-ink-mute);
+  cursor: pointer;
+}
+
+.app-itag-note-collapse:hover {
+  background: var(--itag-note-hover);
+  color: var(--itag-ink);
+}
+
 .app-itag-note--draft {
   outline: 1.5px dashed var(--itag-ink-mute);
   outline-offset: 2px;

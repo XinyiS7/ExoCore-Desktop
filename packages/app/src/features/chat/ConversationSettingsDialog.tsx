@@ -180,22 +180,11 @@ export function ConversationSettingsForm({
         </div>
       ) : null}
 
-      {revision ? (
-        <PromptRevisionSummary
-          revision={revision}
-          currentPrompt={conversation.sessionPrompt}
-          isNew={isNewRevision}
-          showDiff={showDiff}
-          diffLines={diffLines}
-          onToggleDiff={() => setShowDiff((prev) => !prev)}
-        />
-      ) : null}
-
       <label className="app-field" htmlFor="conv-settings-prompt">
         <span className="app-field-label">会话设定</span>
         <textarea
           id="conv-settings-prompt"
-          className="app-input"
+          className="app-input app-session-prompt-input"
           rows={promptRows}
           placeholder="写下本场会话的临时规则、背景或氛围设定…"
           value={sessionPrompt}
@@ -204,20 +193,48 @@ export function ConversationSettingsForm({
         />
       </label>
 
-      <TagInput id="conv-settings-tags" label="Tag" value={tags} onChange={setTags} disabled={pending} />
-      <p className="app-muted">
-        {conversation.isPrime
-          ? '主会话带 #theater 也不进入剧场（主会话优先）。'
-          : '#theater 会话进入剧场：不注入现实背景，部分工具关闭。'}
-      </p>
+      <TagInput
+        id="conv-settings-tags"
+        label="Tag"
+        value={tags}
+        onChange={setTags}
+        disabled={pending}
+        layout="stacked"
+        showStandardTags
+      />
 
-      <TheaterDocumentsSection conversationId={conversation.id} />
+      <hr className="app-session-divider" />
 
-      {showReloadControls ? (
-        <SessionReloadSection
-          conversationId={conversation.id}
-          sessionReload={conversation.sessionReload ?? null}
-        />
+      <div className="app-session-docs-section">
+        <section className="app-session-std-docs" aria-labelledby="conv-std-docs-title">
+          <span id="conv-std-docs-title" className="app-field-label">
+            标准文档
+          </span>
+          <p className="app-muted">预留位 · 后续将在此展示挂载的 Evolution / ExoCore 等标准说明文档。</p>
+        </section>
+
+        <TheaterDocumentsSection conversationId={conversation.id} isPrime={conversation.isPrime} />
+
+        {showReloadControls ? (
+          <SessionReloadSection
+            conversationId={conversation.id}
+            sessionReload={conversation.sessionReload ?? null}
+          />
+        ) : null}
+      </div>
+
+      {revision ? (
+        <>
+          <hr className="app-session-divider" />
+          <PromptRevisionSummary
+            revision={revision}
+            currentPrompt={conversation.sessionPrompt}
+            isNew={isNewRevision}
+            showDiff={showDiff}
+            diffLines={diffLines}
+            onToggleDiff={() => setShowDiff((prev) => !prev)}
+          />
+        </>
       ) : null}
 
       <div className="app-dialog-actions">
@@ -406,7 +423,13 @@ const THEATER_ACCEPT = '.md,.txt,text/markdown,text/plain';
 /** Fixed grouping so counts read like the backend's `15,000` in any locale. */
 const formatCount = (value: number) => value.toLocaleString('en-US');
 
-function TheaterDocumentsSection({ conversationId }: { conversationId: number }) {
+function TheaterDocumentsSection({
+  conversationId,
+  isPrime,
+}: {
+  conversationId: number;
+  isPrime: boolean;
+}) {
   const query = useTheaterDocumentsQuery(conversationId);
   const { upload, remove } = useTheaterDocumentMutations(conversationId);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -434,6 +457,7 @@ function TheaterDocumentsSection({ conversationId }: { conversationId: number })
     <section className="app-field" aria-labelledby="conv-theater-docs-title">
       <span id="conv-theater-docs-title" className="app-field-label">
         剧本文档
+        {isPrime ? <span className="app-session-theater-note">（主会话不会读取）</span> : null}
       </span>
       {state ? (
         <>

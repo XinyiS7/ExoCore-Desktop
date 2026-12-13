@@ -138,32 +138,37 @@ const pressForceShortcut = () => {
   });
 };
 
+function openSendMenuAndGetForce(): HTMLButtonElement {
+  fireEvent.click(screen.getByRole('button', { name: '展开语音输入与 Force Cache' }));
+  return screen.getByRole('menuitem', { name: FORCE_LABEL }) as HTMLButtonElement;
+}
+
 describe('P1D Force Cache Send — composer entry & guards (V3 capability recovery)', () => {
-  it('hides the force entry without sendable attachments', () => {
+  it('disables the force entry without sendable attachments', () => {
     renderComposer();
-    expect(screen.queryByRole('button', { name: FORCE_LABEL })).toBeNull();
+    expect(openSendMenuAndGetForce().disabled).toBe(true);
   });
 
-  it('shows the force entry when this round holds validated compose IDs', () => {
+  it('enables the force entry when this round holds validated compose IDs', () => {
     renderComposer({ compose: attachCompose([5]) });
-    expect(screen.getByRole('button', { name: FORCE_LABEL })).toBeDefined();
+    expect(openSendMenuAndGetForce().disabled).toBe(false);
   });
 
-  it('shows the force entry when a recorded audio clip is pending (same sendable fact as ordinary send)', () => {
+  it('enables the force entry when a recorded audio clip is pending (same sendable fact as ordinary send)', () => {
     renderComposer({
       recorder: recorderStub({ status: 'recorded', blob: new Blob(['x']), mimeType: 'audio/webm' }),
     });
-    expect(screen.getByRole('button', { name: FORCE_LABEL })).toBeDefined();
+    expect(openSendMenuAndGetForce().disabled).toBe(false);
   });
 
-  it('hides the force entry while editing a historical message, even with attachments present', () => {
+  it('disables the force entry while editing a historical message, even with attachments present', () => {
     renderComposer({ compose: attachCompose([5]), editingTarget: { id: 7, content: 'old' } });
-    expect(screen.queryByRole('button', { name: FORCE_LABEL })).toBeNull();
+    expect(openSendMenuAndGetForce().disabled).toBe(true);
   });
 
   it('click sends forceCacheRebuild=true with the round attachment IDs', async () => {
     const { onSend } = renderComposer({ compose: attachCompose([5, 6]) });
-    fireEvent.click(screen.getByRole('button', { name: FORCE_LABEL }));
+    fireEvent.click(openSendMenuAndGetForce());
     expect(onSend).toHaveBeenCalledTimes(1);
     const turn = onSend.mock.calls[0][0] as ChatTurnInput;
     expect(turn.forceCacheRebuild).toBe(true);
@@ -217,8 +222,8 @@ describe('P1D Force Cache Send — composer entry & guards (V3 capability recove
       compose: { ...attachCompose([5]), anyUploading: true, uploadingCount: 1 },
       busy: true,
     });
-    const force = screen.getByRole('button', { name: FORCE_LABEL });
-    expect((force as HTMLButtonElement).disabled).toBe(true);
+    const force = openSendMenuAndGetForce();
+    expect(force.disabled).toBe(true);
     fireEvent.click(force);
     expect(onSend).not.toHaveBeenCalled();
   });
@@ -234,7 +239,7 @@ describe('P1D Force Cache Send — composer entry & guards (V3 capability recove
     const { props, onSend } = renderComposer({
       recorder: recorderStub({ status: 'recorded', blob: new Blob(['x']), mimeType: 'audio/webm' }),
     });
-    fireEvent.click(screen.getByRole('button', { name: FORCE_LABEL }));
+    fireEvent.click(openSendMenuAndGetForce());
     expect(props.audioRecovery.sendRecorded).toHaveBeenCalledTimes(1);
     const input = (props.audioRecovery.sendRecorded as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
       forceCacheRebuild?: boolean;

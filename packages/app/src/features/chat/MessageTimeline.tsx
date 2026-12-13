@@ -20,6 +20,7 @@ import { hasCollectMenuItems, type CollectChoice } from './collectMenuItems';
 import { MessageAvatar } from './MessageAvatar';
 import { useUserAvatar } from '../../shared/userAvatar';
 import { useAgentAvatar } from '../../shared/agentAvatar';
+import { useThemePack } from '../../themes/useThemePack';
 
 function runtimeTraceProjection(row: RuntimeAssistantRow): AssistantRunTraceProjection | null {
   if (!row.assistantTrace) return null;
@@ -156,6 +157,10 @@ function MessageRowItem({
     }
   };
 
+  const activePack = useThemePack();
+  const userCornerTL = isUser ? activePack.assets?.userBubbleTopCorner : undefined;
+  const userCornerBR = isUser ? activePack.assets?.userBubbleBottomCorner : undefined;
+
   return (
     <article
       className={`app-msg app-msg--${message.role}`}
@@ -183,6 +188,12 @@ function MessageRowItem({
             : 'app-msg-body'
         }
       >
+        {userCornerTL ? (
+          <img src={userCornerTL} alt="" aria-hidden="true" className="app-msg-corner app-msg-corner--tl" />
+        ) : null}
+        {userCornerBR ? (
+          <img src={userCornerBR} alt="" aria-hidden="true" className="app-msg-corner app-msg-corner--br" />
+        ) : null}
         {isAssistant && (message.assistantRunTrace || hasReasoning) ? (
           <AssistantRunTrace
             reasoning={message.reasoningContent}

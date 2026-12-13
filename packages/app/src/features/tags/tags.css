@@ -69,3 +69,62 @@
   color: var(--v4-accent);
   border-color: var(--v4-accent);
 }
+
+.tag-existing-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag-existing-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tag-existing-empty {
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  color: var(--v4-text-mute);
+}
+
+.tag-input--stacked {
+  min-height: 36px;
+}
+
+.tag-standard-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.tag-standard-btn {
+  padding: 2px 8px;
+  border: 1px solid var(--v4-line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--v4-text-dim);
+  font: inherit;
+  font-size: calc(11.5px * var(--exo-font-scale, 1));
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.tag-standard-btn:hover:not(:disabled) {
+  border-color: var(--v4-line-strong);
+  color: var(--v4-text);
+}
+
+.tag-standard-btn.is-active {
+  border-color: var(--v4-accent);
+  background: var(--v4-accent-soft);
+  color: var(--v4-accent);
+}
+
+.tag-standard-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

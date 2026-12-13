@@ -221,7 +221,7 @@ describe('canonical read path — timeline & paging', () => {
     expect(await screen.findByText('recovered')).toBeTruthy();
   });
 
-  it('shows project context (ProjX) instead of Drift when the conversation has a project', async () => {
+  it('shows the project files button and omits project/Drift text in the Chat header (REQ 2026-12-13)', async () => {
     installFetch(
       detailRoutes(27, () => jsonResponse({ messages: [], total_count: 0, has_more: false }), {
         project: 10,
@@ -230,7 +230,9 @@ describe('canonical read path — timeline & paging', () => {
       }),
     );
     renderApp(['/chat/27']);
-    expect(await screen.findByText('ProjX')).toBeTruthy();
+    expect(await screen.findByText('proj conv')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '打开项目文件' })).toBeTruthy();
+    expect(within(document.body).queryByText('ProjX')).toBeNull();
     expect(within(document.body).queryByText('Drift')).toBeNull();
   });
 });

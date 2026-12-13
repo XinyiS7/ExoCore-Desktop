@@ -114,6 +114,9 @@ export function installFetch(routes: MockRoute[], fallback?: RouteHandler) {
     if (url.pathname === '/api/push/assistant-arrivals/') {
       return jsonResponse({ events: [], next_cursor: 0, has_more: false });
     }
+    if (url.pathname === '/api/core/ui-prefs/' && (init?.method ?? 'GET') === 'GET') {
+      return jsonResponse({ composer_placeholder: '' });
+    }
     const handler = fallback ?? (() => jsonResponse({ error: 'unmocked request' }, 404));
     return handler(url, init);
   });
@@ -130,10 +133,15 @@ export function installRuntimeFetch(routes: MockRoute[], fallback?: RouteHandler
 
 /** Select transport through the production-owned Tactical HUD control. */
 export async function selectRuntimeTransport(transport: 'sse' | 'async') {
-  fireEvent.click(await screen.findByRole('button', { name: 'more' }));
-  fireEvent.change(await screen.findByRole('combobox', { name: '选择传输模式' }), {
-    target: { value: transport },
-  });
+  fireEvent.click(await screen.findByRole('button', { name: '打开战术面板' }));
+  const group = await screen.findByRole('radiogroup', { name: '选择传输模式' });
+  const targetBtn = Array.from(group.querySelectorAll('button')).find(
+    (btn) => btn.textContent?.trim().toLowerCase() === transport,
+  );
+  if (!targetBtn) {
+    throw new Error(`Transport option "${transport}" not found in Tactical HUD`);
+  }
+  fireEvent.click(targetBtn);
   fireEvent.click(screen.getByRole('button', { name: '关闭战术面板' }));
 }
 
@@ -207,9 +215,9 @@ export function renderApp(
         <MemoryRouter initialEntries={initialEntries}>
           <Routes>
             <Route element={<AppShell />}>
-              <Route index element={<ChatHomePage />} />
-              <Route path="home" element={<HomePage />} />
-              <Route path="chat" element={<Navigate to="/" replace />} />
+              <Route index element={<HomePage />} />
+              <Route path="home" element={<Navigate to="/" replace />} />
+              <Route path="chat" element={<ChatHomePage />} />
               <Route path="chat/:conversationId" element={<ConversationPage />} />
               <Route path="agents" element={<AgentHubPage />} />
               <Route path="agents/:presetId" element={<AgentProfilePage />} />

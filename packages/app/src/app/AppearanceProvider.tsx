@@ -3,6 +3,7 @@ import { useTheme } from 'exo-shared/hooks/useTheme';
 import { useFont } from 'exo-shared/hooks/useFont';
 import { AppearanceContext, type AppearanceContextValue } from './appearanceContext';
 import { withGboardFontFallback } from './fontFallback';
+import { getThemePack } from '../themes/registry';
 
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const themeState = useTheme();
@@ -31,6 +32,9 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const activePack = useMemo(() => getThemePack(themePack), [themePack]);
+  const effectiveTheme = activePack.forcedTheme ?? themeState.theme;
+
   useEffect(() => {
     if (themePack && themePack !== 'none') {
       document.documentElement.setAttribute('data-theme-pack', themePack);
@@ -39,15 +43,22 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     }
   }, [themePack]);
 
-  // Keep <meta name="theme-color"> strictly in sync with V4 --v4-bg.
-  // Overwrites V3 #050505 or #faf8f5 set by the shared hook to enforce V4 chrome:
-  // dark -> #0a0a0c, light -> #f8f9fb.
+  // Apply effective data-theme without overwriting user's stored light/dark preference
+  // when an active visual theme pack locks its base tone.
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', effectiveTheme);
+  }, [effectiveTheme]);
+
+  // Keep <meta name="theme-color"> strictly in sync with active theme pack or V4 --v4-bg.
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', themeState.theme === 'light' ? '#f8f9fb' : '#0a0a0c');
+      meta.setAttribute(
+        'content',
+        activePack.themeColor ?? (effectiveTheme === 'light' ? '#f8f9fb' : '#0a0a0c'),
+      );
     }
-  }, [themeState.theme]);
+  }, [activePack.themeColor, effectiveTheme]);
 
   // Keep data-font-* attributes in sync on root document element
   useEffect(() => {
@@ -70,9 +81,11 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppearanceContextValue>(
     () => ({
       theme: themeState.theme,
+      effectiveTheme,
       setTheme: themeState.setTheme,
       toggleTheme: themeState.toggleTheme,
       themePack,
+      activePack,
       setThemePack,
       systemFont: fontState.systemFont,
       messageFont: fontState.messageFont,
@@ -87,9 +100,11 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     }),
     [
       themeState.theme,
+      effectiveTheme,
       themeState.setTheme,
       themeState.toggleTheme,
       themePack,
+      activePack,
       setThemePack,
       fontState.systemFont,
       fontState.messageFont,

@@ -276,19 +276,25 @@ describe('P1D Tactical HUD (Plan Task 3 / D2, §8.6)', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('groups controls and shows g045-only memory section', async () => {
+  it('groups controls into 4 zones and shows g045-only memory toggle', async () => {
     installDefaults();
     wrap(<TacticalHud {...baseProps} open onClose={vi.fn()} />);
     await waitFor(() => expect(screen.getByLabelText('选择模型')).toBeTruthy());
-    // g045 → private memory toggle present
+    // Zone 1: endpoint · model · thinking
+    expect(screen.getByLabelText('选择端点')).toBeTruthy();
+    expect(screen.getByLabelText('选择思考级别')).toBeTruthy();
+    // Zone 2: segmented SSE/Async · Full/Lite · Cache on/off + inline release
+    expect(screen.getByRole('radiogroup', { name: '选择传输模式' })).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: '选择历史装配模式' })).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: '启用上下文缓存' })).toBeTruthy();
+    // Zone 3: Memory (g045 → private memory toggle present)
     expect(screen.getByLabelText('启用私有记忆注入')).toBeTruthy();
-    // cache + history + aura groups present
-    expect(screen.getByText('上下文缓存')).toBeTruthy();
-    expect(screen.getByLabelText('选择历史装配模式')).toBeTruthy();
+    // Zone 4: Toys (Aura breathing light)
+    expect(screen.getByText('呼吸灯')).toBeTruthy();
     expect(screen.getByLabelText('选择氛围色板')).toBeTruthy();
   });
 
-  it('hides the memory section for non-g045 agents', async () => {
+  it('hides the private memory toggle for non-g045 agents', async () => {
     installDefaults();
     wrap(<TacticalHud {...baseProps} isG045={false} open onClose={vi.fn()} />);
     await waitFor(() => expect(screen.getByLabelText('选择模型')).toBeTruthy());
@@ -302,8 +308,15 @@ describe('P1D Tactical HUD (Plan Task 3 / D2, §8.6)', () => {
     expect((screen.getByLabelText('选择模型') as HTMLSelectElement).disabled).toBe(true);
     expect((screen.getByLabelText('选择端点') as HTMLSelectElement).disabled).toBe(true);
     expect((screen.getByLabelText('选择思考级别') as HTMLSelectElement).disabled).toBe(true);
-    expect((screen.getByLabelText('选择传输模式') as HTMLSelectElement).disabled).toBe(true);
-    expect((screen.getByLabelText('选择历史装配模式') as HTMLSelectElement).disabled).toBe(true);
+    for (const btn of within(screen.getByRole('radiogroup', { name: '选择传输模式' })).getAllByRole('radio')) {
+      expect((btn as HTMLButtonElement).disabled).toBe(true);
+    }
+    for (const btn of within(screen.getByRole('radiogroup', { name: '选择历史装配模式' })).getAllByRole('radio')) {
+      expect((btn as HTMLButtonElement).disabled).toBe(true);
+    }
+    for (const btn of within(screen.getByRole('radiogroup', { name: '启用上下文缓存' })).getAllByRole('radio')) {
+      expect((btn as HTMLButtonElement).disabled).toBe(true);
+    }
     expect((screen.getByLabelText('启用私有记忆注入') as HTMLInputElement).disabled).toBe(true);
   });
 

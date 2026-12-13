@@ -1,20 +1,17 @@
 /**
- * P1D Tactical HUD overlay (Plan Task 3, D2).
+ * P1D Tactical HUD / Session Setting overlay (Plan Task 3, D2 + REQ 2026-12-13).
  *
- * A non-reflowing overlay anchored below the top bar (top sheet on mobile):
- * - opening it never resizes the message scroll area or the composer;
- * - focus entry/containment/restoration + Escape/backdrop close via the
- *   accepted `useDialogA11y` pattern;
- * - controls grouped into target / thinking+transport / cache+history /
- *   memory (g045 only) / aura;
- * - request-affecting controls are disabled while `runtimeUncertain`
- *   (accepted/uncertain chat operation) so the HUD cannot imply it changed
- *   an in-flight run (Plan §4.3);
- * - controls whose state owner lives in pane 5 (target/transport) are
- *   controlled props; when the owner is not yet wired they render disabled
- *   with an honest note instead of pretending to work.
+ * Four-zone responsive skeleton:
+ * 1. Execution target card: endpoint (left) · model (center-wide) · thinking (right)
+ * 2. Runtime switches card: SSE/Async · Full/Lite · Cache On/Off + [remaining | -]
+ * 3. Memory card: generous extensible slot (private memory injection for G045 + future banks)
+ * 4. Toys card: generous extensible slot (Aura breathing light + future ambient modules)
+ *
+ * Opening never resizes the message scroll area or composer; focus entry,
+ * containment, Escape/backdrop close, and runtime-uncertainty locks remain intact.
  */
 import { useMemo, useState } from 'react';
+import { Minus, RefreshCw } from 'lucide-react';
 import {
   changeTargetModel,
   getCompatibleEndpoints,
@@ -26,18 +23,30 @@ import { useModelCatalogQuery } from '../audio/audioTarget';
 import type { CacheControlApi } from '../control/useCacheControl';
 import { THINKING_LEVELS, type ThinkingLevel } from '../control/types';
 import { useDialogA11y } from '../dialogA11y';
-import { ContextCacheControl } from './ContextCacheControl';
 import { AuraPicker } from '../aura/AuraPicker';
 import type { UseAuraResult } from '../aura/useAura';
+import {
+  COMPOSER_PLACEHOLDER_MAX_LEN,
+  DEFAULT_COMPOSER_PLACEHOLDER,
+  useComposerPlaceholder,
+} from '../composerPlaceholder';
+import { useThemePack } from '../../../themes/useThemePack';
 
 const THINKING_LABELS: Record<ThinkingLevel, string> = {
-  off: '关闭',
+  off: '关',
   auto: '自动',
   low: '低',
   medium: '中',
   high: '高',
   max: '最大',
 };
+
+function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
 
 export interface SessionTargetSummary {
   model: string;
@@ -49,11 +58,11 @@ export interface TacticalHudProps {
   onClose: () => void;
   /** Runtime uncertainty (busy/reconcile/uncertain) from the operation owner. */
   runtimeUncertain: boolean;
-  /** Effective current target (pane-5 controls hook); null before resolve. */
+  /** Effective current target (controls hook); null before resolve. */
   target: SessionTargetSummary | null;
-  /** Target change callback (pane-5 owner). Absent → selectors stay disabled. */
+  /** Target change callback. Absent → selectors stay disabled. */
   onTargetChange?: (target: SessionTargetSummary) => void;
-  /** Global transport preference (runtime owner). Absent → selector disabled. */
+  /** Global transport preference (runtime owner). Absent → segmented control disabled. */
   transport: ChatTransport;
   onTransportChange?: (transport: ChatTransport) => void;
   /** Backend thinking truth and mutation state from the single controls hook. */
@@ -108,10 +117,13 @@ export function TacticalHud({
   onStorageWarning,
 }: TacticalHudProps) {
   const hudRef = useDialogA11y(open, onClose);
+  const activePack = useThemePack();
+  const sheetPresentation = activePack.decor?.sheetPresentation ?? 'top-drop';
   const catalogQuery = useModelCatalogQuery();
+  const { customPlaceholder, setPlaceholder, commitPlaceholder, resetPlaceholder } =
+    useComposerPlaceholder({ hydrate: open });
   const [localWarnings, setLocalWarnings] = useState<string[]>([]);
 
-  // Hooks must run before the early return; catalog dependency is stable.
   const catalogForModels = catalogQuery.data ?? null;
   const mainModels = useMemo(() => {
     if (!catalogForModels) return [];
@@ -134,12 +146,22 @@ export function TacticalHud({
   const dismissWarning = (message: string) =>
     setLocalWarnings((prev) => prev.filter((m) => m !== message));
 
+  const renewError = useMemo(
+    () => (cacheControl?.renewError ? toAppApiError(cacheControl.renewError) : null),
+    [cacheControl?.renewError],
+  );
+  const releaseError = useMemo(
+    () => (cacheControl?.releaseError ? toAppApiError(cacheControl.releaseError) : null),
+    [cacheControl?.releaseError],
+  );
+
   if (!open) return null;
 
   const catalog = catalogQuery.data ?? null;
-  const modelOptions = target && !mainModels.includes(target.model) && target.model
-    ? [target.model, ...mainModels]
-    : mainModels;
+  const modelOptions =
+    target && !mainModels.includes(target.model) && target.model
+      ? [target.model, ...mainModels]
+      : mainModels;
   const compatibleEndpoints = target?.model
     ? getCompatibleEndpoints(catalog, target.model)
     : [];
@@ -164,19 +186,42 @@ export function TacticalHud({
 
   const catalogError = catalogQuery.error ? toAppApiError(catalogQuery.error) : null;
 
+  const cachePresentation = cacheControl?.presentation;
+  const cacheRemainingText = !cacheControl
+    ? '未初始化'
+    : cachePresentation?.state === 'loading'
+      ? '读取中…'
+      : cachePresentation?.state === 'active'
+        ? formatCountdown(cachePresentation.cache.remainingSeconds ?? 0)
+        : cachePresentation?.state === 'snapshot_only'
+          ? '快照'
+          : cachePresentation?.state === 'error'
+            ? '异常'
+            : '无缓存';
+  const cacheReleaseEligible =
+    cachePresentation?.state === 'active' || cachePresentation?.state === 'snapshot_only';
+  const cacheRenewEligible = cachePresentation?.state === 'active';
+  const cacheActionsDisabled = cacheControl ? cacheControl.mutationsLocked : true;
+
   return (
     <div className="v4-hud-backdrop" onClick={onClose} role="presentation">
       <section
         ref={hudRef}
         className="v4-hud"
+        data-sheet-presentation={sheetPresentation}
         role="dialog"
         aria-modal="true"
         aria-label="战术控制面板"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="v4-hud-head">
-          <h2 className="app-h2">战术面板</h2>
-          <button type="button" className="app-icon-btn" onClick={onClose} aria-label="关闭战术面板">
+          <h2 className="app-h2">Session Setting</h2>
+          <button
+            type="button"
+            className="app-icon-btn"
+            onClick={onClose}
+            aria-label="关闭战术面板"
+          >
             ✕
           </button>
         </header>
@@ -187,7 +232,11 @@ export function TacticalHud({
               {localWarnings.map((message) => (
                 <p key={message} className="v4-hud-warning" role="status">
                   {message}
-                  <button type="button" onClick={() => dismissWarning(message)} aria-label="关闭提示">
+                  <button
+                    type="button"
+                    onClick={() => dismissWarning(message)}
+                    aria-label="关闭提示"
+                  >
                     ✕
                   </button>
                 </p>
@@ -195,11 +244,8 @@ export function TacticalHud({
             </div>
           ) : null}
 
-          {/* ── 执行目标 ── */}
-          <section className="v4-hud-group" aria-labelledby="v4-hud-target-title">
-            <h3 id="v4-hud-target-title" className="v4-hud-title">
-              执行目标
-            </h3>
+          {/* ── Zone 1: endpoint · model · thinking ── */}
+          <section className="v4-hud-group v4-hud-group--exec" aria-label="模型与思考设置">
             {catalogQuery.isPending ? (
               <p className="app-muted">正在读取模型目录…</p>
             ) : catalogError ? (
@@ -214,9 +260,37 @@ export function TacticalHud({
                 </button>
               </div>
             ) : (
-              <>
-                <label className="v4-hud-field">
-                  <span>模型</span>
+              <div className="v4-hud-exec-row">
+                <label className="v4-hud-field v4-hud-field--endpoint">
+                  <span>endpoint</span>
+                  <select
+                    className="app-input"
+                    value={target?.endpoint ?? -1}
+                    onChange={(e) => handleEndpointChange(Number(e.target.value))}
+                    disabled={
+                      runtimeUncertain ||
+                      targetNotWired ||
+                      !target?.model ||
+                      compatibleEndpoints.length === 0
+                    }
+                    aria-label="选择端点"
+                  >
+                    {!target?.model ? (
+                      <option value={-1}>先选模型</option>
+                    ) : compatibleEndpoints.length === 0 ? (
+                      <option value={-1}>无可用端点</option>
+                    ) : (
+                      compatibleEndpoints.map((ep) => (
+                        <option key={ep.id} value={ep.id}>
+                          {ep.name}（{ep.provider}）
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </label>
+
+                <label className="v4-hud-field v4-hud-field--model">
+                  <span>model</span>
                   <select
                     className="app-input"
                     value={target?.model ?? ''}
@@ -235,184 +309,317 @@ export function TacticalHud({
                     )}
                   </select>
                 </label>
-                <label className="v4-hud-field">
-                  <span>端点</span>
+
+                <label className="v4-hud-field v4-hud-field--thinking">
+                  <span>thinking</span>
                   <select
                     className="app-input"
-                    value={target?.endpoint ?? -1}
-                    onChange={(e) => handleEndpointChange(Number(e.target.value))}
-                    disabled={
-                      runtimeUncertain ||
-                      targetNotWired ||
-                      !target?.model ||
-                      compatibleEndpoints.length === 0
-                    }
-                    aria-label="选择端点"
+                    value={currentThinking}
+                    onChange={(e) => onThinkingChange?.(e.target.value as ThinkingLevel)}
+                    disabled={runtimeUncertain || thinkingSaveState.kind === 'saving'}
+                    aria-label="选择思考级别"
                   >
-                    {!target?.model ? (
-                      <option value={-1}>先选择模型</option>
-                    ) : compatibleEndpoints.length === 0 ? (
-                      <option value={-1}>该模型无可用端点</option>
-                    ) : (
-                      compatibleEndpoints.map((ep) => (
-                        <option key={ep.id} value={ep.id}>
-                          {ep.name}（{ep.provider}）
-                        </option>
-                      ))
-                    )}
+                    {THINKING_LEVELS.map((level) => (
+                      <option key={level} value={level}>
+                        {THINKING_LABELS[level]}（{level}）
+                      </option>
+                    ))}
                   </select>
                 </label>
-                {compatibleEndpoints.length > 0 && target?.endpoint === null ? (
-                  <p className="app-muted">该模型有多个兼容端点，请手动选择。</p>
-                ) : null}
-                {targetNotWired ? (
-                  <p className="app-muted">目标选择器待运行时初始化后可用。</p>
-                ) : null}
-              </>
+              </div>
             )}
-          </section>
 
-          {/* ── 思考与传输 ── */}
-          <section className="v4-hud-group" aria-labelledby="v4-hud-think-title">
-            <h3 id="v4-hud-think-title" className="v4-hud-title">
-              思考与传输
-            </h3>
-            <label className="v4-hud-field">
-              <span>思考级别</span>
-              <select
-                className="app-input"
-                value={currentThinking}
-                onChange={(e) => onThinkingChange?.(e.target.value as ThinkingLevel)}
-                disabled={runtimeUncertain || thinkingSaveState.kind === 'saving'}
-                aria-label="选择思考级别"
-              >
-                {THINKING_LEVELS.map((level) => (
-                  <option key={level} value={level}>
-                    {THINKING_LABELS[level]}（{level}）
-                  </option>
-                ))}
-              </select>
-            </label>
+            {compatibleEndpoints.length > 0 && target?.endpoint === null ? (
+              <p className="app-muted">该模型有多个兼容端点，请手动选择。</p>
+            ) : null}
+            {targetNotWired ? (
+              <p className="app-muted">目标选择器待运行时初始化后可用。</p>
+            ) : null}
             {thinkingSaveState.kind === 'saving' ? (
               <p className="app-muted">正在保存思考级别…</p>
             ) : thinkingSaveState.kind === 'rejected' || thinkingSaveState.kind === 'uncertain' ? (
               <div className="v4-hud-state" role="alert">
                 <span className="app-error-hint">{thinkingSaveState.message}</span>
-                <button type="button" className="app-btn app-btn-ghost app-btn-xs" onClick={onThinkingRetry} disabled={!onThinkingRetry}>
+                <button
+                  type="button"
+                  className="app-btn app-btn-ghost app-btn-xs"
+                  onClick={onThinkingRetry}
+                  disabled={!onThinkingRetry}
+                >
                   重试保存
                 </button>
               </div>
             ) : null}
+          </section>
 
-            <label className="v4-hud-field">
-              <span>传输模式</span>
-              <select
-                className="app-input"
-                value={transport}
-                onChange={(e) => onTransportChange?.(e.target.value as ChatTransport)}
-                disabled={runtimeUncertain || transportNotWired}
-                aria-label="选择传输模式"
-              >
-                <option value="sse">实时（SSE）</option>
-                <option value="async">可恢复（轮询）</option>
-              </select>
-            </label>
+          {/* ── Zone 2: SSE/Async · Full/Lite · Cache on/off [remaining | -] ── */}
+          <section className="v4-hud-group v4-hud-group--runtime" aria-label="运行与缓存控制">
+            <div className="v4-hud-runtime-row">
+              <div className="v4-hud-ctrl">
+                <span className="v4-hud-ctrl-label">SSE / Async</span>
+                <div className="v4-seg" role="radiogroup" aria-label="选择传输模式">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={transport === 'sse'}
+                    className={`v4-seg-btn${transport === 'sse' ? ' is-active' : ''}`}
+                    disabled={runtimeUncertain || transportNotWired}
+                    onClick={() => onTransportChange?.('sse')}
+                  >
+                    SSE
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={transport === 'async'}
+                    className={`v4-seg-btn${transport === 'async' ? ' is-active' : ''}`}
+                    disabled={runtimeUncertain || transportNotWired}
+                    onClick={() => onTransportChange?.('async')}
+                  >
+                    Async
+                  </button>
+                </div>
+              </div>
+
+              <div className="v4-hud-ctrl">
+                <span className="v4-hud-ctrl-label">Full / Lite</span>
+                <div className="v4-seg" role="radiogroup" aria-label="选择历史装配模式">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={sessionType === 'full'}
+                    className={`v4-seg-btn${sessionType === 'full' ? ' is-active' : ''}`}
+                    disabled={runtimeUncertain}
+                    onClick={() => onSessionTypeChange?.('full')}
+                  >
+                    Full
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={sessionType === 'lite'}
+                    className={`v4-seg-btn${sessionType === 'lite' ? ' is-active' : ''}`}
+                    disabled={runtimeUncertain}
+                    onClick={() => onSessionTypeChange?.('lite')}
+                  >
+                    Lite
+                  </button>
+                </div>
+              </div>
+
+              <div className="v4-hud-ctrl v4-hud-ctrl--cache">
+                <span className="v4-hud-ctrl-label">Cache</span>
+                <div className="v4-hud-cache-inline">
+                  <div className="v4-seg" role="radiogroup" aria-label="启用上下文缓存">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={cacheEnabled}
+                      className={`v4-seg-btn${cacheEnabled ? ' is-active' : ''}`}
+                      disabled={runtimeUncertain}
+                      onClick={() => onCacheEnabledChange?.(true)}
+                    >
+                      On
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={!cacheEnabled}
+                      className={`v4-seg-btn${!cacheEnabled ? ' is-active' : ''}`}
+                      disabled={runtimeUncertain}
+                      onClick={() => onCacheEnabledChange?.(false)}
+                    >
+                      Off
+                    </button>
+                  </div>
+
+                  <div className="v4-hud-cache-pill" role="status" aria-label="上下文缓存状态">
+                    <span
+                      className={`v4-hud-cache-remaining${
+                        cachePresentation?.state === 'active'
+                          ? ' is-active'
+                          : cachePresentation?.state === 'error'
+                            ? ' is-error'
+                            : ''
+                      }`}
+                      title={
+                        cachePresentation?.state === 'active'
+                          ? `远端缓存剩余 ${cacheRemainingText}${
+                              cachePresentation.cache.renewals !== null
+                                ? ` · 续期 ${cachePresentation.cache.renewals} 次`
+                                : ''
+                            }`
+                          : cacheRemainingText
+                      }
+                    >
+                      {cacheRemainingText}
+                    </span>
+                    <button
+                      type="button"
+                      className="v4-hud-cache-pill-release"
+                      disabled={!cacheReleaseEligible || cacheActionsDisabled}
+                      aria-label="释放上下文缓存"
+                      title={
+                        !cacheReleaseEligible
+                          ? '当前无活跃缓存或快照可释放'
+                          : cacheControl?.releasing
+                            ? '正在释放上下文缓存'
+                            : '释放上下文缓存'
+                      }
+                      onClick={() => cacheControl?.release()}
+                    >
+                      <Minus size={12} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {transportNotWired ? (
               <p className="app-muted">传输模式由运行时提供（待接线）。</p>
             ) : null}
+
+            {cacheControl ? (
+              <div className="v4-hud-cache-meta">
+                <button
+                  type="button"
+                  className="app-btn app-btn-ghost app-btn-xs"
+                  onClick={() => void cacheControl.refresh()}
+                  disabled={cacheControl.refreshing}
+                  title="重新读取缓存状态"
+                >
+                  <RefreshCw size={11} aria-hidden="true" />
+                  <span>{cacheControl.refreshing ? '刷新中…' : '刷新'}</span>
+                </button>
+                {cacheRenewEligible ? (
+                  <button
+                    type="button"
+                    className="app-btn app-btn-ghost app-btn-xs"
+                    onClick={cacheControl.renew}
+                    disabled={cacheActionsDisabled}
+                    title="为当前远端缓存续期"
+                  >
+                    {cacheControl.renewing ? '续期中…' : '续期'}
+                  </button>
+                ) : null}
+                {cacheControl.staleError ? (
+                  <span className="v4-cache-stale" role="status">状态刷新失败，显示上次确认状态</span>
+                ) : null}
+                {cacheControl.renewSuccess ? (
+                  <span className="v4-cache-ok" role="status">已续期</span>
+                ) : null}
+                {cacheControl.releaseSuccess ? (
+                  <span className="v4-cache-ok" role="status">已释放；后端可能异步重建快照</span>
+                ) : null}
+                {renewError && cachePresentation?.state === 'active' ? (
+                  <span className="v4-cache-error" role="alert">续期失败：{renewError.message}</span>
+                ) : null}
+                {releaseError ? (
+                  <span className="v4-cache-error" role="alert">释放失败：{releaseError.message}</span>
+                ) : null}
+                {cachePresentation?.state === 'error' ? (
+                  <span className="app-error-hint" role="alert">{cachePresentation.message}</span>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+
+          {/* ── Zone 3: Memory (extensible bank mount area) ── */}
+          <section className="v4-hud-group v4-hud-group--memory" aria-labelledby="v4-hud-memory-title">
+            <h3 id="v4-hud-memory-title" className="v4-hud-title">
+              Memory
+            </h3>
+            <div className="v4-hud-memory-slots">
+              {isG045 ? (
+                <label className="v4-switch v4-switch--row">
+                  <input
+                    type="checkbox"
+                    checked={memoryInjectionEnabled}
+                    onChange={() => onMemoryInjectionChange?.(!memoryInjectionEnabled)}
+                    disabled={runtimeUncertain}
+                    aria-label="启用私有记忆注入"
+                  />
+                  <span>
+                    {memoryInjectionEnabled
+                      ? '启用私有记忆注入（每轮随请求发送）'
+                      : '关闭私有记忆注入（每轮随请求发送）'}
+                  </span>
+                </label>
+              ) : (
+                <p className="app-muted">当前 Agent 未挂载私有记忆库</p>
+              )}
+            </div>
+          </section>
+
+          {/* ── Zone 4: Toys (extensible ambient / interactive modules) ── */}
+          <section className="v4-hud-group v4-hud-group--toys" aria-labelledby="v4-hud-toys-title">
+            <h3 id="v4-hud-toys-title" className="v4-hud-title">
+              Toys
+            </h3>
+            <div className="v4-hud-toy-row">
+              <span className="v4-hud-toy-label">呼吸灯</span>
+              <div className="v4-hud-toy-control">
+                {aura ? (
+                  <AuraPicker
+                    selectedId={aura.selectedId}
+                    palettes={aura.palettes}
+                    onSelect={aura.select}
+                    onSaveNew={aura.saveNew}
+                    onUpdate={aura.update}
+                    onDelete={aura.remove}
+                    theme={theme}
+                    onStorageWarning={warn}
+                  />
+                ) : (
+                  <p className="app-muted">氛围状态正在初始化。</p>
+                )}
+              </div>
+            </div>
+
+            <div className="v4-hud-toy-row">
+              <label className="v4-hud-toy-label" htmlFor="v4-hud-composer-placeholder">
+                占位符
+              </label>
+              <div className="v4-hud-toy-control v4-hud-placeholder-row">
+                <input
+                  id="v4-hud-composer-placeholder"
+                  type="text"
+                  className="app-input v4-hud-placeholder-input"
+                  value={customPlaceholder}
+                  maxLength={COMPOSER_PLACEHOLDER_MAX_LEN}
+                  placeholder={DEFAULT_COMPOSER_PLACEHOLDER}
+                  onChange={(e) => setPlaceholder(e.target.value)}
+                  onBlur={(e) => commitPlaceholder(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitPlaceholder(e.currentTarget.value);
+                    }
+                  }}
+                />
+                {customPlaceholder.trim() ? (
+                  <button
+                    type="button"
+                    className="app-btn app-btn-ghost app-btn-xs"
+                    onClick={resetPlaceholder}
+                  >
+                    重置
+                  </button>
+                ) : null}
+              </div>
+            </div>
           </section>
 
           {telemetry && telemetry.totals.acceptedRuns > 0 ? (
-            <section className="v4-hud-group" aria-labelledby="v4-hud-telemetry-title">
-              <h3 id="v4-hud-telemetry-title" className="v4-hud-title">
-                本页用量观测
-              </h3>
+            <section className="v4-hud-telemetry-foot" aria-label="本页用量观测">
               <p className="app-muted">
                 本次页面访问已收到 {telemetry.totals.acceptedRuns} 次运行用量上报；这不代表所有已接受请求。
               </p>
-              {telemetry.lastTurn ? (
-                <p className="app-muted">
-                  最近上报：输入 {telemetry.lastTurn.inputChars ?? 0} · 输出 {telemetry.lastTurn.outputChars ?? 0} · 工具 {telemetry.lastTurn.toolCalls ?? 0}
-                </p>
-              ) : null}
               <p className="app-muted">
-                本页上报合计：输入 {telemetry.totals.inputChars} · 输出 {telemetry.totals.outputChars} · 工具 {telemetry.totals.toolCalls} · 缓存输入 {telemetry.totals.cachedInputChars}
+                合计：输入 {telemetry.totals.inputChars} · 输出 {telemetry.totals.outputChars} · 工具 {telemetry.totals.toolCalls} · 缓存输入 {telemetry.totals.cachedInputChars}
               </p>
             </section>
           ) : null}
-
-          {/* ── 缓存与历史 ── */}
-          <section className="v4-hud-group" aria-labelledby="v4-hud-cache-title">
-            <h3 id="v4-hud-cache-title" className="v4-hud-title">
-              缓存与历史
-            </h3>
-            {cacheControl ? (
-              <ContextCacheControl
-                cacheControl={cacheControl}
-                runtimeUncertain={runtimeUncertain}
-                cacheEnabled={cacheEnabled}
-                onCacheEnabledChange={onCacheEnabledChange ?? (() => undefined)}
-                onStorageWarning={warn}
-              />
-            ) : (
-              <p className="app-muted"><span>上下文缓存</span><span>待页面初始化。</span></p>
-            )}
-            <label className="v4-hud-field">
-              <span>历史装配</span>
-              <select
-                className="app-input"
-                value={sessionType}
-                onChange={(e) => onSessionTypeChange?.(e.target.value as 'full' | 'lite')}
-                disabled={runtimeUncertain}
-                aria-label="选择历史装配模式"
-              >
-                <option value="lite">精简（lite）</option>
-                <option value="full">完整（full）</option>
-              </select>
-            </label>
-          </section>
-
-          {/* ── 私有记忆（g045 only） ── */}
-          {isG045 ? (
-            <section className="v4-hud-group" aria-labelledby="v4-hud-memory-title">
-              <h3 id="v4-hud-memory-title" className="v4-hud-title">
-                私有记忆
-              </h3>
-              <label className="v4-switch v4-switch--row">
-                <input
-                  type="checkbox"
-                  checked={memoryInjectionEnabled}
-                  onChange={() => onMemoryInjectionChange?.(!memoryInjectionEnabled)}
-                  disabled={runtimeUncertain}
-                  aria-label="启用私有记忆注入"
-                />
-                <span>
-                  {memoryInjectionEnabled ? '启用记忆注入（每轮随请求发送）' : '关闭记忆注入（每轮随请求发送）'}
-                </span>
-              </label>
-            </section>
-          ) : null}
-
-          {/* ── 氛围 ── */}
-          <section className="v4-hud-group" aria-labelledby="v4-hud-aura-title">
-            <h3 id="v4-hud-aura-title" className="v4-hud-title">
-              氛围
-            </h3>
-            {aura ? (
-              <AuraPicker
-                selectedId={aura.selectedId}
-                palettes={aura.palettes}
-                onSelect={aura.select}
-                onSaveNew={aura.saveNew}
-                onUpdate={aura.update}
-                onDelete={aura.remove}
-                theme={theme}
-                onStorageWarning={warn}
-              />
-            ) : (
-              <p className="app-muted">氛围状态正在初始化。</p>
-            )}
-          </section>
         </div>
       </section>
     </div>

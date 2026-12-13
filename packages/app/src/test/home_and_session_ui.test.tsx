@@ -68,12 +68,14 @@ describe('Home whiteboard page', () => {
       },
     ]);
 
-    renderApp(['/home']);
+    renderApp(['/']);
 
     const nameTrigger = await screen.findByRole('button', { name: /Alicia/ });
     fireEvent.click(nameTrigger);
     expect(screen.getByRole('menuitem', { name: '账号 / Profile' })).toHaveAttribute('href', '/account');
     expect(screen.getByRole('menuitem', { name: '设置中心' })).toHaveAttribute('href', '/settings/keys');
+
+    expect(screen.getByRole('link', { name: '全部会话' })).toHaveAttribute('href', '/chat');
 
     const recentList = await screen.findByRole('list', { name: '最近四个活跃会话' });
     expect(within(recentList).getAllByRole('link')).toHaveLength(4);
@@ -319,7 +321,7 @@ describe('In-conversation SessionSettingTag (#122)', () => {
     expect(textarea).toHaveValue('远端最新设定');
   });
 
-  it('supports pulling the tag downward to unroll and pushing upward to roll back up', async () => {
+  it('toggles the header Session Prompt sheet via click and shows active stamp state', async () => {
     window.localStorage.clear();
     installFetch([
       { test: '/api/agents/presets/', handler: () => jsonResponse([AGENT_PRESET]) },
@@ -330,19 +332,12 @@ describe('In-conversation SessionSettingTag (#122)', () => {
 
     renderApp(['/chat/187']);
     const tagBtn = await screen.findByRole('button', { name: '打开会话设定' });
+    expect(tagBtn.getAttribute('data-stamp-state')).toBe('active');
 
-    // Pull down across threshold -> unrolls dialog
-    fireEvent.pointerDown(tagBtn, { pointerId: 1, button: 0, pointerType: 'mouse', clientY: 100 });
-    fireEvent.pointerMove(tagBtn, { pointerId: 1, clientY: 132 });
-    fireEvent.pointerUp(tagBtn, { pointerId: 1, clientY: 132 });
-
+    fireEvent.click(tagBtn);
     expect(await screen.findByRole('dialog', { name: '会话设定' })).toBeTruthy();
 
-    // Push upward across threshold -> rolls back up and unmounts dialog
-    fireEvent.pointerDown(tagBtn, { pointerId: 2, button: 0, pointerType: 'mouse', clientY: 400 });
-    fireEvent.pointerMove(tagBtn, { pointerId: 2, clientY: 368 });
-    fireEvent.pointerUp(tagBtn, { pointerId: 2, clientY: 368 });
-
+    fireEvent.click(screen.getByRole('button', { name: '关闭会话设定' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '会话设定' })).toBeNull());
   });
 });

@@ -187,6 +187,14 @@ describe('sticky-note board', () => {
     renderApp(['/chat/60']);
 
     const board = await screen.findByRole('complementary', { name: '会话便签' });
+    const foldedNotes = board.querySelectorAll('.app-itag-note');
+    expect([...foldedNotes].map((n) => n.getAttribute('data-pin-folded'))).toEqual(['true', 'true']);
+    expect([...foldedNotes].map((n) => n.querySelector('.app-itag-note-fold-preview')?.textContent)).toEqual(['周五交稿', '带伞']);
+
+    // Expand both persisted pins on click
+    fireEvent.click(within(board).getByRole('button', { name: '展开便签：周五交稿' }));
+    fireEvent.click(within(board).getByRole('button', { name: '展开便签：带伞' }));
+
     const notes = board.querySelectorAll('.app-itag-note');
     expect([...notes].map((n) => n.querySelector('.app-itag-note-body')?.textContent)).toEqual(['周五交稿', '带伞']);
     expect(within(notes[0] as HTMLElement).getByText('Ecki')).toBeInTheDocument();
@@ -330,7 +338,7 @@ describe('sticky-note board — out-of-band arrival reconciliation (CP2-F01)', (
     document.dispatchEvent(new Event('visibilitychange'));
 
     const board = await screen.findByRole('complementary', { name: '会话便签' });
-    expect([...board.querySelectorAll('.app-itag-note-body')].map((n) => n.textContent)).toEqual(['周五交稿', '带伞']);
+    expect([...board.querySelectorAll('.app-itag-note-fold-preview')].map((n) => n.textContent)).toEqual(['周五交稿', '带伞']);
     expect(windowReads).toBeGreaterThan(windowBefore);
     expect(detailReads).toBeGreaterThan(detailBefore);
     await screen.findByText('好的');

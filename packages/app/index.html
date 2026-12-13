@@ -17,11 +17,18 @@
           var themePack = localStorage.getItem('exo_theme_pack');
           if (themePack) {
             document.documentElement.setAttribute('data-theme-pack', themePack);
+            if (themePack === 'naturalist') {
+              theme = 'light';
+              document.documentElement.setAttribute('data-theme', 'light');
+            }
           }
 
           var metaTheme = document.querySelector('meta[name="theme-color"]');
           if (metaTheme) {
-            metaTheme.setAttribute('content', theme === 'light' ? '#f8f9fb' : '#0a0a0c');
+            metaTheme.setAttribute(
+              'content',
+              themePack === 'naturalist' ? '#f7f0de' : (theme === 'light' ? '#f8f9fb' : '#0a0a0c')
+            );
           }
 
           var validFonts = ['sarasa', 'wenkai', 'maple'];

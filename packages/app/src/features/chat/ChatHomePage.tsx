@@ -9,14 +9,17 @@ import { conversationEntryState } from './backTarget';
 import { CreateConversationDialog } from './CreateConversationDialog';
 import { MoreMenu } from '../../shell/PrimaryNavigation';
 import { useDocumentTitle } from '../../shared/useDocumentTitle';
+import { ThemeSlotIcon } from '../../themes/ThemeSlotIcon';
+import { useThemePack } from '../../themes/useThemePack';
 
 /**
- * V4 Chat Home — the package root.
- * P1A scope: Recent ordinary Conversations + the canonical create action.
- * No search, no Agent/Project Hub aggregation (those belong to P2).
+ * V4 Chat Home / Chat List (/chat).
+ * Uses the unified corner-notch header skeleton: clean left side (visually hidden
+ * heading, no button) and a top-right corner New Chat button.
  */
 export function ChatHomePage() {
   useDocumentTitle('Chat');
+  const activePack = useThemePack();
   const [dialogOpen, setDialogOpen] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -24,7 +27,7 @@ export function ChatHomePage() {
   const handleCreated = (result: CreateConversationResult) => {
     setDialogOpen(false);
     // Canonical conversation_id is contract-required (P1A-B0); navigate once.
-    navigate(`/chat/${result.conversationId}`, { state: conversationEntryState('/', 'Chat Home') });
+    navigate(`/chat/${result.conversationId}`, { state: conversationEntryState('/chat', 'Chat Home') });
   };
 
   const openCreate = () => setDialogOpen(true);
@@ -35,18 +38,33 @@ export function ChatHomePage() {
 
   return (
     <div className="app-page">
-      <header className="app-topbar">
-        <div className="app-topbar-title">
-          <h1 className="app-h1">Chat</h1>
-          <span className="app-topbar-sub">最近会话</span>
-        </div>
-        <div className="app-topbar-actions">
-          <button type="button" className="app-btn app-btn-sm" onClick={openCreate}>
-            <Plus size={15} aria-hidden="true" />
-            新建会话
-          </button>
+      <header
+        className={`app-topbar app-topbar--chat-home${activePack.assets?.headerBanner ? ' app-topbar--has-banner' : ''}`}
+      >
+        {activePack.assets?.headerBanner ? (
+          <div className="app-topbar-banner" aria-hidden="true">
+            <img src={activePack.assets.headerBanner} alt="" className="app-topbar-banner-img" />
+          </div>
+        ) : null}
+
+        <h1 className="app-sr-only">Chat</h1>
+
+        <div className="app-topbar-chat-home-actions">
           {/* X1 mobile: avatar/More lives in the page top bar; desktop keeps it in the sidebar. */}
           <MoreMenu className="app-more--top" />
+          <button
+            type="button"
+            className="app-icon-btn app-topbar-new-chat-btn"
+            onClick={openCreate}
+            aria-label="新建会话"
+            title="新建会话"
+          >
+            <ThemeSlotIcon
+              slot="newChat"
+              size={22}
+              fallback={<Plus size={18} aria-hidden="true" />}
+            />
+          </button>
         </div>
       </header>
       <RecentConversationList onRequestCreate={openCreate} />

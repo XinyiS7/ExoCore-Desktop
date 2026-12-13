@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type AnchorHTMLAttributes, type ReactNode } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy } from 'lucide-react';
+import { ThemeSlotIcon } from '../../themes/ThemeSlotIcon';
+import { TopLevelObservationCase } from './ObservationCase';
 import ReactMarkdown, { defaultUrlTransform, type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -141,18 +143,31 @@ function MermaidDiagram({ code }: { code: string }) {
 // Note: the optional copy action is intentionally absent in P1A (razor route,
 // C1A-R1-05): no clipboard API surface, hence no silent-failure channel.
 
+const FOLD_LINE_THRESHOLD = 8;
+
+function countCodeLines(code: string): number {
+  if (!code) return 0;
+  return code.replace(/\n$/, '').split('\n').length;
+}
+
 function CodeBlock({
   lang,
   code,
   codeClassName,
+  streaming = false,
   children,
 }: {
   lang: string;
   code: string;
   codeClassName?: string;
+  streaming?: boolean;
   children?: ReactNode;
 }) {
+  const lineCount = countCodeLines(code);
+  const foldable = lang !== 'mermaid' && lineCount > FOLD_LINE_THRESHOLD;
   const [copied, setCopied] = useState(false);
+  const [userToggled, setUserToggled] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(() => foldable && !streaming);
   const copyTimeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -160,6 +175,17 @@ function CodeBlock({
       if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
     };
   }, []);
+
+  // Keep streaming code blocks open while generating, then auto-fold long
+  // blocks once settled unless the reader explicitly toggled it.
+  useEffect(() => {
+    if (userToggled) return;
+    if (streaming) {
+      setCollapsed(false);
+    } else if (foldable) {
+      setCollapsed(true);
+    }
+  }, [streaming, foldable, userToggled]);
 
   const handleCopy = async () => {
     if (!code) return;
@@ -171,6 +197,11 @@ function CodeBlock({
     } catch {
       // Graceful fallback: silently ignore or let user select text manually
     }
+  };
+
+  const handleToggleFold = () => {
+    setUserToggled(true);
+    setCollapsed((prev) => !prev);
   };
 
   if (lang === 'mermaid') {
@@ -194,9 +225,36 @@ function CodeBlock({
     );
   }
   return (
-    <div className="app-code-wrap">
+    <div
+      className={`app-code-wrap${foldable ? ' app-code-wrap--foldable' : ''}${collapsed ? ' app-code-wrap--folded' : ''}`}
+      data-folded={collapsed ? 'true' : 'false'}
+    >
       <div className="app-code-head">
-        <span className="app-code-lang">{lang || 'code'}</span>
+        {foldable ? (
+          <button
+            type="button"
+            className="app-code-fold-btn"
+            onClick={handleToggleFold}
+            aria-expanded={!collapsed}
+          >
+            <ThemeSlotIcon
+              slot={collapsed ? 'folioExpand' : 'folioCollapse'}
+              size={13}
+              fallback={
+                collapsed ? (
+                  <ChevronRight size={13} aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={13} aria-hidden="true" />
+                )
+              }
+            />
+            <span className="app-code-lang">{lang || 'code'}</span>
+            <span className="app-code-lines">({lineCount} lines)</span>
+            <span className="app-code-fold-hint">{collapsed ? '展开' : '收起'}</span>
+          </button>
+        ) : (
+          <span className="app-code-lang">{lang || 'code'}</span>
+        )}
         <button
           type="button"
           className="app-code-copy-btn"
@@ -208,9 +266,11 @@ function CodeBlock({
           <span>{copied ? '已复制' : '复制'}</span>
         </button>
       </div>
-      <pre className="app-code-block">
-        <code className={codeClassName || undefined}>{children ?? code}</code>
-      </pre>
+      {!collapsed ? (
+        <pre className="app-code-block">
+          <code className={codeClassName || undefined}>{children ?? code}</code>
+        </pre>
+      ) : null}
     </div>
   );
 }
@@ -348,10 +408,45 @@ export function MessageContent({
     };
     return {
       ...MD_COMPONENTS,
+      pre({ children }) {
+        const codeChild = (Array.isArray(children) ? children : [children]).find(
+          (child) => typeof child === 'object' && child !== null && 'props' in child,
+        ) as { props?: { className?: string; children?: ReactNode } } | undefined;
+        if (codeChild?.props) {
+          const className = codeChild.props.className ?? '';
+          const lang =
+            className
+              .split(' ')
+              .find((token) => token.startsWith('language-'))
+              ?.replace('language-', '') ?? '';
+          return (
+            <CodeBlock
+              lang={lang}
+              code={extractText(codeChild.props.children)}
+              codeClassName={className}
+              streaming={streaming}
+            >
+              {codeChild.props.children}
+            </CodeBlock>
+          );
+        }
+        return <pre className="app-code-block">{children}</pre>;
+      },
       div({ node: _node, children, ...rest }) {
         const ref = (rest as Record<string, unknown>)['data-itag-ref'];
         if (ref !== undefined) return tagAt(ref);
-        return <div {...rest}>{children}</div>;
+        const divEl = <div {...rest}>{children}</div>;
+        if (rest.style !== undefined) {
+          return <TopLevelObservationCase kind="html">{divEl}</TopLevelObservationCase>;
+        }
+        return divEl;
+      },
+      figure({ node: _node, children, ...rest }) {
+        return (
+          <TopLevelObservationCase kind="html">
+            <figure {...rest}>{children}</figure>
+          </TopLevelObservationCase>
+        );
       },
       span({ node: _node, children, ...rest }) {
         const ref = (rest as Record<string, unknown>)['data-itag-ref'];

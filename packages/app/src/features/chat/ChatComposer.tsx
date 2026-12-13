@@ -8,7 +8,10 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from 'react';
-import { Dices, FilePlus2, ImagePlus, Mic, MicOff, PackageOpen, Send, Snowflake, Square, X } from 'lucide-react';
+import { Dices, FilePlus2, Mic, MicOff, PackageOpen, Paperclip, Send, Snowflake, Square, X } from 'lucide-react';
+import { ThemeSlotIcon } from '../../themes/ThemeSlotIcon';
+import { ComposerSplitTrigger, type ComposerSecondaryItem } from './ComposerSplitTrigger';
+import { useComposerPlaceholder } from './composerPlaceholder';
 import type {
   ChatTurnInput,
   ConversationDispatchSettings,
@@ -136,6 +139,8 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const [text, setText] = useState('');
   const [caret, setCaret] = useState(0);
+  const [composerFocused, setComposerFocused] = useState(false);
+  const { effectivePlaceholder } = useComposerPlaceholder({ hydrate: true });
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [autocompleteDismissed, setAutocompleteDismissed] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -283,16 +288,22 @@ export function ChatComposer({
     stashedSubmissionRef.current = null;
   }, [restoredTurn, conversationId]);
 
+  const composerExpanded = composerFocused || text.length > 0 || Boolean(editingTarget);
+
   const adjustTextareaHeight = useCallback(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 24), 200)}px`;
-  }, []);
+    if (!composerExpanded || text.length === 0) {
+      el.style.height = '26px';
+      return;
+    }
+    el.style.height = '0px';
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 26), 200)}px`;
+  }, [composerExpanded, text]);
 
   useEffect(() => {
     adjustTextareaHeight();
-  }, [text, adjustTextareaHeight]);
+  }, [adjustTextareaHeight]);
 
   const refreshAttachments = attachmentManager.refresh;
   useEffect(() => {
@@ -644,15 +655,16 @@ export function ChatComposer({
       ) : null}
 
       <div className="app-composer">
-        <ComposeCollectionCards
-          cards={collectionCards}
-          overflowed={collection?.overflowed}
-          editing={Boolean(editingTarget)}
-          disabled={busy || runActive}
-          onRemove={(itemId) => collection?.removeCard(itemId)}
-        />
+        <div className="app-composer-dock">
+          <ComposeCollectionCards
+            cards={collectionCards}
+            overflowed={collection?.overflowed}
+            editing={Boolean(editingTarget)}
+            disabled={busy || runActive}
+            onRemove={(itemId) => collection?.removeCard(itemId)}
+          />
 
-        {/* P1C: compose attachment strip (uploading/ok/ok_degraded/failed) */}
+          {/* P1C: compose attachment strip (uploading/ok/ok_degraded/failed) */}
         <ComposeAttachmentList
           entries={compose.entries}
           onRemove={compose.removeEntry}
@@ -740,235 +752,271 @@ export function ChatComposer({
           </div>
         ) : null}
 
-        <div className="app-composer-input-wrap">
-          <textarea
-            ref={textareaRef}
-            className="app-composer-input"
-            value={text}
-            onChange={(e) => {
-              handleChange(e.target.value);
-              setCaret(e.target.selectionStart);
-              setAutocompleteDismissed(false);
-            }}
-            onClick={(e) => {
-              setCaret(e.currentTarget.selectionStart);
-              setAutocompleteDismissed(false);
-            }}
-            onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
-            onKeyDown={handleKeyDown}
-            onPaste={handlePaste}
-            onCompositionStart={() => {
-              isComposingRef.current = true;
-            }}
-            onCompositionEnd={(e) => {
-              isComposingRef.current = false;
-              setCaret(e.currentTarget.selectionStart);
-            }}
-            placeholder={editingTarget ? '修改消息内容…' : '输入消息… (Enter 换行, Shift+Enter 发送)'}
-            rows={1}
-            disabled={status === 'stopping'}
-            aria-label="消息输入框"
-            aria-autocomplete="list"
-            aria-controls={atQuery !== null ? 'app-project-ref-options' : undefined}
-            aria-expanded={atQuery !== null && suggestions.length > 0}
-          />
-          {atQuery !== null ? (
-            <div id="app-project-ref-options" className="app-project-ref-options" role="listbox" aria-label="项目文件建议">
-              {projectTree.rootPending ? (
-                <span className="app-muted">正在读取项目文件…</span>
-              ) : projectTree.rootError ? (
-                <button type="button" className="app-link-btn" onClick={() => void projectTree.refetchRoot()}>
-                  项目文件读取失败，重试
-                </button>
-              ) : suggestions.length === 0 ? (
-                <span className="app-muted">没有匹配的工作目录文件</span>
-              ) : (
-                suggestions.map((path, index) => (
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={index === activeSuggestion}
-                    className={index === activeSuggestion ? 'is-active' : ''}
-                    key={path}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => selectSuggestion(path)}
-                  >
-                    {path}
-                  </button>
-                ))
-              )}
-            </div>
-          ) : null}
-        </div>
-
-        <div className="app-composer-toolbar">
-          <div className="app-composer-attach-tools">
-            <input
-              ref={imageInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              aria-hidden="true"
-              tabIndex={-1}
-              onChange={(e) => pickFiles(imageInputRef.current, e.target.files)}
-            />
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              hidden
-              aria-hidden="true"
-              tabIndex={-1}
-              onChange={(e) => pickFiles(fileInputRef.current, e.target.files)}
-            />
-            <button
-              type="button"
-              className="app-btn app-btn-ghost app-btn-sm app-composer-tool-btn"
-              onClick={() => imageInputRef.current?.click()}
-              disabled={attachmentInputDisabled}
-              title="选择图片附件"
-              aria-label="选择图片附件"
-            >
-              <ImagePlus size={14} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="app-btn app-btn-ghost app-btn-sm app-composer-tool-btn"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={attachmentInputDisabled}
-              title="选择文件附件"
-              aria-label="选择文件附件"
-            >
-              <FilePlus2 size={14} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className={`app-btn app-btn-ghost app-btn-sm app-composer-tool-btn${recorder.status === 'recording' ? ' app-composer-mic--recording' : ''}`}
-              onClick={recordToggle}
-              disabled={micDisabled || audioRecovery.uploading || attachmentManager.deletePending}
-              title={
-                recorder.status === 'recording'
-                  ? '停止录音'
-                  : audioSupported
-                    ? '开始录音'
-                    : (audioTargetText ?? '当前目标不支持录音')
-              }
-              aria-label={recorder.status === 'recording' ? '停止录音' : '开始录音'}
-            >
-              {recorder.status === 'recording' ? <Square size={13} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}
-            </button>
-            {toys ? (
-              <button
-                ref={toyToggleRef}
-                type="button"
-                className={`app-btn app-btn-ghost app-btn-sm app-composer-tool-btn app-toy-drawer-toggle${
-                  toys.drawerOpen ? ' is-active' : ''
-                }`}
-                onClick={() => toys.setDrawerOpen((v) => !v)}
-                disabled={toyDisabled}
-                aria-expanded={toys.drawerOpen}
-                aria-label="游乐小抽屉"
-                title={
-                  editingTarget
-                    ? '编辑历史消息期间不可使用游乐小抽屉'
-                    : textOnly
-                      ? '禁言或暂存期间仅可发送纯文字'
-                      : '游乐小抽屉（骰盘 / 便利贴）'
-                }
-              >
-                <PackageOpen size={14} aria-hidden="true" />
-                {toys.totalPendingToyCount > 0 ? (
-                  <span className="app-toy-toggle-badge">{toys.totalPendingToyCount}</span>
-                ) : null}
-              </button>
-            ) : null}
-          </div>
-
           {dispatchSettings === null ? (
             <span className="app-audio-target-note" role="status">
               {targetNotice ?? '当前模型或端点尚未就绪'}
             </span>
           ) : null}
+        </div>
 
-          <div className="app-composer-actions">
-            {!editingTarget && hasSendableAttachments ? (
-              <button
-                type="button"
-                className="app-btn app-composer-force"
-                onClick={() => void handleSubmit(true)}
-                disabled={
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(e) => pickFiles(imageInputRef.current, e.target.files)}
+        />
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          hidden
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(e) => pickFiles(fileInputRef.current, e.target.files)}
+        />
+
+        <div
+          className="app-composer-line"
+          data-composer-state={composerExpanded ? 'expanded' : 'resting'}
+          onFocus={() => setComposerFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setComposerFocused(false);
+            }
+          }}
+        >
+          <ComposerSplitTrigger
+            side="left"
+            primaryButtonRef={toyToggleRef}
+            primaryAriaLabel="选择图片附件"
+            primaryTitle="单击上传图片 · 长按上滑或右键展开文件与游乐抽屉"
+            primaryDisabled={attachmentInputDisabled}
+            primaryBadge={toys?.totalPendingToyCount}
+            primaryIcon={
+              <ThemeSlotIcon
+                slot="attach"
+                size={16}
+                fallback={<Paperclip size={16} aria-hidden="true" />}
+              />
+            }
+            onPrimaryClick={() => imageInputRef.current?.click()}
+            menuAriaLabel="附件与工具菜单"
+            caretAriaLabel="展开更多附件与游乐抽屉"
+            items={(() => {
+              const list: ComposerSecondaryItem[] = [
+                {
+                  id: 'file',
+                  label: '选择文件',
+                  ariaLabel: '选择文件附件',
+                  title: '选择文件附件',
+                  icon: <FilePlus2 size={14} />,
+                  disabled: attachmentInputDisabled,
+                  onSelect: () => fileInputRef.current?.click(),
+                },
+              ];
+              if (toys) {
+                list.push({
+                  id: 'toys',
+                  label: '游乐小抽屉',
+                  ariaLabel: '游乐小抽屉',
+                  title: editingTarget
+                    ? '编辑历史消息期间不可使用游乐小抽屉'
+                    : textOnly
+                      ? '禁言或暂存期间仅可发送纯文字'
+                      : '游乐小抽屉（骰盘 / 便利贴）',
+                  icon: <PackageOpen size={14} />,
+                  badge: toys.totalPendingToyCount,
+                  disabled: toyDisabled,
+                  active: toys.drawerOpen,
+                  onSelect: () => toys.setDrawerOpen((v) => !v),
+                });
+              }
+              return list;
+            })()}
+          />
+
+          <div className="app-composer-input-wrap">
+            <textarea
+              ref={textareaRef}
+              className="app-composer-input"
+              value={text}
+              onChange={(e) => {
+                handleChange(e.target.value);
+                setCaret(e.target.selectionStart);
+                setAutocompleteDismissed(false);
+              }}
+              onClick={(e) => {
+                setCaret(e.currentTarget.selectionStart);
+                setAutocompleteDismissed(false);
+              }}
+              onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              onCompositionStart={() => {
+                isComposingRef.current = true;
+              }}
+              onCompositionEnd={(e) => {
+                isComposingRef.current = false;
+                setCaret(e.currentTarget.selectionStart);
+              }}
+              placeholder={editingTarget ? '修改消息内容…' : effectivePlaceholder}
+              rows={1}
+              disabled={status === 'stopping'}
+              aria-label="消息输入框"
+              aria-autocomplete="list"
+              aria-controls={atQuery !== null ? 'app-project-ref-options' : undefined}
+              aria-expanded={atQuery !== null && suggestions.length > 0}
+            />
+            {atQuery !== null ? (
+              <div id="app-project-ref-options" className="app-project-ref-options" role="listbox" aria-label="项目文件建议">
+                {projectTree.rootPending ? (
+                  <span className="app-muted">正在读取项目文件…</span>
+                ) : projectTree.rootError ? (
+                  <button type="button" className="app-link-btn" onClick={() => void projectTree.refetchRoot()}>
+                    项目文件读取失败，重试
+                  </button>
+                ) : suggestions.length === 0 ? (
+                  <span className="app-muted">没有匹配的工作目录文件</span>
+                ) : (
+                  suggestions.map((path, index) => (
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={index === activeSuggestion}
+                      className={index === activeSuggestion ? 'is-active' : ''}
+                      key={path}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => selectSuggestion(path)}
+                    >
+                      {path}
+                    </button>
+                  ))
+                )}
+              </div>
+            ) : null}
+          </div>
+
+          <ComposerSplitTrigger
+            side="right"
+            overrideButton={
+              runActive
+                ? {
+                    className: 'app-btn app-btn-danger app-btn-sm app-composer-stop-btn',
+                    ariaLabel: '停止生成',
+                    title: status === 'stopping' ? '正在停止…' : '停止生成',
+                    disabled: status === 'stopping',
+                    onClick: onStop,
+                    content: (
+                      <>
+                        <ThemeSlotIcon
+                          slot="stop"
+                          size={13}
+                          fallback={<Square size={13} aria-hidden="true" />}
+                        />
+                        <span>{status === 'stopping' ? '…' : '停止'}</span>
+                      </>
+                    ),
+                  }
+                : null
+            }
+            primaryClassName="app-composer-send-btn"
+            primaryAriaLabel={editingTarget ? '确认修改并发送' : '发送消息'}
+            primaryTitle={
+              stagingBlocksSend
+                ? (stagingBlockedReason ?? undefined)
+                : dispatchSettings === null
+                  ? (targetNotice ?? '请先选择可用的模型与端点')
+                  : compose.anyUploading || audioRecovery.uploading
+                    ? '附件上传中，请稍候'
+                    : attachmentManager.deletePending
+                      ? '附件删除进行中，请稍候'
+                      : !editingTarget && hasRejectedCollectionCard
+                        ? '先移除发送失败的藏品卡'
+                        : !editingTarget && collectionBlockedByAudio
+                          ? '录音不能和藏品卡一起发送'
+                          : editingTarget
+                            ? '确认修改并发送'
+                            : '单击发送 · 长按上滑或右键展开语音与 Force Cache'
+            }
+            primaryDisabled={
+              busy ||
+              stagingBlocksSend ||
+              dispatchSettings === null ||
+              compose.anyUploading ||
+              attachmentManager.deletePending ||
+              audioRecovery.uploading ||
+              (editingTarget
+                ? text.trim().length === 0
+                : hasRejectedCollectionCard ||
+                  collectionBlockedByAudio ||
+                  (text.trim().length === 0 &&
+                    compose.successfulIds.length === 0 &&
+                    collectionCards.length === 0 &&
+                    recorder.status !== 'recorded' &&
+                    !hasSendableToys))
+            }
+            primaryIcon={
+              <ThemeSlotIcon
+                slot="send"
+                size={16}
+                fallback={<Send size={16} aria-hidden="true" />}
+              />
+            }
+            onPrimaryClick={() => void handleSubmit()}
+            menuAriaLabel="发送与语音菜单"
+            caretAriaLabel="展开语音输入与 Force Cache"
+            items={[
+              {
+                id: 'voice',
+                label: recorder.status === 'recording' ? '停止录音' : '语音输入',
+                ariaLabel: recorder.status === 'recording' ? '停止录音' : '开始录音',
+                title:
+                  recorder.status === 'recording'
+                    ? '停止录音'
+                    : audioSupported
+                      ? '开始录音'
+                      : (audioTargetText ?? '当前目标不支持录音'),
+                icon:
+                  recorder.status === 'recording' ? (
+                    <Square size={13} />
+                  ) : (
+                    <Mic size={14} />
+                  ),
+                active: recorder.status === 'recording',
+                disabled:
+                  micDisabled ||
+                  audioRecovery.uploading ||
+                  attachmentManager.deletePending,
+                onSelect: recordToggle,
+              },
+              {
+                id: 'force-cache',
+                label: 'Force Cache 发送',
+                ariaLabel: '生成Cache并发送',
+                title:
+                  editingTarget
+                    ? '编辑历史消息期间不可使用 Force Cache'
+                    : !hasSendableAttachments
+                      ? '需先附带图片/文件或录音后可使用 Force Cache (Ctrl+Shift+Enter)'
+                      : '生成Cache并发送 (Ctrl+Shift+Enter)',
+                icon: <Snowflake size={14} />,
+                disabled:
+                  Boolean(editingTarget) ||
+                  !hasSendableAttachments ||
                   busy ||
                   textOnly ||
                   dispatchSettings === null ||
                   compose.anyUploading ||
                   attachmentManager.deletePending ||
-                  audioRecovery.uploading
-                }
-                title="生成Cache并发送 (Ctrl+Shift+Enter)"
-                aria-label="生成Cache并发送"
-              >
-                <Snowflake size={14} aria-hidden="true" />
-              </button>
-            ) : null}
-            {runActive ? (
-              <button
-                type="button"
-                className="app-btn app-btn-danger app-btn-sm"
-                onClick={onStop}
-                disabled={status === 'stopping'}
-                title="停止生成"
-                aria-label="停止生成"
-              >
-                <Square size={14} aria-hidden="true" />
-                {status === 'stopping' ? '正在停止…' : '停止'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="app-btn app-btn-primary app-btn-sm"
-                onClick={() => void handleSubmit()}
-                disabled={
-                  busy ||
-                  stagingBlocksSend ||
-                  dispatchSettings === null ||
-                  compose.anyUploading ||
-                  attachmentManager.deletePending ||
-                  audioRecovery.uploading ||
-                  (editingTarget
-                    ? text.trim().length === 0
-                    : hasRejectedCollectionCard ||
-                      collectionBlockedByAudio ||
-                      (text.trim().length === 0 &&
-                        compose.successfulIds.length === 0 &&
-                        collectionCards.length === 0 &&
-                        recorder.status !== 'recorded' &&
-                        !hasSendableToys))
-                }
-                title={
-                  stagingBlocksSend
-                    ? (stagingBlockedReason ?? undefined)
-                    : dispatchSettings === null
-                    ? (targetNotice ?? '请先选择可用的模型与端点')
-                    : compose.anyUploading || audioRecovery.uploading
-                      ? '附件上传中，请稍候'
-                    : attachmentManager.deletePending
-                      ? '附件删除进行中，请稍候'
-                    : !editingTarget && hasRejectedCollectionCard
-                      ? '先移除发送失败的藏品卡'
-                    : !editingTarget && collectionBlockedByAudio
-                      ? '录音不能和藏品卡一起发送'
-                      : editingTarget
-                        ? '确认修改并发送'
-                        : '发送消息'
-                }
-                aria-label={editingTarget ? '确认修改并发送' : '发送消息'}
-              >
-                <Send size={14} aria-hidden="true" />
-                {editingTarget ? '修改并重发' : '发送'}
-              </button>
-            )}
-          </div>
+                  audioRecovery.uploading,
+                onSelect: () => void handleSubmit(true),
+              },
+            ]}
+          />
         </div>
       </div>
     </footer>

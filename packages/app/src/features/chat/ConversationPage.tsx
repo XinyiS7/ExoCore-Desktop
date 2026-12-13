@@ -7,7 +7,7 @@ import {
   useState,
 } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowLeft, Menu } from 'lucide-react';
+import { ArrowDown, ArrowLeft, FolderOpen, Map as MapIcon, Minus, Settings } from 'lucide-react';
 import { stagingUnsettled, toAppApiError } from './api';
 import {
   findPersistedMessage,
@@ -51,11 +51,13 @@ import { useAudioRecovery } from './audio/audioRecoveryMachine';
 import { useConversationControls } from './controls/useConversationControls';
 import { ProjectFilesDrawer } from './project/ProjectFilesDrawer';
 import { TacticalHud } from './hud/TacticalHud';
-import { HudStateStrip } from './hud/HudStateStrip';
 import { useCacheControl } from './control/useCacheControl';
 import { useAura } from './aura/useAura';
 import { AuraStage } from './aura/AuraStage';
 import { SessionSettingTag } from './SessionSettingTag';
+import { buildHeaderTelemetry } from './headerTelemetry';
+import { ThemeSlotIcon } from '../../themes/ThemeSlotIcon';
+import { useEffectiveTheme, useThemePack } from '../../themes/useThemePack';
 
 /** Distinct invalid-URL state — no request is issued for bad route params. */
 function InvalidConversationState() {
@@ -64,7 +66,7 @@ function InvalidConversationState() {
       <div className="app-error-page" role="alert">
         <p className="app-error-title">无效的会话地址</p>
         <p className="app-error-hint">会话编号必须是正整数。</p>
-        <Link className="app-btn" to="/">
+        <Link className="app-btn" to="/chat">
           Chat Home
         </Link>
       </div>
@@ -79,7 +81,7 @@ function ErrorDetail({ error }: { error: unknown }) {
       <div className="app-error-page" role="alert">
         <p className="app-error-title">会话不存在或已被删除</p>
         <p className="app-error-hint">返回 Chat Home 查看其他会话。</p>
-        <Link className="app-btn" to="/">
+        <Link className="app-btn" to="/chat">
           Chat Home
         </Link>
       </div>
@@ -228,8 +230,10 @@ export function ConversationPage() {
     conversationId: number;
     projectId: number;
   } | null>(null);
+  const activePack = useThemePack();
+  const effectiveTheme = useEffectiveTheme();
   const aura = useAura(id, {
-    theme: 'dark',
+    theme: effectiveTheme,
     onStorageWarning: setControlNotice,
   });
   /**
@@ -557,8 +561,16 @@ export function ConversationPage() {
       ? (presetById.get(conversation.agentPresetId) ?? `Taxon #${conversation.agentPresetId}`)
       : undefined;
   const agentLabel = assistantName ?? '未知 Taxon';
-  const endpointLabel =
-    controls.compatibleEndpoints.find((endpoint) => endpoint.id === controls.target.endpoint)?.name ?? '';
+  const selectedEndpoint =
+    controls.compatibleEndpoints.find((endpoint) => endpoint.id === controls.target.endpoint) ??
+    catalogQuery.data?.endpoints.find((endpoint) => endpoint.id === controls.target.endpoint);
+  const headerTelemetry = buildHeaderTelemetry({
+    endpoint: selectedEndpoint,
+    totalCount: merged?.totalCount,
+    lastTurn: telemetryProjection.lastTurn,
+    sessionType: controls.preferences.sessionType,
+  });
+  const TaxonUnderline = activePack.decor?.taxonUnderline;
   const cacheRemaining =
     cacheControl.presentation.state === 'active'
       ? Math.max(0, cacheControl.presentation.cache.remainingSeconds ?? 0)
@@ -699,94 +711,164 @@ export function ConversationPage() {
     navigate(`/chat/${res.conversationId}`);
   };
 
+  const cacheReleaseEligible =
+    cacheControl.presentation.state === 'active' ||
+    cacheControl.presentation.state === 'snapshot_only';
+
   return (
     <div className="app-page app-page--detail">
-      <AuraStage
-        paletteId={aura.selectedId}
-        theme="dark"
-        generating={busy || status === 'streaming' || status === 'polling' || status === 'submitting' || status === 'stopping'}
-      />
-      <header className="app-topbar app-topbar--conversation">
-        <div className="app-topbar-row">
-          <Link
-            to={backTarget.path}
-            className="app-back-link"
-            aria-label={`返回 ${backTarget.label}`}
-            title={`返回 ${backTarget.label}`}
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-          </Link>
-          <div className="app-topbar-title app-topbar-title--conversation">
-            <h1 className="app-h1">
-              {conversation?.name ?? (conversationQuery.isPending ? '加载中…' : `会话 #${id}`)}
-            </h1>
-            {conversation !== undefined ? (
-              <span className="app-topbar-project">
-                {conversation.projectId !== null
-                  ? conversation.projectName ?? `项目 #${conversation.projectId}`
-                  : 'Drift'}
-              </span>
-            ) : null}
+      {!activePack.decor?.hideAura ? (
+        <AuraStage
+          paletteId={aura.selectedId}
+          theme={effectiveTheme}
+          generating={busy || status === 'streaming' || status === 'polling' || status === 'submitting' || status === 'stopping'}
+        />
+      ) : null}
+      <header
+        className={`app-topbar app-topbar--conversation${activePack.assets?.headerBanner ? ' app-topbar--has-banner' : ''}`}
+      >
+        {activePack.assets?.headerBanner ? (
+          <div className="app-topbar-banner" aria-hidden="true">
+            <img src={activePack.assets.headerBanner} alt="" className="app-topbar-banner-img" />
           </div>
+        ) : null}
+
+        <Link
+          to={backTarget.path}
+          className="app-back-link app-topbar-corner-left"
+          aria-label={`返回 ${backTarget.label}`}
+          title={`返回 ${backTarget.label}`}
+        >
+          <ThemeSlotIcon
+            slot="back"
+            size={16}
+            fallback={<ArrowLeft size={16} aria-hidden="true" />}
+          />
+        </Link>
+
+        <div className="app-topbar-body">
+          <div className="app-topbar-row app-topbar-row--primary">
+            <div className="app-topbar-title app-topbar-title--conversation">
+              <h1 className="app-h1">
+                {conversation?.name ?? (conversationQuery.isPending ? '加载中…' : `会话 #${id}`)}
+              </h1>
+            </div>
+
+            <div className="app-topbar-telemetry" role="group" aria-label="会话状态摘要">
+              <span className="app-topbar-stat-primary" title={headerTelemetry.tooltip}>
+                {headerTelemetry.leftText}
+              </span>
+              {headerTelemetry.rightText ? (
+                <>
+                  <span className="app-topbar-stat-sep" aria-hidden="true">|</span>
+                  <span className="app-topbar-stat-turn">{headerTelemetry.rightText}</span>
+                </>
+              ) : null}
+              {cacheSummary ? (
+                <span className="app-topbar-stat-cache" title={cacheDetail}>
+                  {cacheSummary}
+                </span>
+              ) : null}
+              {cacheReleaseEligible ? (
+                <button
+                  type="button"
+                  className="v4-strip-cache-release"
+                  disabled={cacheControl.mutationsLocked}
+                  aria-label="释放上下文缓存"
+                  title={cacheControl.releasing ? '正在释放上下文缓存' : '释放上下文缓存'}
+                  onClick={cacheControl.release}
+                >
+                  <Minus size={11} aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="app-topbar-row app-topbar-row--secondary">
+            <div className="app-topbar-taxon">
+              <div className="app-topbar-taxon-row">
+                {conversation?.agentPresetId !== null && conversation?.agentPresetId !== undefined ? (
+                  <Link
+                    to={`/agents/${conversation.agentPresetId}`}
+                    className="app-chip app-chip--link app-topbar-taxon-link"
+                  >
+                    {agentLabel}
+                  </Link>
+                ) : (
+                  <span className="app-chip app-topbar-taxon-link">{agentLabel}</span>
+                )}
+                {presetsQuery.isError ? (
+                  <button
+                    type="button"
+                    className="app-link-btn"
+                    onClick={() => void presetsQuery.refetch()}
+                  >
+                    Taxon 名称加载失败，重试
+                  </button>
+                ) : null}
+              </div>
+              {TaxonUnderline ? <TaxonUnderline className="app-topbar-taxon-underline" /> : null}
+            </div>
+
+            <div className="app-topbar-right-actions">
+              <button
+                ref={minimapToggleRef}
+                type="button"
+                className="app-icon-btn app-minimap-toggle"
+                onClick={() => setMinimapOpen((prev) => !prev)}
+                aria-label="用户消息导航"
+                aria-expanded={minimapOpen}
+                title="用户消息导航与搜索"
+                disabled={merged === undefined}
+              >
+                <ThemeSlotIcon
+                  slot="minimap"
+                  size={16}
+                  fallback={<MapIcon size={16} aria-hidden="true" />}
+                />
+              </button>
+
+              <button
+                type="button"
+                className="app-icon-btn app-topbar-setting-btn"
+                onClick={() => setHudOpen(true)}
+                aria-label="打开战术面板"
+                title="打开战术面板（模型 / 思考 / 模式 / 缓存）"
+              >
+                <ThemeSlotIcon
+                  slot="sessionSetting"
+                  size={16}
+                  fallback={<Settings size={16} aria-hidden="true" />}
+                />
+              </button>
+
+              {conversation !== undefined ? (
+                <SessionSettingTag
+                  conversation={conversation}
+                  isRefetching={conversationQuery.isFetching}
+                  onOpenRefetch={() => void conversationQuery.refetch()}
+                />
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <div className="app-topbar-corner-right">
           {conversation?.projectId ? (
             <button
               type="button"
-              className="app-btn app-btn-ghost app-btn-sm"
+              className="app-icon-btn app-topbar-project-btn"
               onClick={() => setProjectDrawerOpen(true)}
               aria-label="打开项目文件"
+              title="打开项目文件"
             >
-              项目文件
+              <ThemeSlotIcon
+                slot="projectFiles"
+                size={16}
+                fallback={<FolderOpen size={16} aria-hidden="true" />}
+              />
             </button>
           ) : null}
-          <button
-            ref={minimapToggleRef}
-            type="button"
-            className="app-icon-btn app-minimap-toggle"
-            onClick={() => setMinimapOpen((prev) => !prev)}
-            aria-label="用户消息导航"
-            aria-expanded={minimapOpen}
-            title="用户消息导航与搜索"
-            disabled={merged === undefined}
-          >
-            <Menu size={16} aria-hidden="true" />
-          </button>
-        </div>
-        <div className="app-topbar-row app-topbar-row--state">
-          {conversation?.agentPresetId !== null && conversation?.agentPresetId !== undefined ? (
-            <Link
-              to={`/agents/${conversation.agentPresetId}`}
-              className="app-chip app-chip--link"
-            >
-              {agentLabel}
-            </Link>
-          ) : (
-            <span className="app-chip">{agentLabel}</span>
-          )}
-          {presetsQuery.isError ? (
-            <button
-              type="button"
-              className="app-link-btn"
-              onClick={() => void presetsQuery.refetch()}
-            >
-              Taxon 名称加载失败，重试
-            </button>
-          ) : null}
-          <HudStateStrip
-            model={controls.target.model}
-            endpointLabel={endpointLabel}
-            thinkingLabel={controls.thinkingLevel}
-            transport={transport}
-            cacheSummary={cacheSummary}
-            cacheDetail={cacheDetail}
-            cacheReleaseEligible={
-              cacheControl.presentation.state === 'active' ||
-              cacheControl.presentation.state === 'snapshot_only'
-            }
-            cacheReleaseDisabled={cacheControl.mutationsLocked}
-            cacheReleasing={cacheControl.releasing}
-            onReleaseCache={cacheControl.release}
-            onOpen={() => setHudOpen(true)}
-          />
         </div>
       </header>
 
@@ -812,11 +894,6 @@ export function ConversationPage() {
 
       {conversation !== undefined ? (
         <div className="app-scroll-stage">
-          <SessionSettingTag
-            conversation={conversation}
-            isRefetching={conversationQuery.isFetching}
-            onOpenRefetch={() => void conversationQuery.refetch()}
-          />
           {/* The sole timeline scroll owner; the stage stays a passive flex
               wrapper so the floating affordance anchors to the timeline
               viewport bottom, above the actual composer, with no secondary
@@ -1037,6 +1114,7 @@ export function ConversationPage() {
         onMemoryInjectionChange={controls.setMemoryInjectionEnabled}
         isG045={conversation?.agentType === 'g045'}
         aura={aura}
+        theme={effectiveTheme}
         telemetry={telemetryProjection}
         onStorageWarning={setControlNotice}
       />

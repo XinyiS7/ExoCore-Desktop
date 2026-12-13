@@ -1,14 +1,16 @@
 import { Sun, Moon, Type, Sliders, Check, Sparkles } from 'lucide-react';
 import { useAppearance } from '../../app/appearanceContext';
 import { useDocumentTitle } from '../../shared/useDocumentTitle';
+import { THEME_PACKS } from '../../themes/registry';
 
 export function AppearancePanel() {
   useDocumentTitle('外观设置');
 
   const {
-    theme,
+    effectiveTheme,
     setTheme,
     themePack,
+    activePack,
     setThemePack,
     systemFont,
     setSystemFont,
@@ -21,6 +23,7 @@ export function AppearancePanel() {
     availableFonts,
     scaleConfig,
   } = useAppearance();
+  const isThemeLocked = activePack.forcedTheme !== undefined;
 
   return (
     <div className="settings-panel">
@@ -36,11 +39,15 @@ export function AppearancePanel() {
         <section className="settings-card" aria-labelledby="theme-heading">
           <div className="settings-card-header">
             <div className="settings-card-icon-wrap">
-              {theme === 'dark' ? <Moon size={18} /> : <Sun size={18} />}
+              {effectiveTheme === 'dark' ? <Moon size={18} /> : <Sun size={18} />}
             </div>
             <div>
               <h2 id="theme-heading" className="settings-card-title">界面主题</h2>
-              <p className="settings-card-desc">选择深色或浅色视觉主题，所有界面与组件即时生效</p>
+              <p className="settings-card-desc">
+                {isThemeLocked
+                  ? `当前主题包「${activePack.label}」固定为${activePack.forcedTheme === 'light' ? '浅色' : '深色'}基调；切回默认主题后恢复自由切换`
+                  : '选择深色或浅色视觉主题，所有界面与组件即时生效'}
+              </p>
             </div>
           </div>
 
@@ -48,25 +55,27 @@ export function AppearancePanel() {
             <button
               type="button"
               role="radio"
-              aria-checked={theme === 'dark'}
-              className={`theme-opt-btn${theme === 'dark' ? ' theme-opt-btn--active' : ''}`}
+              aria-checked={effectiveTheme === 'dark'}
+              disabled={isThemeLocked}
+              className={`theme-opt-btn${effectiveTheme === 'dark' ? ' theme-opt-btn--active' : ''}`}
               onClick={() => setTheme('dark')}
             >
               <Moon size={16} aria-hidden="true" />
               <span>深色模式 (Dark)</span>
-              {theme === 'dark' ? <Check size={14} className="theme-opt-check" /> : null}
+              {effectiveTheme === 'dark' ? <Check size={14} className="theme-opt-check" /> : null}
             </button>
 
             <button
               type="button"
               role="radio"
-              aria-checked={theme === 'light'}
-              className={`theme-opt-btn${theme === 'light' ? ' theme-opt-btn--active' : ''}`}
+              aria-checked={effectiveTheme === 'light'}
+              disabled={isThemeLocked}
+              className={`theme-opt-btn${effectiveTheme === 'light' ? ' theme-opt-btn--active' : ''}`}
               onClick={() => setTheme('light')}
             >
               <Sun size={16} aria-hidden="true" />
               <span>浅色模式 (Light)</span>
-              {theme === 'light' ? <Check size={14} className="theme-opt-check" /> : null}
+              {effectiveTheme === 'light' ? <Check size={14} className="theme-opt-check" /> : null}
             </button>
           </div>
         </section>
@@ -84,27 +93,22 @@ export function AppearancePanel() {
           </div>
 
           <div className="theme-toggle-group" role="radiogroup" aria-label="美化主题包">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={themePack === 'none'}
-              className={`theme-opt-btn${themePack === 'none' ? ' theme-opt-btn--active' : ''}`}
-              onClick={() => setThemePack('none')}
-            >
-              <span>默认白板基准 (Default Clean)</span>
-              {themePack === 'none' ? <Check size={14} className="theme-opt-check" /> : null}
-            </button>
-
-            <button
-              type="button"
-              role="radio"
-              aria-checked={themePack === 'bloodborne'}
-              className={`theme-opt-btn${themePack === 'bloodborne' ? ' theme-opt-btn--active' : ''}`}
-              onClick={() => setThemePack('bloodborne')}
-            >
-              <span>血源诅咒 · 亚楠工坊 (Bloodborne)</span>
-              {themePack === 'bloodborne' ? <Check size={14} className="theme-opt-check" /> : null}
-            </button>
+            {THEME_PACKS.map((pack) => {
+              const active = themePack === pack.id;
+              return (
+                <button
+                  key={pack.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`theme-opt-btn${active ? ' theme-opt-btn--active' : ''}`}
+                  onClick={() => setThemePack(pack.id)}
+                >
+                  <span>{pack.label}</span>
+                  {active ? <Check size={14} className="theme-opt-check" /> : null}
+                </button>
+              );
+            })}
           </div>
         </section>
 
