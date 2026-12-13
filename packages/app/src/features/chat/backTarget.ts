@@ -13,7 +13,7 @@ export interface ConversationBackTarget {
   label: string;
 }
 
-export const CHAT_HOME_BACK_TARGET: ConversationBackTarget = { path: '/', label: 'Chat Home' };
+export const CHAT_HOME_BACK_TARGET: ConversationBackTarget = { path: '/chat', label: 'Chat Home' };
 
 /** Router state an entry page attaches when linking into a conversation. */
 export function conversationEntryState(path: string, label: string): { backTarget: ConversationBackTarget } {

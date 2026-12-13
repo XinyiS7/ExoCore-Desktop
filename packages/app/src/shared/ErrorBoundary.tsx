@@ -23,13 +23,13 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { hasError
       return (
         <div className="app-error-page" role="alert">
           <p className="app-error-title">页面渲染出错</p>
-          <p className="app-error-hint">请刷新重试，或返回 Chat Home。</p>
+          <p className="app-error-hint">请刷新重试，或返回 Home。</p>
           <div className="app-error-actions">
             <button type="button" className="app-btn" onClick={() => window.location.reload()}>
               刷新
             </button>
             <Link className="app-btn app-btn-ghost" to="/">
-              Chat Home
+              Home
             </Link>
           </div>
         </div>
@@ -54,7 +54,7 @@ export function RouteErrorFallback() {
       <p className="app-error-hint">{message}</p>
       <div className="app-error-actions">
         <Link className="app-btn" to="/">
-          Chat Home
+          Home
         </Link>
       </div>
     </div>

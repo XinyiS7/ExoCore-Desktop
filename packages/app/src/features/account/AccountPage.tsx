@@ -117,7 +117,7 @@ export function AccountPage() {
   return (
     <div className="app-page">
       <header className="app-topbar app-topbar--detail">
-        <Link to="/" className="app-back-link" aria-label="返回 Chat" title="返回 Chat">
+        <Link to="/chat" className="app-back-link" aria-label="返回 Chat" title="返回 Chat">
           <ArrowLeft size={16} aria-hidden="true" />
         </Link>
         <div className="app-topbar-title app-topbar-title--detail">

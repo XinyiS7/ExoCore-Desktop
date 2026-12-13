@@ -69,8 +69,13 @@ afterEach(() => {
 
 describe('conversation strict-parent back link (#72 U2)', () => {
   it('returns to Chat Home when entered from Chat Home', async () => {
+    await enterConversationFrom('/chat');
+    expect(screen.getByRole('link', { name: '返回 Chat Home' })).toHaveAttribute('href', '/chat');
+  });
+
+  it('returns to Home when entered from Home recent chats', async () => {
     await enterConversationFrom('/');
-    expect(screen.getByRole('link', { name: '返回 Chat Home' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: '返回 Home' })).toHaveAttribute('href', '/');
   });
 
   it('returns to the Agent Profile by name when entered from it', async () => {
@@ -92,7 +97,7 @@ describe('conversation strict-parent back link (#72 U2)', () => {
     renderApp(['/chat/1']);
     await screen.findByRole('heading', { name: 'conv 1' });
     const back = document.querySelector('.app-back-link');
-    expect(back).toHaveAttribute('href', '/');
+    expect(back).toHaveAttribute('href', '/chat');
     expect(back).toHaveAttribute('aria-label', '返回 Chat Home');
   });
 });

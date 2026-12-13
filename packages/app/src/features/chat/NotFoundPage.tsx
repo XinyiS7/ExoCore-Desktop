@@ -10,7 +10,7 @@ export function NotFoundPage() {
         <p className="app-error-title">页面不存在</p>
         <p className="app-error-hint">这个地址没有对应的页面。</p>
         <Link className="app-btn" to="/">
-          Chat Home
+          Home
         </Link>
       </div>
     </div>

@@ -18,7 +18,7 @@ describe('Library navigation (UI-A1)', () => {
     renderApp(['/library']);
     const nav = await screen.findByRole('navigation', { name: '主导航' });
     const homeLink = within(nav).getByRole('link', { name: 'Home' });
-    expect(homeLink).toHaveAttribute('href', '/home');
+    expect(homeLink).toHaveAttribute('href', '/');
     expect(homeLink).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Chat' })).not.toHaveAttribute('aria-current');
     expect(screen.queryByText(/Memory|记忆/)).toBeNull();

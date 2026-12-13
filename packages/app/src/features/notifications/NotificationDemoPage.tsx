@@ -330,7 +330,7 @@ export function NotificationDemoPage(): React.ReactElement {
               <span>通知设置中心</span>
             </Link>
             <Link
-              to="/"
+              to="/chat"
               className="settings-btn"
               style={{
                 display: 'inline-flex',

@@ -28,7 +28,7 @@ export function SettingsLayout() {
       {/* Topbar for mobile & desktop navigation header */}
       <header className="app-topbar app-topbar--detail settings-topbar">
         <div className="app-topbar-left">
-          <Link to="/" className="app-back-btn" aria-label="返回聊天">
+          <Link to="/chat" className="app-back-btn" aria-label="返回聊天">
             <ArrowLeft size={16} aria-hidden="true" />
           </Link>
           <div className="settings-topbar-title-wrap">

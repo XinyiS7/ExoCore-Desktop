@@ -66,7 +66,7 @@ export function BringTargetDialog({ itemIds, titles, onCancel }: BringTargetDial
           ) : targets.length === 0 ? (
             <div className="library-bring-empty">
               <span>还没有可以带回的 G045 会话</span>
-              <Link to="/">去 Chat 新建会话</Link>
+              <Link to="/chat">去 Chat 新建会话</Link>
             </div>
           ) : (
             <fieldset className="library-bring-targets">

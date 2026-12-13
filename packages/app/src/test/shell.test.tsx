@@ -56,9 +56,14 @@ describe('App Shell navigation (D1: M1 bottom bar projection)', () => {
     // Bottom bar (mobile projection) + sidebar (desktop projection) both render.
     await screen.findAllByRole('link', { name: 'Chat' });
     const nav = await screen.findByRole('navigation', { name: '主导航' });
-    expect(within(nav).getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/');
-    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/home');
-    expect(within(nav).getByRole('link', { name: 'River' })).toHaveAttribute('href', '/river');
+    const chatLink = within(nav).getByRole('link', { name: 'Chat' });
+    const homeLink = within(nav).getByRole('link', { name: 'Home' });
+    const riverLink = within(nav).getByRole('link', { name: 'River' });
+    expect(chatLink).toHaveAttribute('href', '/chat');
+    expect(homeLink).toHaveAttribute('href', '/');
+    expect(riverLink).toHaveAttribute('href', '/river');
+    expect(homeLink).toHaveAttribute('aria-current', 'page');
+    expect(chatLink).not.toHaveAttribute('aria-current');
   });
 
   it('hides the mobile bottom bar inside canonical chat detail (C1)', async () => {
@@ -78,13 +83,24 @@ describe('App Shell navigation (D1: M1 bottom bar projection)', () => {
     await screen.findByText('还没有消息');
     expect(screen.queryByRole('navigation', { name: '主导航' })).toBeNull();
     // Deterministic return action for direct links.
-    expect(screen.getByRole('link', { name: /Chat Home/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Chat Home/ })).toHaveAttribute('href', '/chat');
   });
 
-  it('redirects /chat without an id to Chat Home', async () => {
+  it('renders Chat List on /chat and activates Chat navigation', async () => {
     installFetch(homeRoutes([baseConv(1)]));
     renderApp(['/chat']);
     await screen.findByText('conv 1');
+    const nav = await screen.findByRole('navigation', { name: '主导航' });
+    expect(within(nav).getByRole('link', { name: 'Chat' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('redirects legacy /home to root Home', async () => {
+    installFetch(homeRoutes([baseConv(1)]));
+    renderApp(['/home']);
+    await screen.findByRole('list', { name: '快捷空间入口' });
+    const nav = await screen.findByRole('navigation', { name: '主导航' });
+    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('renders a real not-found state for unknown routes', async () => {
@@ -102,7 +118,7 @@ describe('Chat Home / Recent', () => {
         baseConv(2),
       ]),
     );
-    renderApp(['/']);
+    renderApp(['/chat']);
 
     const rows = await screen.findAllByRole('link', { name: /second conv|conv 2/ });
     expect(rows).toHaveLength(2);
@@ -128,7 +144,7 @@ describe('Chat Home / Recent', () => {
             : jsonResponse([baseConv(3, { name: 'after retry' })]),
       },
     ]);
-    renderApp(['/']);
+    renderApp(['/chat']);
     expect(await screen.findByText('会话加载失败')).toBeTruthy();
     expect(callsToPath(calls, '/conversations/')).toHaveLength(1);
     fail = false;
@@ -138,7 +154,7 @@ describe('Chat Home / Recent', () => {
 
   it('shows an empty state with a create action when no conversations exist', async () => {
     installFetch(homeRoutes([]));
-    renderApp(['/']);
+    renderApp(['/chat']);
     expect(await screen.findByText('还没有会话')).toBeTruthy();
     // Header action + empty-state action both offer creation.
     expect(screen.getAllByRole('button', { name: /新建会话/ }).length).toBeGreaterThanOrEqual(1);
@@ -152,7 +168,7 @@ describe('Chat Home / Recent', () => {
         handler: () => jsonResponse([baseConv(4, { agent_preset_id: 42 })]),
       },
     ]);
-    renderApp(['/']);
+    renderApp(['/chat']);
     expect(await screen.findByText('Taxon #42')).toBeTruthy();
   });
 
@@ -169,7 +185,7 @@ describe('Chat Home / Recent', () => {
         handler: () => jsonResponse({ messages: [], total_count: 0, has_more: false }),
       },
     ]);
-    renderApp(['/']);
+    renderApp(['/chat']);
     fireEvent.click(await screen.findByRole('link', { name: /open me/ }));
     await waitFor(() => expect(screen.queryByRole('navigation', { name: '主导航' })).toBeNull());
     expect(await screen.findByRole('heading', { level: 1, name: 'open me' })).toBeTruthy();

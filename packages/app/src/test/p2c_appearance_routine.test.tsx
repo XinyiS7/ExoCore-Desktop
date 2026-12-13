@@ -176,7 +176,7 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
       // Topbar provides back button to Chat
       const backBtn = screen.getByRole('link', { name: '返回聊天' });
       expect(backBtn).toBeInTheDocument();
-      expect(backBtn).toHaveAttribute('href', '/');
+      expect(backBtn).toHaveAttribute('href', '/chat');
     });
 
     it('falls back to 404 for unconstructed settings routes', async () => {

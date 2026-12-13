@@ -22,9 +22,10 @@ export default defineConfig(({ command }) => ({
         name: 'ExoCore V4',
         short_name: 'ExoCore',
         description: 'ExoCore V4 — unified App Shell (P1A preview)',
-        theme_color: '#0a0a0c',
-        background_color: '#0a0a0c',
-        display: 'standalone',
+        theme_color: '#101217',
+        background_color: '#101217',
+        display: 'fullscreen',
+        display_override: ['fullscreen', 'standalone'],
         start_url: '/app/',
         scope: '/app/',
         icons: [

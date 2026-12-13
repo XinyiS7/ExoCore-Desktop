@@ -107,7 +107,7 @@ describe('Phase 2C CP C-1 — Shell, Routes, Title & Account', () => {
       // Direct-open back link to Chat exists (icon-only arrow with accessible label)
       const backLink = container.querySelector<HTMLAnchorElement>('a.app-back-link');
       expect(backLink).not.toBeNull();
-      expect(backLink).toHaveAttribute('href', '/');
+      expect(backLink).toHaveAttribute('href', '/chat');
       expect(backLink).toHaveAttribute('aria-label', '返回 Chat');
     });
 
@@ -203,6 +203,12 @@ describe('Phase 2C CP C-1 — Shell, Routes, Title & Account', () => {
       installFetch(routes);
 
       renderApp(['/']);
+      await waitFor(() => {
+        expect(document.title).toBe('Home · ExoCore V4');
+      });
+
+      // Chat List
+      renderApp(['/chat']);
       await waitFor(() => {
         expect(document.title).toBe('Chat · ExoCore V4');
       });

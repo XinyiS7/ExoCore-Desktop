@@ -79,7 +79,7 @@ export function HomePage() {
                 <h2 id="home-recent-heading" className="app-home-section-title">
                   最近活跃
                 </h2>
-                <Link to="/" className="app-home-all-link">
+                <Link to="/chat" className="app-home-all-link">
                   全部会话
                 </Link>
               </div>
@@ -101,7 +101,7 @@ export function HomePage() {
                       <li key={conv.id}>
                         <Link
                           to={`/chat/${conv.id}`}
-                          state={conversationEntryState('/home', 'Home')}
+                          state={conversationEntryState('/', 'Home')}
                           className="app-home-conv-card"
                         >
                           <div className="app-home-conv-top">

@@ -73,7 +73,7 @@ afterEach(() => unmockFetch());
 describe('Conversation creation dialog', () => {
   it('opens with focus entry, lists only non-user Agents, closes on Escape with focus return', async () => {
     installFetch(baseRoutes(initOk));
-    renderApp(['/']);
+    renderApp(['/chat']);
     const trigger = (await screen.findByRole('button', { name: /新建会话/ })) as HTMLButtonElement;
     trigger.focus(); // real browsers focus buttons on mousedown; jsdom does not
     fireEvent.click(trigger);
@@ -93,7 +93,7 @@ describe('Conversation creation dialog', () => {
 
   it('creates a Drift conversation with a standard agent: canonical body, no permission UI', async () => {
     const { calls } = installFetch(baseRoutes(initOk));
-    renderApp(['/']);
+    renderApp(['/chat']);
     fireEvent.click((await screen.findAllByRole('button', { name: /新建会话/ }))[0]);
     await chooseAgent(/Ecki/);
     const dialog = screen.getByRole('dialog');
@@ -108,7 +108,7 @@ describe('Conversation creation dialog', () => {
 
   it('g045 permission payload branch: Drift primary + two extension projects', async () => {
     const { calls } = installFetch(baseRoutes(initOk));
-    renderApp(['/']);
+    renderApp(['/chat']);
     fireEvent.click((await screen.findAllByRole('button', { name: /新建会话/ }))[0]);
     const dialog = await chooseAgent(/Alessandro/);
 
@@ -129,7 +129,7 @@ describe('Conversation creation dialog', () => {
 
   it('g045 extension list excludes the primary project', async () => {
     const { calls } = installFetch(baseRoutes(initOk));
-    renderApp(['/']);
+    renderApp(['/chat']);
     fireEvent.click((await screen.findAllByRole('button', { name: /新建会话/ }))[0]);
     const dialog = await chooseAgent(/Alessandro/);
 
@@ -152,7 +152,7 @@ describe('Conversation creation dialog', () => {
     const { calls } = installFetch(
       baseRoutes(() => jsonResponse({ preset_id: ['指定的预设ID不存在。'] }, 400)),
     );
-    renderApp(['/']);
+    renderApp(['/chat']);
     fireEvent.click((await screen.findAllByRole('button', { name: /新建会话/ }))[0]);
     await chooseAgent(/Ecki/);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '创建会话' }));
@@ -168,7 +168,7 @@ describe('Conversation creation dialog', () => {
         throw new TypeError('Failed to fetch');
       }),
     );
-    renderApp(['/']);
+    renderApp(['/chat']);
     fireEvent.click((await screen.findAllByRole('button', { name: /新建会话/ }))[0]);
     await chooseAgent(/Ecki/);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '创建会话' }));
@@ -183,7 +183,7 @@ describe('Conversation creation dialog', () => {
       resolveInit = resolve;
     });
     const { calls } = installFetch(baseRoutes(() => gate));
-    renderApp(['/']);
+    renderApp(['/chat']);
     fireEvent.click((await screen.findAllByRole('button', { name: /新建会话/ }))[0]);
     await chooseAgent(/Ecki/);
 
@@ -201,7 +201,7 @@ describe('Conversation creation dialog', () => {
 
   it('missing Agent shows a visible required error and fires no request', async () => {
     const { calls } = installFetch(baseRoutes(initOk));
-    renderApp(['/']);
+    renderApp(['/chat']);
     fireEvent.click((await screen.findAllByRole('button', { name: /新建会话/ }))[0]);
     const dialog = await openDialog();
     fireEvent.click(within(dialog).getByRole('button', { name: '创建会话' }));
@@ -215,7 +215,7 @@ describe('Conversation creation dialog', () => {
     const malformed = () =>
       jsonResponse({ msg: 'ok', data: { session_name: 'ghost' } }, 201);
     const { calls } = installFetch(baseRoutes(malformed));
-    renderApp(['/']);
+    renderApp(['/chat']);
     fireEvent.click((await screen.findAllByRole('button', { name: /新建会话/ }))[0]);
     await chooseAgent(/Ecki/);
     const dialog = screen.getByRole('dialog');

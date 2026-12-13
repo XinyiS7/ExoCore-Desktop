@@ -17,15 +17,15 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'chat', label: 'Chat', icon: MessageSquare, to: '/', enabled: true },
-  { id: 'home', label: 'Home', icon: Home, to: '/home', enabled: true },
+  { id: 'chat', label: 'Chat', icon: MessageSquare, to: '/chat', enabled: true },
+  { id: 'home', label: 'Home', icon: Home, to: '/', enabled: true },
   { id: 'river', label: 'River', icon: Waves, to: '/river', enabled: true },
 ];
 
-export const isChatActive = (pathname: string) =>
-  pathname === '/' || /^\/chat(?:\/|$)/.test(pathname);
+export const isChatActive = (pathname: string) => /^\/chat(?:\/|$)/.test(pathname);
 
 export const isHomeActive = (pathname: string) =>
+  pathname === '/' ||
   /^\/home(?:\/|$)/.test(pathname) ||
   /^\/agents(?:\/|$)/.test(pathname) ||
   /^\/projects(?:\/|$)/.test(pathname) ||

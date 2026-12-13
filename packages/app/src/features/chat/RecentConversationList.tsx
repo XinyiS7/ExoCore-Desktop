@@ -87,7 +87,7 @@ export function RecentConversationList({ onRequestCreate, onDeletedConversation 
           <li key={conversation.id} className="app-recent-item">
             <Link
               to={`/chat/${conversation.id}`}
-              state={conversationEntryState('/', 'Chat Home')}
+              state={conversationEntryState('/chat', 'Chat Home')}
               className="app-recent-row"
             >
               <span className="app-recent-name">{conversation.name || `会话 #${conversation.id}`}</span>
