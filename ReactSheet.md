@@ -1127,7 +1127,7 @@ exo --json ui placeholder    # {"composer_placeholder": "..."}
 ```
 
 - 语义：**本轮发送那一刻，模型上下文里真实消息的条数**。含本轮刚发出的 user，不含尚未产生的本轮回复；不含合成记忆同步对（`fake_user`/`fake_ai`）与 🧊 Cache Send 的 adapter 合成轮。
-- 直连 = buffer 区（仅 `session_type='full'`）+ raw/hot 区 + 本轮 user；managed runtime（`agy`/`pi`）= bootstrap 冻结的 `historical_flow` + boot anchor 之后的行（不含本轮回复）。两者同一量纲（实消息条数，非轮数）。
+- 直连 = buffer 区（full / lite 均计入）+ raw/hot 区 + 本轮 user；managed runtime（`agy`/`pi`）= bootstrap 冻结的 `historical_flow` + boot anchor 之后的行（不含本轮回复）。两者同一量纲（实消息条数，非轮数）。
 - 无法确定时为 `null`（如后台会话轮次）。字段缺失或为 `null` 时客户端应隐藏数字、只留左标签，**不回退到 DB 消息总数**（那不等于本轮上下文条数）。
 - 只出现在事件 payload 与 `log_llm_turn` 返回值中：不写入 `raw_usage.csv`，不改三份 summary 结构。
 
