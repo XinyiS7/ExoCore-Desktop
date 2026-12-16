@@ -14,7 +14,7 @@ import sharp from 'sharp';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
 
-const packages = ['chat-core', 'chronicle', 'council'];
+const packages = ['app', 'chat-core', 'chronicle', 'council'];
 const sizes = [192, 512];
 
 for (const pkg of packages) {
