@@ -28,10 +28,13 @@ export default defineConfig(({ command }) => ({
         display_override: ['fullscreen', 'standalone'],
         start_url: '/app/',
         scope: '/app/',
+        // Bump ?v= with every icon redraw: Chrome/Edge key the installed PWA
+        // desktop icon cache on the icon URL, so an unchanged URL keeps the
+        // stale Windows shortcut icon even after a reinstall.
         icons: [
-          { src: 'icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: 'icon-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          { src: 'icon-512x512.png?v=20261216', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icon-192x192.png?v=20261216', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'favicon.svg?v=20261216', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
         ],
       },
     }),
