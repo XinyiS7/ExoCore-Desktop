@@ -578,11 +578,11 @@ type InlineRoll = { tag_index: number; expression: string; dice: number[]; total
   - `image`：只显示图片（复用附件缩略图/灯箱与同源 `content_url` 规则）。
   - `voice`：复用语音播放器 `AudioPlayerBubble`（底部媒体排由 `MessagePresentations` 渲染；带 `inline_tag_index` 且正文显示该 speak 卡时，同一播放器改由 speak 卡 `InlineTagView` 内联渲染，替换占位）；自然播放结束后按需拉 transcript（见 §12「voice attachment transcript」），资格由 voice surface 显式给出。
   - `collection_card`：沿用藏品卡渲染；有 `media` 时原件（图片/音频播放器/文件卡）只渲染一次，与同条消息其它媒体同排于卡片之上（沿旧布局）。藏品音频不是语音：不拉 transcript，也不进 `voice_tool_errors[]`。超出媒体白名单的图片/音频（如 HEIC、M4A）为 `kind="file"`，经 content 端点以 `attachment` 下载；document 恒为 `file`。
-  - 只有 `presentations[]` 而正文为空的消息（如心跳带回的 Prime assistant 消息，`platform="PushService"`）不得显示“空消息”。
+  - 只有 `presentations[]` 而正文为空的消息（如唤醒带回的 Prime assistant 消息，`platform="PushService"`）不得显示“空消息”。
 - **端点**：媒体字节仍由 `GET /api/agents/conversations/<cid>/message-attachments/<id>/content/` 与 `.../transcript/` 服务；旧 `GET /api/agents/conversations/<cid>/messages/<message_pk>/attachments/`（D3）已删除，404。
 - **AGY 生成图**（`agy_generate_image`）：图片与 `pending` Artifact 在 assistant finalize 同一事务内落地；提交后后台单 worker 调 `vision_helper` 一次（60 秒，不重试）写 descriptor 描述，仅供模型 continuity；进程中断留下的 `pending` 永久保持。
 - **语音**（`send_voice_msg`）：failed 合成不建 Artifact，继续由 `voice_tool_errors[]` 投影失败。回合 stopped / failed 时已生成的语音随 assistant 行保留（Direct 与 AGY 一致，#130 D-D）。inline `<speak>` 的语音同为 `send_voice_msg` owner，`position` 排在同轮 `send_voice_msg` 之后，带 `inline_tag_index`；位于未闭合 `<spoiler>` / `<pin>` 之后或嵌在 spoiler 内、以及未闭合的 `<speak>` 不产语音。
-- **藏品带回**：`collection_bring_back`（live Direct / AGY，随该轮 assistant 回复落地；stopped / failed 时已生效的卡同样保留，只有零产出的回合不建行，#130 D-D）；`collection_heartbeat_bring_back`（心跳当场投递正文为空的 Prime assistant 消息）；人侧带回（§1.3.5）为 user 行的 `UserCollectionShow` 快照：藏品之后被编辑或删除，已发送的卡与原件副本不变。人侧带回只增加 `show_count`，从不增加 `view_count`；每张卡在发送当轮模型输入中恰好一次，之后每条历史投影（raw/hot、cache buffer、Runtime bootstrap/rebase、continuity delta）恰好一次；重新生成原样重放，不再计数。
+- **藏品带回**：`collection_bring_back`（live Direct / AGY，随该轮 assistant 回复落地；stopped / failed 时已生效的卡同样保留，只有零产出的回合不建行，#130 D-D）；`collection_heartbeat_bring_back`（唤醒当场投递正文为空的 Prime assistant 消息）；人侧带回（§1.3.5）为 user 行的 `UserCollectionShow` 快照：藏品之后被编辑或删除，已发送的卡与原件副本不变。人侧带回只增加 `show_count`，从不增加 `view_count`；每张卡在发送当轮模型输入中恰好一次，之后每条历史投影（raw/hot、cache buffer、Runtime bootstrap/rebase、continuity delta）恰好一次；重新生成原样重放，不再计数。
 - **模型历史契约**（后端内部，不改 API shape）
   - API 自管历史（Direct Gemini/DeepSeek 等，含消费 AGY 历史的会话）：在产物之前最近的 user 消息下附加 `<assistant_artifact>` 第二名单。voice 携带原始 spoken content；image 携带描述或“画面描述暂不可用”，按装配时的当前状态读取。有 Artifact 的 voice 不再重复输出 legacy `<voice_message>`。
   - Runtime（AGY）bootstrap/rebase/continuity delta：不输出 Artifact 第二名单；`<voice_message>` 新旧语音照常投影。Runtime wire、manifest、`RuntimePresentation` schema 与 prefix digest 都不变。
@@ -1277,7 +1277,7 @@ type AssistantMessageArrivedV1 = {
 - `dedupe_key` 恒为 `assistant-message:<message_id>`，与 DB OneToOne 一致。前端以 `event_id` 推进 cursor、以 `dedupe_key` 去重（例如同一 arrival 已由 Push 处理）。
 - **`preview` 只从 canonical `Message.content` 派生**：内容过滤后折叠空白，最多 **160** 个 Unicode code point；`truncated` 表示过滤后文本超限。不读取 reasoning、`tool_calls`、私有语音指令或附件正文。锁屏沿用该 bounded preview。
 - **行内标签（#130）**：`preview.text` 先用后端行内标签解析器剥掉有效的 `<pin>…</pin>` / `<unpin id=N>` 段（代码区与无效写法保持原文），再把 spoiler 改写为 `[剧透]` / `[剧透：cover]`；剥离后无可见文本且无可见 presentation 的 assistant 消息（纯 pin/unpin 回复）不产生 arrival。
-- **presentation-only arrival（#54 / #84）**：正文为空、但管理门有可见 `presentations[]` 项的 assistant 消息（心跳藏品带回、只带回卡片或只生成图片的 Direct/AGY 回复）同样 eligible；无 voice 时 `preview.text` 为第一项的 surface 预览：`image` → `生成了图片`，`collection_card` → 卡片 `title`（如 `从藏品馆带回 · 图片 #12`），policy 仍为 `bounded_text`。未登记 producer、无 owner 的历史附件或媒体未 ready 的 image/voice 不使消息 eligible。心跳带回走 `send_message` 同一 Prime 投递路径（`source=send_message`，`ignore.allowed=true`）。
+- **presentation-only arrival（#54 / #84）**：正文为空、但管理门有可见 `presentations[]` 项的 assistant 消息（唤醒藏品带回、只带回卡片或只生成图片的 Direct/AGY 回复）同样 eligible；无 voice 时 `preview.text` 为第一项的 surface 预览：`image` → `生成了图片`，`collection_card` → 卡片 `title`（如 `从藏品馆带回 · 图片 #12`），policy 仍为 `bounded_text`。未登记 producer、无 owner 的历史附件或媒体未 ready 的 image/voice 不使消息 eligible。唤醒带回走 `send_message` 同一 Prime 投递路径（`source=send_message`，`ignore.allowed=true`）。
 - **voice-only arrival（CP-C / #84）**：正文为空且管理门有任一 `voice` 项（`send_voice_msg` owner 认领的 ready audio，与 image 等并存时亦然）时，`preview.policy` 仍为 `bounded_text`，`preview.text` 由服务端固定生成 `<agent display name> 给你发来了一条语音消息`；不新增 preview policy、不读取 transcript、不从 content 构造 preview。text + voice 仍走正文 preview。点击沿既有 conversation/message target 清除提醒，不记录也不推断用户是否播放。
 - `title_hint`：`send_message` 的 title 过滤后 <=200 字符；为 `null` 时前端以 `agent.name` 作标题。
 - `ignore`：typed、封闭的显式忽略许可指示，恒存在。仅 `source=send_message` 的 arrival 为 `{"allowed": true}`；ordinary Chat 恒为 `{"allowed": false}`。前端必须以该字段决定是否提供「忽略」affordance，禁止从 title/agent/`register_ack` 推断。该字段不随是否已忽略而变化（重复忽略幂等）。
@@ -1353,11 +1353,11 @@ type AssistantArrivalIgnoreResponse = {
 
 ---
 
-## 第九篇  Heartbeat (心跳会话)
+## 第九篇  Heartbeat (唤醒会话)
 
 ### 9.1 Event 只读账本 — 列表
 
-**GET /api/heartbeat/events/?preset_id=<int>&limit=<int>&offset=<int>** — 按 preset 分页读取心跳 Event 列表
+**GET /api/heartbeat/events/?preset_id=<int>&limit=<int>&offset=<int>** — 按 preset 分页读取唤醒 Event 列表
 
 Query 参数：
 
@@ -1670,7 +1670,7 @@ shared server 冻结，不代表 Moonlight 已接入。
 
 ---
 
-## 第十一篇 心跳、信箱与指定唤醒 (Heartbeat & Mailbox)
+## 第十一篇 唤醒节律、信箱与指定唤醒 (Heartbeat & Mailbox)
 
 ### 11.1 队列与全景信箱查询
 
@@ -1744,7 +1744,7 @@ shared server 冻结，不代表 Moonlight 已接入。
 
 **DELETE /api/heartbeat/notes/<int:note_id>/**
 
-- 规则：仅当纸条未被心跳拆封消费（`consumed_at is null`）时允许撤回。
+- 规则：仅当纸条未被唤醒拆封消费（`consumed_at is null`）时允许撤回。
 - 成功：`204 No Content`
 - 若已被消费：`409 Conflict`，返回 `{"error": "纸条已被拆封消费，无法撤回", "code": "already_consumed"}`
 - 若不存在：`404 Not Found`
