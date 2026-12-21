@@ -177,7 +177,7 @@
 
 **POST /api/agents/chat/<session_id>/** — SSE 流式响应
 
-`galatea_mcp` 已废弃：后端即使收到该旧字段也不得把 Galatea MCP declarations 拼入主会话。standard live chat 只暴露恒定 `use_drawer` 代理，并在每次请求的 `<ExoCore>` 中列出当前 preset 已授权且 credential-ready 的 Drawer/短工具名；模型先 `describe` 获取 schema，再 `call`。Heartbeat / go_to / 群聊广播等后台面同样只经 `use_drawer` 中继（#154，`tool_activate` 已删除）；g045 主会话只有 integrations 抽屉。前端应停止发送旧字段。
+`galatea_mcp` 已移除：后端不再识别该字段，收到也直接忽略（不写入 `last_send_options`、不传入 chat pipeline）；主会话从不拼入 MCP declarations。standard live chat 只暴露恒定 `use_drawer` 代理，并在每次请求的 `<ExoCore>` 中列出当前 preset 已授权且 credential-ready 的 Drawer/短工具名；模型先 `describe` 获取 schema，再 `call`。Heartbeat / go_to / 群聊广播等后台面同样只经 `use_drawer` 中继（#154，`tool_activate` 已删除）；g045 主会话只有 integrations 抽屉。前端不应再发送该字段。
 
 event types: `delta` / `tool_call` / `tool_result` / `error` / `done`
 
@@ -1471,10 +1471,10 @@ preset 的 live main Conversation 都可显示和领取结果。最新 user 请�
 ```json
 {
   "drawers": [{
-    "name": "galatea_garden",
-    "display_name": "Galatea Garden",
-    "description": "Galatea 花园工具抽屉",
-    "server_name": "galatea_garden",
+    "name": "moonlight_garden",
+    "display_name": "Moonlight Garden",
+    "description": "Moonlight Garden 工具抽屉",
+    "server_name": "moonlight_garden",
     "available": true,
     "credential_strategy": "per_preset",
     "credential_required": true
@@ -1501,15 +1501,15 @@ preset 的 live main Conversation 都可显示和领取结果。最新 user 请�
 {
   "preset_id": 6,
   "drawers": [{
-    "name": "galatea_garden",
-    "display_name": "Galatea Garden",
-    "server_name": "galatea_garden",
+    "name": "moonlight_garden",
+    "display_name": "Moonlight Garden",
+    "server_name": "moonlight_garden",
     "available": true,
     "enabled": true,
     "credential_strategy": "per_preset",
     "credential_required": true,
     "credential_mode": "dedicated",
-    "credential_alias": "galatea-agent-6",
+    "credential_alias": "moonlight-agent-6",
     "credential_ready": true
   }]
 }
@@ -1541,8 +1541,8 @@ key/token 字符串，不复用 `ApiKey.platform` 或 Endpoint 绑定。
 ```json
 {
   "credentials": [{
-    "alias": "galatea-agent-6",
-    "server_name": "galatea_garden",
+    "alias": "moonlight-agent-6",
+    "server_name": "moonlight_garden",
     "last_four": "a1b2",
     "created_at": "2026-08-13T10:00:00Z",
     "updated_at": "2026-08-13T10:00:00Z"
@@ -1554,8 +1554,8 @@ key/token 字符串，不复用 `ApiKey.platform` 或 Endpoint 绑定。
 
 ```json
 {
-  "alias": "galatea-agent-6",
-  "server_name": "galatea_garden",
+  "alias": "moonlight-agent-6",
+  "server_name": "moonlight_garden",
   "credential_value": "opaque-secret-value"
 }
 ```
@@ -1581,8 +1581,8 @@ key/token 字符串，不复用 `ApiKey.platform` 或 Endpoint 绑定。
 ```json
 {
   "servers": [{
-    "name": "galatea_garden",
-    "display_name": "Galatea Garden",
+    "name": "moonlight_garden",
+    "display_name": "Moonlight Garden",
     "available": true,
     "credential_strategy": "per_preset",
     "credential_required": true,
@@ -1599,9 +1599,9 @@ key/token 字符串，不复用 `ApiKey.platform` 或 Endpoint 绑定。
 ```
 
 `credential_alias=null` 清除公共绑定但不删除 alias。仅 `shared` /
-`shared_or_per_preset` server 接受公共绑定；alias 必须属于同一 server。当前 Galatea 是
+`shared_or_per_preset` server 接受公共绑定；alias 必须属于同一 server。当前 Moonlight 是
 `per_preset`，因此对它调用本 PUT 必须返回 `credential_strategy_mismatch`；该接口为未来合法
-shared server 冻结，不代表 Moonlight 已接入。
+shared server 冻结。
 
 ### 10.5 Preset MCP 凭证选择
 
@@ -1611,13 +1611,13 @@ shared server 冻结，不代表 Moonlight 已接入。
 {
   "preset_id": 6,
   "servers": [{
-    "server_name": "galatea_garden",
+    "server_name": "moonlight_garden",
     "credential_strategy": "per_preset",
     "credential_required": true,
     "mode": "dedicated",
-    "credential_alias": "galatea-agent-6",
+    "credential_alias": "moonlight-agent-6",
     "resolved_source": "preset",
-    "resolved_alias": "galatea-agent-6",
+    "resolved_alias": "moonlight-agent-6",
     "credential_ready": true
   }]
 }
@@ -1634,7 +1634,7 @@ shared server 冻结，不代表 Moonlight 已接入。
 使用一对一凭证：
 
 ```json
-{"mode": "dedicated", "credential_alias": "galatea-agent-6"}
+{"mode": "dedicated", "credential_alias": "moonlight-agent-6"}
 ```
 
 规则：
