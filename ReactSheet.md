@@ -177,7 +177,7 @@
 
 **POST /api/agents/chat/<session_id>/** — SSE 流式响应
 
-`galatea_mcp` 已移除：后端不再识别该字段，收到也直接忽略（不写入 `last_send_options`、不传入 chat pipeline）；主会话从不拼入 MCP declarations。standard live chat 只暴露恒定 `use_drawer` 代理，并在每次请求的 `<ExoCore>` 中列出当前 preset 已授权且 credential-ready 的 Drawer/短工具名；模型先 `describe` 获取 schema，再 `call`。Wakeup / go_to / 群聊广播等后台面同样只经 `use_drawer` 中继（#154，`tool_activate` 已删除）；g045 主会话只有 integrations 抽屉。前端不应再发送该字段。
+`galatea_mcp` 已移除：后端不再识别该字段，收到也直接忽略（不写入 `last_send_options`、不传入 chat pipeline）；主会话从不拼入 MCP declarations。所有二级工具统一放入中继型抽屉：前台 `live_chat`（G045 与 standard 一致）与后台面（Wakeup / go_to / 群聊广播，#154，`tool_activate` 已删除）均只暴露恒定 `use_drawer` 中继器，并在 `<ExoCore>`（或后台初始背景）中列出当前 preset 已授权且 credential-ready 的 Drawer/短工具名（G045 另合并 `integrations` 抽屉，且额外保有一条 CLI 路径，严禁能力倒挂）；模型先 `describe` 获取 schema，再 `call`。前端不应再发送该字段。
 
 event types: `delta` / `tool_call` / `tool_result` / `error` / `done`
 
@@ -408,7 +408,9 @@ Runtime regenerate 当前仅支持 text-only 目标；目标 Message 自带附�
 | content | string | 自然语言摘要 |
 | scope | string | public / private |
 | kind | string | 日志类型 |
+| message | int \| null | 关联消息 ID（highlight 等路径写入） |
 | keywords | [string] | |
+| modified_at | datetime | 只读，最后修改时间 |
 
 **POST /api/agents/registers/<pk>/ack/** — 标记 Register 通知已读
 
@@ -649,7 +651,7 @@ Query: `preset_id`（必填），可选 `scope` / `type` / `tacit` / `inside_jok
   "content": "Always use dark mode",
   "scope": "global",
   "tags": ["preference"],
-  "trigger_keywords": ["dark mode"],
+  "trigger_words": ["dark mode"],
   "weight": 1.0,
   "processing_status": "ready",
   "processing_error": "",
@@ -665,13 +667,16 @@ Query: `preset_id`（必填），可选 `scope` / `type` / `tacit` / `inside_jok
 `is_processed` 是只读兼容字段。embedding 与正文 hash 不对前端暴露。
 
 **POST /api/memory/plasmids/** — 手动创建：
-`{preset_id, content, scope?, tags?, trigger_keywords?, weight?, type?, tacit?, inside_joke?}`。即使提供 scope，创建后也先
+`{preset_id, content, scope?, tags?, trigger_words?, weight?, type?, tacit?, inside_joke?}`。即使提供 scope，创建后也先
 进入 pending，embedding 成功后转为 ready。`type` 为 null / `""`（存为 null）或五个合法值之一；`tacit` / `inside_joke`
 必须是 JSON 布尔，缺省 `false`。请求体含 `source`、非法 `type` 或非布尔先验 → 400。
+`trigger_words` 写入规则：逐项 trim 后按顺序去重；任一项为空白或超过 30 字符 → 400；去重后须为 `[]` 或 1–5 项（> 5 → 400）。
+请求体含旧键 `trigger_keywords` → 400 `{"error": "trigger_keywords 字段已改名，请改用 trigger_words"}`（不是别名，不做映射）。
 
 **PATCH /api/memory/plasmids/<pk>/** —
-可修改 `content`（沿用现有全局条目权限）、`scope`、`tags`、`trigger_keywords`、`weight`、`type`、`tacit`、`inside_joke`。
-`type` 传 null / `""` 清空；`tacit` / `inside_joke` 必须是 JSON 布尔（null → 400）；含 `source` → 400。
+可修改 `content`（沿用现有全局条目权限）、`scope`、`tags`、`trigger_words`、`weight`、`type`、`tacit`、`inside_joke`。
+`type` 传 null / `""` 清空；`tacit` / `inside_joke` 必须是 JSON 布尔（null → 400）；含 `source` → 400；旧键规则同 POST。
+`trigger_words` 同 POST 规则；例外：清洗后与修改前库中值逐项同序相同时原样接受（存量 > 5 项的条目可原样回传），不传该字段时不校验已存值。
 先验元数据与 scope/tags 同口径，任意 preset 的条目都可改；只有 `content` 限 preset 2（否则 403）。
 修改正文会触发重新索引；只改先验或权重不会；processing 字段只读。
 
@@ -681,9 +686,9 @@ Query: `preset_id`（必填），可选 `scope` / `type` / `tacit` / `inside_jok
 
 ### 2.3 History Chunks — 对话压缩块
 
-**GET /api/memory/history_chunks/** — 按 conversation 过滤
+**GET /api/memory/history_chunks/?conversation_id=<id>** — 按 conversation 过滤，只返回正式父块（`is_subchunk=False, is_provisional=False`；`/api/agents/conversations/<pk>/history_chunks/` 同口径）
 
-**GET /api/memory/history_chunks/<pk>/** / **PATCH**
+**GET /api/memory/history_chunks/<pk>/** / **PATCH** — `PATCH` 仅接受 `keywords`（`string[]`，非数组 → 400）
 
 ### 2.4 Memory Compaction
 
@@ -709,7 +714,8 @@ Query: `preset_id`（必填），可选 `scope` / `type` / `tacit` / `inside_jok
 | maintenance_preset_ids / deep_maintenance_preset_ids | [int] | |
 | active_start / active_end | time | "HH:MM" |
 | deep_maintenance_weekday | int | 0=Mon |
-| deep_maintenance_hour | int | 0-23 |
+| deep_maintenance_hour | int | 0-23（深度自检窗口起始小时） |
+| deep_maintenance_end_hour | int | 0-23（深度自检窗口结束小时，必须 `> deep_maintenance_hour`，否则 400） |
 | model_generate_abstract | string | |
 | updated_at | datetime | |
 
@@ -735,6 +741,7 @@ Query: `preset_id`（必填），可选 `scope` / `type` / `tacit` / `inside_jok
     "execution_type": "direct_api", "execution_adapter": "internal_http",
     "payload_format": "gemini", "cache_transport": "remote_reference",
     "attachment_transports": ["file_uri", "inline_text", "inline_image"],
+    "runtime_attachment_mimes": [],
     "configured": true, "enabled": true, "api_key_alias": "gemini-main"
   }],
   "roles": {
@@ -764,8 +771,9 @@ Query: `preset_id`（必填），可选 `scope` / `type` / `tacit` / `inside_jok
     "payload_format": "runtime",
     "cache_transport": "runtime_managed",
     "attachment_transports": [],
+    "runtime_attachment_mimes": ["image/png", "image/jpeg", "image/webp", "text/plain", "audio/wav", "audio/webm"],
     "supported_families": [],
-    "supported_models": ["gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"],
+    "supported_models": ["gemini-4-carbon", "gemini-helium", "gemini-4-neon"],
     "model_name_overrides": {}
   }]
 }
@@ -984,12 +992,12 @@ Memo 参数/正文/Tags 校验失败返回400 `{error: string}`；不存在的�
 **GET `/api/memory/diaries/<preset_id>/<YYYY-MM-DD>/`**
 
 ```json
-{"preset_id": 1, "day": "2026-10-01", "occurred_at": "2026-10-01T01:00:00Z", "time_precision": "day", "content": "# 2026-10-01\n\nDiary 原文"}
+{"preset_id": 1, "day": "2026-10-01", "occurred_at": "2026-10-01T01:00:00Z", "time_precision": "day", "content": "# 2026-10-01\n\nDiary 原文", "imprints": [{"text": "事件印记", "refs": ["chunk:842"]}], "time_span": {"start": "2026-10-01T08:12:00+02:00", "end": "2026-10-02T01:40:00+02:00"}, "chunks": [{"id": "chunk:842", "conv_id": 52, "msg_range": [120, 145], "start": "2026-10-01T08:12:00+02:00", "end": "2026-10-01T11:30:00+02:00"}]}
 ```
 
-示例时刻采用 Europe/Berlin。`occurred_at` 是该 diary day 本地03:00转 UTC 的排序锚点，非真实发生瞬间；day 严格合法 `YYYY-MM-DD`。content 为 canonical UTF-8 原文（含原换行），不生成 AI 摘要。
+示例时刻采用 Europe/Berlin。`occurred_at` 是该 diary day 本地03:00转 UTC 的排序锚点，非真实发生瞬间；day 严格合法 `YYYY-MM-DD`。`content` 为剥离 YAML frontmatter 后的 canonical UTF-8 正文（含原换行），不生成 AI 摘要；`imprints` / `time_span` / `chunks` 为 frontmatter 结构化元数据（历史无 frontmatter 日记返回 `imprints: []`、`time_span: null`、`chunks: []`）。
 
-只读取当前 canonical 日文件，非递归、非 symlink 普通文件；忽略但不删除 legacy hourly/range/temp。不是历史 DiaryEntry 表，不继承 prompt 的 recent-3/g045 资格策略。不存在的 preset/文件 → 404 `diary_not_found`；非法 day → 400 `invalid_day`；真实读取失败 → 503 `source_unavailable`。错误体 `{error: string, code: string}`，响应不含服务器路径。
+只读取当前 canonical 日文件，非递归、非 symlink 普通文件；忽略但不删除 legacy hourly/range/temp。不是历史 DiaryEntry 表，HTTP 全文读取不继承聊天 prompt 的 3+11 窗口筛选策略或 g045 资格策略。不存在的 preset/文件 → 404 `diary_not_found`；非法 day → 400 `invalid_day`；真实读取失败 → 503 `source_unavailable`。错误体 `{error: string, code: string}`，响应不含服务器路径。
 
 ### 3.13 River — 五源只读聚合（B2）
 
@@ -1114,20 +1122,45 @@ exo --json ui placeholder    # {"composer_placeholder": "..."}
 
 ## 第五篇  用量统计 (Telemetry)
 
-### 5.0 `telemetry` 事件 — `context_count`（additive）
+### 5.0 `telemetry` 事件 — canonical token 字段与 `context_count`（additive）
 
-每轮结束的 `telemetry` SSE 事件（async 轮询同一 payload）新增一个可选整型字段：
+每轮结束的 `telemetry` SSE 事件（async 轮询同一 payload）新增若干可选字段：
 
 ```json
 { "platform": "deepseek", "model_name": "deepseek-v4-pro",
   "input_chars": 120, "output_chars": 30, "tool_calls": 2, "cached_input_chars": 10,
-  "context_count": 23 }
+  "input_tokens": 27402, "cache_read_tokens": 25086, "output_tokens": 233,
+  "thinking_tokens": 118, "total_tokens": 27635,
+  "context_count": 23,
+  "recorded_at": "2026-12-13T21:01:49.036392+00:00" }
 ```
+
+**`recorded_at` 与会话末轮快照持久化（#164）**
+
+- `recorded_at`：ISO-8601 时间戳字符串，在 `log_llm_turn` 文件 I/O `try` 之前生成，无论 CSV/summary 写入是否成功都随 SSE `telemetry` 与持久化的 `Conversation.last_turn_telemetry` 一起返回（不进入 `raw_usage.csv` 或三份 summary）。
+- `GET /api/agents/conversations/<pk>/`（详情接口 `ConversationDetailSerializer`）以只读字段暴露 `last_turn_telemetry`（历史未记录时为 `null`；列表接口不暴露；`PATCH` 不可写）。
+- Direct 路径发射顺序严格保持在 canonical assistant 落库之后、推送分发与 `_finalize_persisted_turn` 之前；快照写入失败采用 fail-open（记录日志、保留旧快照，仍发射本轮 live `telemetry`）。
+- 前端以 `Date.parse(recordedAt)` 比较 live 与 persisted 时间戳，取更新者展示（相等时 live 胜出）；持久化 hydration 不计入本次页面访问 `totals`。
+
+**canonical token 字段（优先消费）**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `input_tokens` | 本轮 prompt 的 token 数 | provider `usageMetadata.prompt_token_count`（非 Gemini 平台为 `0`） |
+| `cache_read_tokens` | 命中缓存的 token 数 | `cachedContentTokenCount` |
+| `output_tokens` | 输出 token | `candidates_token_count` |
+| `thinking_tokens` | 思考 token | `thoughts_token_count` |
+| `total_tokens` | 总 token | `total_token_count` |
+
+⚠️ **单位与口径**：`cached_input_chars` 名字带 chars，但它的值一直是 **tokens**（历史命名遗留，为 wire 兼容保留）；`input_chars` 在拿到真实 token 时也可能是 token 数，否则是字符估算。所以**不能拿两者相除算缓存命中率**（会混单位，偏小若干倍）——要算比例用 `cache_read_tokens / input_tokens`。前端规则：`input_tokens > 0 || output_tokens > 0` 时一律用 token 字段，否则才回退到 char 字段。
+
+**`context_count`（顶栏 msg 计数）**
 
 - 语义：**本轮发送那一刻，模型上下文里真实消息的条数**。含本轮刚发出的 user，不含尚未产生的本轮回复；不含合成记忆同步对（`fake_user`/`fake_ai`）与 🧊 Cache Send 的 adapter 合成轮。
 - 直连 = buffer 区（full / lite 均计入）+ raw/hot 区 + 本轮 user；managed runtime（`agy`/`pi`）= bootstrap 冻结的 `historical_flow` + boot anchor 之后的行（不含本轮回复）。两者同一量纲（实消息条数，非轮数）。
 - 无法确定时为 `null`（如后台会话轮次）。字段缺失或为 `null` 时客户端应隐藏数字、只留左标签，**不回退到 DB 消息总数**（那不等于本轮上下文条数）。
-- 只出现在事件 payload 与 `log_llm_turn` 返回值中：不写入 `raw_usage.csv`，不改三份 summary 结构。
+
+**两个字段集的共同约束**：只出现在事件 payload 与 `log_llm_turn` 返回值中：不写入 `raw_usage.csv`，不改三份 summary 结构（CSV 表头与行宽不变，无迁移、无回填）。
 
 ### 5.1 Usage Stats
 
@@ -1525,9 +1558,9 @@ preset 的 live main Conversation 都可显示和领取结果。最新 user 请�
 - 未知 Drawer / preset 显式失败；
 - visitor 授权不创建、复制或删除凭证；
 - 取消 visitor 不删除已存 alias/binding；
-- 配置变化只影响后续 standard live-chat 请求与后续 WakeupActor；已开始的请求/Actor 保留 run-scoped 快照；
-- `合法 catalog ∩ 当前 preset enabled visitor` 是 visitor 授权事实：`go_to.domain` 直接使用该集合；后台 drawer session 与 standard `use_drawer` runtime 再交集 credential-ready scope；
-- standard 的真实 `mcp_*` declarations 不进入模型工具面；恒定 `use_drawer` + 当轮 manifest 保持 context-cache tools hash 不随 Drawer 授权变化。
+- 配置变化只影响后续前台 `live_chat` 请求（G045 与 standard）与后续后台会话（WakeupActor / 群聊广播）；已开始的请求/Actor 保留 run-scoped 快照；
+- `合法 catalog ∩ 当前 preset enabled visitor` 是 visitor 授权事实：`go_to.domain` 直接使用该集合；后台 drawer session 与前台 `live_chat`（G045 与 standard）的 `use_drawer` runtime 再交集 credential-ready scope（G045 另合并 `integrations` 抽屉）；
+- 真实 `mcp_*` declarations 永不进入模型顶层工具面；恒定 `use_drawer` + 当轮 manifest 保持 context-cache tools hash 不随 Drawer 授权变化。
 
 ### 10.3 MCP Credential alias CRUD
 
@@ -2185,7 +2218,7 @@ conversation_id, message}`；Artifact 删除后 `source.available=false`，快�
 | `source_unavailable` | 409 | assistant_artifact 的呈现附件缺失、非 ready 或原件不可读 |
 | `source_provenance_unavailable` | 409 | provenance 不存在或不是已确认新上传 occurrence |
 | `asset_missing` | 409 | 创建收藏时 managed original 已不可用 |
-| `asset_verification_failed` | 409 | Collection 原件 hash/size 校验失败（`CollectionAssetError`）；chat 附件原件确认失败（SSE） |
+| `asset_verification_failed` | 409 | Collection 原件 hash/size 校验失败（`CollectionAssetError`）；chat 附件原件确认失败（SSE；本轮附件均未绑定，未调用模型） |
 | `derivation_not_retryable` | 409 | representation 不在 failed + retryable 自动派生状态 |
 | `invalid_comment` | 400 | 评论 `body` 非字符串、trim 后为空或超过 2000 个码点（#92）；请求体非对象或缺 `body` 仍是 `invalid_request` |
 | `comment_not_found` | 404 | 该 Item 下没有这条评论（#92） |
@@ -2322,7 +2355,7 @@ Collection GC / recovery jobs 会直接查询这些表；缺表必须阻止启�
 ```
 
 - `add` 时 `before=null`；`delete` 时 `after=null`；只记录实际成功的改动。
-- 快照字段：Register `content, lifespan, modified_at`；PrivateLog `content, vibe`；MemoryPlasmid `content, scope, tags, trigger_keywords, weight, type, tacit, inside_joke`；ChronicleEntry `content, event_time, scope, kind, keywords`；recent_alicia `{"text": 全文}`（此时 `id=null`，`target="CacheContext/20_recent_alicia.md"`）。
+- 快照字段：Register `content, lifespan, modified_at`；PrivateLog `content, vibe`；MemoryPlasmid `content, scope, tags, trigger_words, weight, type, tacit, inside_joke`；ChronicleEntry `content, event_time, scope, kind, keywords`；recent_alicia `{"text": 全文}`（此时 `id=null`，`target="CacheContext/20_recent_alicia.md"`）。
 - 所有时间值均为 ISO-8601 字符串（`event_time` 为 `YYYY-MM-DD`）。
 
 ### 15.3 归档 Register — 列表
@@ -2389,7 +2422,8 @@ AGY continuity 恢复是后端自动行为（#118）：普通发送遇到未决/
 | deepseek | DeepSeek 官方 | https://api.deepseek.com/v1 | openai | inline_chunk | inline_text, inline_image | direct_api | internal_http | true | 按 `supported_families` 放行 |
 | openrouter | OpenRouter | https://openrouter.ai/api/v1 | openai | inline_chunk | inline_text, inline_image | direct_api | internal_http | true | 按 `supported_families` 放行 |
 | glm | GLM 官方 | https://open.bigmodel.cn/api/paas/v4 | openai | inline_chunk | inline_text | direct_api | internal_http | true | 按 `supported_families` 放行 |
-| antigravity | Antigravity Subscription | "" | runtime | runtime_managed | — | managed_runtime | subscription_runtime | false | exact allowlist（唯一真源：`engines/agy_execution_map.py` 的 key 集；slug 与档位归 ExoCore，#51） |
+| antigravity | Antigravity Subscription | "" | runtime | runtime_managed | —（`runtime_attachment_mimes`: png/jpeg/webp/text/wav/webm） | managed_runtime | subscription_runtime | false | exact allowlist（唯一真源：`engines/agy_execution_map.py` 的 key 集；slug 与档位归 ExoCore，#51） |
+| pi | Pi Subscription | "" | runtime | runtime_managed | —（`runtime_attachment_mimes`: png/jpeg/webp/text，不含 audio） | managed_runtime | subscription_runtime | false | exact allowlist（唯一真源：`engines/pi_execution_map.py` 的 key 集，#153） |
 
 supported_families:
 - gemini: (gemini)  
@@ -2398,13 +2432,14 @@ supported_families:
 - openrouter: (openrouter, gemini, deepseek)  
 - glm: (glm)
 - antigravity: ()
+- pi: ()
 
 antigravity 的 requested model → AGY slug 映射只在 ExoCore 一处：
 `engines/agy_execution_map.py` 维护 `(model, thinking level) → 完整 AGY slug`，
 其结果随 `TurnRequest.requested_provider_model_slug` **原样**发给 Subscription Runtime；
 Runtime 收到后逐字应用，不再自己推算档位（仅当字段缺省时保留旧推导路径）。
 档位差异按模型各写各的：4 Carbon 只有 `-low/-medium/-high`（`auto` → `-medium`，`max` → `-high`）；
-4 Hydrogen / 4 Neon 多一档 `-xhigh`（`max` → `-xhigh`，`auto` → `-high`）；
+Helium / 4 Neon 多一档 `-xhigh`（`max` → `-xhigh`，`auto` → `-high`）；
 `off` 一律落该模型最低档（AGY 无法关闭 thinking）。
 档位只由 slug 承载，**不发送 `--effort`**（`gemini-4-argon-low` 明确拒绝该 flag）。
 slug 是否真的可卖由 Runtime 侧 `agy models` 目录门回答（`frozen_execution_unavailable`）；缺档直接拒绝，不降级。

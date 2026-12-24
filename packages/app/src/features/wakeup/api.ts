@@ -469,7 +469,7 @@ export async function scheduleWakeup(
   }
 
   try {
-    const r = requireRecord(raw, 'schedule_wakeup response');
+    const r = requireRecord(raw, 'user_wakeup response');
     const targetUtc = requireString(r.target_utc, 'target_utc', false);
     const effectiveUtc =
       typeof r.effective_utc === 'string' && r.effective_utc.trim() !== ''

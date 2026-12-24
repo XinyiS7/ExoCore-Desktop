@@ -137,7 +137,7 @@ function buildElevenMainCatalog(): ModelCatalog {
   const models: ModelCatalog['models'] = [
     { name: 'gemini-4-neon', family: 'gemini', abilities: ['fc', 'vision'], compatible_endpoint_ids: [1, 8, 10, 11] },
     { name: 'gemini-4-carbon', family: 'gemini', abilities: ['fc', 'vision'], compatible_endpoint_ids: [1, 8, 10, 11] },
-    { name: 'gemini-4-hydrogen', family: 'gemini', abilities: ['fc', 'vision'], compatible_endpoint_ids: [1, 8, 10, 11] },
+    { name: 'gemini-helium', family: 'gemini', abilities: ['fc', 'vision'], compatible_endpoint_ids: [1, 8, 10, 11] },
     { name: 'gemini-4-argon', family: 'gemini', abilities: ['fc', 'vision'], compatible_endpoint_ids: [1, 8, 10, 11] },
     { name: 'gemini-3.1-pro', family: 'gemini', abilities: ['fc', 'vision'], compatible_endpoint_ids: [1, 8, 10, 11, 13] },
     { name: 'gemini-3.8-flash', family: 'gemini', abilities: ['fc', 'vision'], compatible_endpoint_ids: [1, 8, 10, 11] },
@@ -192,7 +192,7 @@ function buildElevenMainCatalog(): ModelCatalog {
           issues: ['background_endpoint_disabled', 'shadow_model_missing_fc'],
         },
         {
-          model: 'gemini-4-hydrogen',
+          model: 'gemini-helium',
           default_endpoint: 10,
           background_endpoint: null,
           style_shadow: 'gemini-2.5-flash',

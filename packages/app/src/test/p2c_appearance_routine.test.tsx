@@ -58,7 +58,7 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
     deep_maintenance_preset_ids: [1],
     active_start: '09:00',
     active_end: '22:00',
-    deep_maintenance_weekday: 0, // 周日
+    deep_maintenance_weekday: 0, // 周一 (0=Mon … 6=Sun)
     deep_maintenance_hour: 3,
   };
 
@@ -643,14 +643,33 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
       // Active window: 09:00 – 22:00
       expect(screen.getByText('09:00 – 22:00')).toBeInTheDocument();
 
-      // Deep org: 周日 03:00 (weekday=0, hour=3)
-      expect(screen.getByText('周日 03:00')).toBeInTheDocument();
+      // Deep org: 周一 03:00 (weekday=0=Mon, hour=3)
+      expect(screen.getByText('周一 03:00')).toBeInTheDocument();
 
       // Read-only indicator present
       expect(screen.getByText('只读展示')).toBeInTheDocument();
 
       // No interactive time setting button
       expect(screen.queryByRole('button', { name: /时间设置|编辑时间/i })).toBeNull();
+    });
+
+    it('maps backend deep_maintenance_weekday=6 to 周日 (0=Mon … 6=Sun)', async () => {
+      activeRoutes = [
+        {
+          test: '/api/agents/presets/',
+          handler: () => jsonResponse(defaultPresets),
+        },
+        {
+          test: '/api/core/config/',
+          method: 'GET',
+          handler: () => jsonResponse({ ...defaultConfig, deep_maintenance_weekday: 6, deep_maintenance_hour: 1 }),
+        },
+      ];
+
+      renderApp(['/settings/routine']);
+
+      expect(await screen.findByRole('heading', { name: '后台例行' })).toBeInTheDocument();
+      expect(screen.getByText('周日 01:00')).toBeInTheDocument();
     });
 
     it('renders explicit error state when config query fails, refusing fake empty', async () => {
