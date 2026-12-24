@@ -6,7 +6,8 @@ import { useSystemConfigQuery, useUpdateSystemConfigMutation } from './queries';
 import { useDocumentTitle } from '../../shared/useDocumentTitle';
 import { ErrorState, LoadingState } from '../../shared/AsyncState';
 
-const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+// Backend SystemConfig.deep_org_weekday uses Python date.weekday(): 0=Mon … 6=Sun.
+const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 
 function isValidG045Id(id: unknown): id is number {
   return typeof id === 'number' && Number.isInteger(id) && id > 0;
