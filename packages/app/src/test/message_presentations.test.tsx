@@ -228,14 +228,14 @@ describe('surfaces in the timeline (#84 C3.4 / C3.5)', () => {
     expect(card.querySelector('audio, img, a')).toBeNull();
   });
 
-  it('a heartbeat card-only message: shared card, full reason, no empty bubble, no collect', () => {
+  it('a wakeup card-only message: shared card, full reason, no empty bubble, no collect', () => {
     const longDetail = '收藏理由：' + '藏品文字'.repeat(800);
     renderTimeline([
       message({
         platform: 'PushService',
         presentations: [
           rawCard('assistant_artifact:21', 21, 'text', null, {
-            owner: 'collection_heartbeat_bring_back',
+            owner: 'collection_wakeup_bring_back',
             detail: longDetail,
             text: '全文',
           }),
@@ -243,7 +243,7 @@ describe('surfaces in the timeline (#84 C3.4 / C3.5)', () => {
       }),
     ]);
     const node = screen.getByTestId('assistant-artifact-card');
-    expect(node.getAttribute('data-producer')).toBe('collection_heartbeat_bring_back');
+    expect(node.getAttribute('data-producer')).toBe('collection_wakeup_bring_back');
     expect(node.querySelector('.app-collection-show-detail')?.textContent).toBe(longDetail);
     expect(node.querySelector('.app-collection-show-text')?.textContent).toBe('全文');
     expect(screen.queryByText('（空消息）')).toBeNull();

@@ -1,16 +1,16 @@
 export interface SystemConfigRow {
-  self_check_preset_ids?: number[];
-  deep_org_preset_ids?: number[];
+  maintenance_preset_ids?: number[];
+  deep_maintenance_preset_ids?: number[];
   active_start?: string | null;
   active_end?: string | null;
-  deep_org_weekday?: number | null;
-  deep_org_hour?: number | null;
+  deep_maintenance_weekday?: number | null;
+  deep_maintenance_hour?: number | null;
   [key: string]: unknown;
 }
 
 export interface SystemConfigPatch {
-  self_check_preset_ids: number[];
-  deep_org_preset_ids: number[];
+  maintenance_preset_ids: number[];
+  deep_maintenance_preset_ids: number[];
 }
 
 export interface SettingsSectionDef {

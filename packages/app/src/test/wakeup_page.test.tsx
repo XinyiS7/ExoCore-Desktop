@@ -72,7 +72,7 @@ const SAMPLE_EVENTS = [
     launch_source: 'user',
     domain: 'system',
     status: 'succeeded',
-    content: 'User designated heartbeat completed cleanly.',
+    content: 'User designated wakeup completed cleanly.',
     started_at: '2026-09-29T08:00:00Z',
     completed_at: '2026-09-29T08:02:00Z',
   },
@@ -96,7 +96,7 @@ const SAMPLE_DETAIL_1 = {
   launch_source: 'user',
   domain: 'system',
   status: 'succeeded',
-  content: 'User designated heartbeat completed cleanly.',
+  content: 'User designated wakeup completed cleanly.',
   started_at: '2026-09-29T08:00:00Z',
   completed_at: '2026-09-29T08:02:00Z',
   seed_message: 'Triggered by user schedule',
@@ -138,7 +138,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       const link = await screen.findByRole('link', { name: /Heartbeat Ledger/i });
       expect(link).toBeInTheDocument();
-      expect(link.getAttribute('href')).toBe('/agents/1/heartbeat');
+      expect(link.getAttribute('href')).toBe('/agents/1/wakeup');
     });
 
     it('does NOT render Heartbeat Ledger link for non-G045 preset', async () => {
@@ -167,14 +167,14 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
   describe('Route validation and eligibility', () => {
     it('displays invalid state and issues zero requests for invalid presetId', async () => {
       const { calls } = installFetch([]);
-      renderApp(['/agents/invalid-id/heartbeat']);
+      renderApp(['/agents/invalid-id/wakeup']);
 
       await screen.findByText('无效的 Taxon 地址');
       expect(callsToPath(calls, '/api/agents/')).toHaveLength(0);
-      expect(callsToPath(calls, '/api/heartbeat/')).toHaveLength(0);
+      expect(callsToPath(calls, '/api/wakeup/')).toHaveLength(0);
     });
 
-    it('displays not-eligible state and issues zero heartbeat requests when preset is not G045', async () => {
+    it('displays not-eligible state and issues zero wakeup requests when preset is not G045', async () => {
       const { calls } = installFetch([
         {
           test: '/api/agents/presets/5/',
@@ -182,10 +182,10 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/5/heartbeat']);
+      renderApp(['/agents/5/wakeup']);
 
       await screen.findByText('该 Taxon 不支持心跳');
-      expect(callsToPath(calls, '/api/heartbeat/')).toHaveLength(0);
+      expect(callsToPath(calls, '/api/wakeup/')).toHaveLength(0);
     });
 
     it('displays missing state when preset returns 404', async () => {
@@ -196,13 +196,13 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/999/heartbeat']);
+      renderApp(['/agents/999/wakeup']);
 
       await screen.findByText('Taxon 不存在或未公开');
     });
   });
 
-  describe('Section A: One next-auto-heartbeat display', () => {
+  describe('Section A: One next-auto-wakeup display', () => {
     it('displays next_auto.effective_local when auto is enabled and next_auto exists', async () => {
       installFetch([
         {
@@ -210,16 +210,16 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () => jsonResponse(SAMPLE_QUEUE),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () => jsonResponse({ events: [], total_count: 0, has_more: false }),
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('下次自动心跳');
       expect(screen.getByText('2026-09-30 09:30')).toBeInTheDocument();
@@ -233,7 +233,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -243,12 +243,12 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () => jsonResponse({ events: [], total_count: 0, has_more: false }),
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('下次自动心跳');
       expect(screen.getByText('自动心跳未启用')).toBeInTheDocument();
@@ -261,7 +261,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -271,12 +271,12 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () => jsonResponse({ events: [], total_count: 0, has_more: false }),
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('下次自动心跳');
       expect(screen.getByText('尚未排定')).toBeInTheDocument();
@@ -291,16 +291,16 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () => jsonResponse(SAMPLE_QUEUE),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () => jsonResponse({ events: [], total_count: 0, has_more: false }),
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
       expect(screen.getByText('2026-09-29 16:00:00')).toBeInTheDocument();
@@ -316,7 +316,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -326,12 +326,12 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () => jsonResponse({ events: [], total_count: 0, has_more: false }),
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('暂无待送达小纸条');
       expect(screen.getByText('暂无预约唤醒')).toBeInTheDocument();
@@ -346,11 +346,11 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () => jsonResponse(SAMPLE_QUEUE),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -360,9 +360,9 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
-      await screen.findByText('User designated heartbeat completed cleanly.');
+      await screen.findByText('User designated wakeup completed cleanly.');
       expect(screen.getByText('用户指定')).toBeInTheDocument();
       expect(screen.getByText('自动心跳')).toBeInTheDocument();
       expect(screen.getByText('共 2 条记录')).toBeInTheDocument();
@@ -375,11 +375,11 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () => jsonResponse(SAMPLE_QUEUE),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -388,14 +388,14 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: `/api/heartbeat/events/${SAMPLE_DETAIL_1.session_uuid}/`,
+          test: `/api/wakeup/events/${SAMPLE_DETAIL_1.session_uuid}/`,
           handler: () => jsonResponse(SAMPLE_DETAIL_1),
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
-      const rowBtn = await screen.findByText('User designated heartbeat completed cleanly.');
+      const rowBtn = await screen.findByText('User designated wakeup completed cleanly.');
       fireEvent.click(rowBtn);
 
       // Detail panel opens
@@ -421,11 +421,11 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () => jsonResponse(SAMPLE_QUEUE),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: (url) => {
             requestedOffset = Number(url.searchParams.get('offset') ?? '0');
             return jsonResponse({
@@ -437,7 +437,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('第 1 页 / 共 2 页');
       const prevBtn = screen.getByRole('button', { name: '上一页' });
@@ -475,11 +475,11 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () => jsonResponse(SAMPLE_QUEUE),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () => {
             attempts += 1;
             if (attempts === 1) {
@@ -494,13 +494,13 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('心跳账本加载失败');
       const retryBtn = screen.getByRole('button', { name: '重试' });
       fireEvent.click(retryBtn);
 
-      await screen.findByText('User designated heartbeat completed cleanly.');
+      await screen.findByText('User designated wakeup completed cleanly.');
       expect(attempts).toBe(2);
     });
   });
@@ -515,7 +515,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -523,7 +523,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -532,7 +532,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/notes/',
+          test: '/api/wakeup/notes/',
           method: 'POST',
           handler: (_url, init) => {
             const body = JSON.parse(init?.body as string);
@@ -548,7 +548,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
       const openDialogBtn = screen.getByRole('button', { name: '给下一次心跳留言' });
@@ -618,7 +618,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -626,7 +626,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -635,7 +635,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/notes/12/',
+          test: '/api/wakeup/notes/12/',
           method: 'DELETE',
           handler: () => {
             notesInQueue = [];
@@ -644,7 +644,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
       const withdrawBtn = screen.getByRole('button', { name: '撤回小纸条 #12' });
@@ -665,7 +665,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -673,7 +673,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -682,7 +682,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/notes/12/',
+          test: '/api/wakeup/notes/12/',
           method: 'DELETE',
           handler: () => {
             notesInQueue = []; // consumed by pulse
@@ -697,7 +697,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
       const withdrawBtn = screen.getByRole('button', { name: '撤回小纸条 #12' });
@@ -721,7 +721,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -729,7 +729,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -738,7 +738,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/notes/',
+          test: '/api/wakeup/notes/',
           method: 'POST',
           handler: (_url, init) => {
             postCount += 1;
@@ -758,7 +758,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
       const openDialogBtn = screen.getByRole('button', { name: '给下一次心跳留言' });
@@ -788,11 +788,11 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () => jsonResponse(SAMPLE_QUEUE),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -801,7 +801,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/notes/',
+          test: '/api/wakeup/notes/',
           method: 'POST',
           handler: () => {
             postCount += 1;
@@ -811,7 +811,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
       const openDialogBtn = screen.getByRole('button', { name: '给下一次心跳留言' });
@@ -841,7 +841,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () => {
             getQueueCount += 1;
             // First GET is initial load
@@ -857,7 +857,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           },
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -866,7 +866,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/notes/',
+          test: '/api/wakeup/notes/',
           method: 'POST',
           handler: () => {
             postCount += 1;
@@ -875,7 +875,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
       const openDialogBtn = screen.getByRole('button', { name: '给下一次心跳留言' });
@@ -941,7 +941,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -949,7 +949,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -958,7 +958,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/notes/',
+          test: '/api/wakeup/notes/',
           method: 'POST',
           handler: () => {
             postCount += 1;
@@ -977,7 +977,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
       const openDialogBtn = screen.getByRole('button', { name: '给下一次心跳留言' });
@@ -1007,7 +1007,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -1015,7 +1015,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -1024,7 +1024,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/notes/12/',
+          test: '/api/wakeup/notes/12/',
           method: 'DELETE',
           handler: () => {
             notesInQueue = []; // already consumed / removed
@@ -1039,7 +1039,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
       const withdrawBtn = screen.getByRole('button', { name: '撤回小纸条 #12' });
@@ -1061,7 +1061,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -1069,7 +1069,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -1078,7 +1078,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/wakeups/',
+          test: '/api/wakeup/wakeups/',
           method: 'POST',
           handler: (_url, init) => {
             const body = JSON.parse(init?.body as string);
@@ -1099,7 +1099,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Morning check-in');
       const openDialogBtn = screen.getByRole('button', { name: '预约唤醒' });
@@ -1164,7 +1164,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -1172,7 +1172,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -1181,7 +1181,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/wakeups/',
+          test: '/api/wakeup/wakeups/',
           method: 'POST',
           handler: (_url, init) => {
             postCount += 1;
@@ -1203,7 +1203,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Morning check-in');
       const openDialogBtn = screen.getByRole('button', { name: '预约唤醒' });
@@ -1235,11 +1235,11 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () => jsonResponse(SAMPLE_QUEUE),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -1248,7 +1248,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/wakeups/',
+          test: '/api/wakeup/wakeups/',
           method: 'POST',
           handler: () => {
             postCount += 1;
@@ -1257,7 +1257,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Morning check-in');
       const openDialogBtn = screen.getByRole('button', { name: '预约唤醒' });
@@ -1288,7 +1288,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () => {
             getQueueCount += 1;
             if (getQueueCount === 1) {
@@ -1301,7 +1301,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           },
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -1310,7 +1310,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/wakeups/',
+          test: '/api/wakeup/wakeups/',
           method: 'POST',
           handler: () => {
             postCount += 1;
@@ -1319,7 +1319,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Morning check-in');
       const openDialogBtn = screen.getByRole('button', { name: '预约唤醒' });
@@ -1387,7 +1387,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -1395,7 +1395,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -1404,7 +1404,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/wakeups/',
+          test: '/api/wakeup/wakeups/',
           method: 'POST',
           handler: () => {
             postCount += 1;
@@ -1415,7 +1415,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Morning check-in');
       const openDialogBtn = screen.getByRole('button', { name: '预约唤醒' });
@@ -1448,7 +1448,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -1456,7 +1456,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -1465,7 +1465,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/wakeups/',
+          test: '/api/wakeup/wakeups/',
           method: 'POST',
           handler: () => {
             postCount += 1;
@@ -1486,7 +1486,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Morning check-in');
       const openDialogBtn = screen.getByRole('button', { name: '预约唤醒' });
@@ -1519,7 +1519,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -1527,7 +1527,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -1536,7 +1536,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/wakeups/202/',
+          test: '/api/wakeup/wakeups/202/',
           method: 'DELETE',
           handler: () => {
             wakeupsInQueue = [];
@@ -1545,7 +1545,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Morning check-in');
       const cancelBtn = screen.getByRole('button', { name: '取消唤醒预约 #202' });
@@ -1566,7 +1566,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -1574,7 +1574,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -1583,7 +1583,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/wakeups/202/',
+          test: '/api/wakeup/wakeups/202/',
           method: 'DELETE',
           handler: () => {
             wakeupsInQueue = [
@@ -1603,7 +1603,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Morning check-in');
       const cancelBtn = screen.getByRole('button', { name: '取消唤醒预约 #202' });
@@ -1624,7 +1624,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
           handler: () => jsonResponse(PRESET_G045),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -1632,7 +1632,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -1641,7 +1641,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/wakeups/202/',
+          test: '/api/wakeup/wakeups/202/',
           method: 'DELETE',
           handler: () => {
             wakeupsInQueue = [];
@@ -1656,7 +1656,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
         },
       ]);
 
-      renderApp(['/agents/1/heartbeat']);
+      renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Morning check-in');
       const cancelBtn = screen.getByRole('button', { name: '取消唤醒预约 #202' });
@@ -1735,7 +1735,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             ]),
         },
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           handler: () =>
             jsonResponse({
               ...SAMPLE_QUEUE,
@@ -1743,7 +1743,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           handler: () =>
             jsonResponse({
               events: SAMPLE_EVENTS,
@@ -1752,7 +1752,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
             }),
         },
         {
-          test: '/api/heartbeat/notes/',
+          test: '/api/wakeup/notes/',
           method: 'POST',
           handler: (_, init) => {
             const body = JSON.parse(String(init?.body ?? '{}'));
@@ -1785,12 +1785,12 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       fireEvent.click(agentChipLink);
       await screen.findByRole('heading', { name: /Alessandro/ });
 
-      // 4. In Agent Profile, Heartbeat Ledger link is present for G045
-      const heartbeatLink = screen.getByRole('link', { name: 'Heartbeat Ledger' });
-      expect(heartbeatLink.getAttribute('href')).toBe('/agents/1/heartbeat');
+      // 4. In Agent Profile, Wakeup Ledger link is present for G045
+      const wakeupLink = screen.getByRole('link', { name: 'Heartbeat Ledger' });
+      expect(wakeupLink.getAttribute('href')).toBe('/agents/1/wakeup');
 
-      // 5. Click Heartbeat Ledger -> navigates to Heartbeat Ledger page
-      fireEvent.click(heartbeatLink);
+      // 5. Click Wakeup Ledger -> navigates to Wakeup Ledger page
+      fireEvent.click(wakeupLink);
       await screen.findByText('心跳信箱与用户指定唤醒');
 
       // 6. Open dialog, leave a note, submit

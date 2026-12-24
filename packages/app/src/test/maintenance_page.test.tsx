@@ -164,9 +164,9 @@ describe('G045 AgentProfilePage maintenance entry & preview (#145)', () => {
     installFetch(baseMaintenanceRoutes());
     renderApp(['/agents/1']);
 
-    const heartbeatLink = await screen.findByRole('link', { name: 'Heartbeat Ledger' });
+    const wakeupLink = await screen.findByRole('link', { name: 'Heartbeat Ledger' });
     const maintenanceLink = screen.getByRole('link', { name: '自检手记' });
-    expect(heartbeatLink).toHaveAttribute('href', '/agents/1/heartbeat');
+    expect(wakeupLink).toHaveAttribute('href', '/agents/1/wakeup');
     expect(maintenanceLink).toHaveAttribute('href', '/agents/1/maintenance');
 
     await screen.findByText('今晚把旧锚点整理了一遍，顺手更新了近期画像。');

@@ -54,12 +54,12 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
   ];
 
   const defaultConfig = {
-    self_check_preset_ids: [1],
-    deep_org_preset_ids: [1],
+    maintenance_preset_ids: [1],
+    deep_maintenance_preset_ids: [1],
     active_start: '09:00',
     active_end: '22:00',
-    deep_org_weekday: 0, // 周日
-    deep_org_hour: 3,
+    deep_maintenance_weekday: 0, // 周日
+    deep_maintenance_hour: 3,
   };
 
   beforeEach(() => {
@@ -456,7 +456,7 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
       expect(screen.queryByText('Archived Task Chat')).toBeNull();
       expect(screen.queryByText('Ecki')).toBeNull();
 
-      // Alessandro (id=1) is in defaultConfig.self_check_preset_ids -> checked
+      // Alessandro (id=1) is in defaultConfig.maintenance_preset_ids -> checked
       const checkboxes = screen.getAllByRole('checkbox');
       expect(checkboxes).toHaveLength(1);
       expect(checkboxes[0]).toBeChecked();
@@ -510,8 +510,8 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
 
       // Both fields must receive the identical empty array []
       expect(patchBody).toEqual({
-        self_check_preset_ids: [],
-        deep_org_preset_ids: [],
+        maintenance_preset_ids: [],
+        deep_maintenance_preset_ids: [],
       });
       // Absolutely no time fields sent in patch
       expect(patchBody).not.toHaveProperty('active_start');
@@ -529,8 +529,8 @@ describe('Phase 2C CP C-2 — Settings Shell, Appearance, Routine & Notification
 
       // Both fields must receive identical [1]
       expect(patchBody).toEqual({
-        self_check_preset_ids: [1],
-        deep_org_preset_ids: [1],
+        maintenance_preset_ids: [1],
+        deep_maintenance_preset_ids: [1],
       });
     });
 

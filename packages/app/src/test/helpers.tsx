@@ -10,7 +10,7 @@ import { ConversationPage } from '../features/chat/ConversationPage';
 import { NotFoundPage } from '../features/chat/NotFoundPage';
 import { AgentHubPage } from '../features/agents/AgentHubPage';
 import { AgentProfilePage } from '../features/agents/AgentProfilePage';
-import { AgentHeartbeatPage } from '../features/heartbeat/AgentHeartbeatPage';
+import { AgentWakeupPage } from '../features/wakeup/AgentWakeupPage';
 import { AgentMaintenancePage } from '../features/maintenance/AgentMaintenancePage';
 import { RiverPage } from '../features/river/RiverPage';
 import { CollectionWallPage } from '../features/collection/CollectionWallPage';
@@ -221,7 +221,7 @@ export function renderApp(
               <Route path="chat/:conversationId" element={<ConversationPage />} />
               <Route path="agents" element={<AgentHubPage />} />
               <Route path="agents/:presetId" element={<AgentProfilePage />} />
-              <Route path="agents/:presetId/heartbeat" element={<AgentHeartbeatPage />} />
+              <Route path="agents/:presetId/wakeup" element={<AgentWakeupPage />} />
               <Route path="agents/:presetId/maintenance" element={<AgentMaintenancePage />} />
               <Route path="river" element={<RiverPage />} />
               <Route path="library" element={<CollectionWallPage />}>

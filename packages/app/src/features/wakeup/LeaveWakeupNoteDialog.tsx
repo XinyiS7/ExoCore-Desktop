@@ -2,17 +2,17 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDialogA11y } from '../chat/dialogA11y';
-import { fetchHeartbeatQueue, toHeartbeatApiError } from './api';
-import type { HeartbeatPendingNote, HeartbeatQueueSummary } from './types';
-import { heartbeatQueryKeys, useCreateHeartbeatNoteMutation } from './queries';
+import { fetchWakeupQueue, toWakeupApiError } from './api';
+import type { WakeupPendingNote, WakeupQueueSummary } from './types';
+import { wakeupQueryKeys, useCreateWakeupNoteMutation } from './queries';
 
-export interface LeaveHeartbeatNoteDialogProps {
+export interface LeaveWakeupNoteDialogProps {
   presetId: number;
   onClose: () => void;
 }
 
 /**
- * Lightweight dialog for leaving a pending note for next heartbeat (CP-B, Plan §2.2).
+ * Lightweight dialog for leaving a pending note for next wakeup (CP-B, Plan §2.2).
  * - Trimmed empty content is blocked from submission;
  * - Pre-write queue baseline captured for identity matching;
  * - Submission lock while in-flight or reconciling;
@@ -23,10 +23,10 @@ export interface LeaveHeartbeatNoteDialogProps {
  * - Stable focus anchor (tabIndex=-1) prevents focus dropping to body when locked;
  * - Canonical .app-overlay with useDialogA11y focus containment.
  */
-export function LeaveHeartbeatNoteDialog({
+export function LeaveWakeupNoteDialog({
   presetId,
   onClose,
-}: LeaveHeartbeatNoteDialogProps) {
+}: LeaveWakeupNoteDialogProps) {
   const [message, setMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reconciling, setReconciling] = useState(false);
@@ -34,7 +34,7 @@ export function LeaveHeartbeatNoteDialog({
 
   const baselineNoteIdsRef = useRef<Set<number>>(new Set());
   const queryClient = useQueryClient();
-  const mutation = useCreateHeartbeatNoteMutation(presetId);
+  const mutation = useCreateWakeupNoteMutation(presetId);
 
   const locked = mutation.isPending || reconciling;
   // CPB-R3-F06: Unresolved reconciliation locks dismissal (X, Cancel, Escape, backdrop)
@@ -60,8 +60,8 @@ export function LeaveHeartbeatNoteDialog({
     setErrorMessage(null);
     try {
       const freshQueue = await queryClient.fetchQuery({
-        queryKey: heartbeatQueryKeys.queue(presetId),
-        queryFn: () => fetchHeartbeatQueue(presetId),
+        queryKey: wakeupQueryKeys.queue(presetId),
+        queryFn: () => fetchWakeupQueue(presetId),
       });
       // CPB-R2-F03: 1. A newly appearing note ID proves commit (even if text transformed)
       const hasNewId = freshQueue.pendingNotes.some((n) => !baselineIds.has(n.id));
@@ -69,7 +69,7 @@ export function LeaveHeartbeatNoteDialog({
       const hasTextMatch = freshQueue.pendingNotes.some((n) => n.message === targetText);
 
       if (hasNewId || hasTextMatch) {
-        queryClient.setQueryData(heartbeatQueryKeys.queue(presetId), freshQueue);
+        queryClient.setQueryData(wakeupQueryKeys.queue(presetId), freshQueue);
         onClose();
         return;
       }
@@ -92,11 +92,11 @@ export function LeaveHeartbeatNoteDialog({
     setReconciliationFailed(false);
 
     // CPB-R2-F03: Capture pre-write queue identity baseline
-    const currentQueue = queryClient.getQueryData<HeartbeatQueueSummary>(
-      heartbeatQueryKeys.queue(presetId),
+    const currentQueue = queryClient.getQueryData<WakeupQueueSummary>(
+      wakeupQueryKeys.queue(presetId),
     );
     const baselineIds = new Set<number>(
-      currentQueue?.pendingNotes.map((n: HeartbeatPendingNote) => n.id) ?? [],
+      currentQueue?.pendingNotes.map((n: WakeupPendingNote) => n.id) ?? [],
     );
     baselineNoteIdsRef.current = baselineIds;
 
@@ -104,7 +104,7 @@ export function LeaveHeartbeatNoteDialog({
       await mutation.mutateAsync(trimmed);
       onClose();
     } catch (err) {
-      const apiErr = toHeartbeatApiError(err);
+      const apiErr = toWakeupApiError(err);
       if (apiErr.ambiguousWrite) {
         await runReconciliation(baselineIds, trimmed);
       } else {
@@ -124,7 +124,7 @@ export function LeaveHeartbeatNoteDialog({
       }}
     >
       <div
-        className="app-dialog heartbeat-dialog"
+        className="app-dialog wakeup-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="leave-note-dialog-title"
@@ -158,12 +158,12 @@ export function LeaveHeartbeatNoteDialog({
           ) : null}
 
           <div className="app-field">
-            <label htmlFor="heartbeat-note-input" className="app-field-label">
+            <label htmlFor="wakeup-note-input" className="app-field-label">
               便签留言正文 <span className="app-required">*</span>
             </label>
             <textarea
-              id="heartbeat-note-input"
-              className="app-input heartbeat-dialog-textarea"
+              id="wakeup-note-input"
+              className="app-input wakeup-dialog-textarea"
               rows={4}
               placeholder="留给下一次心跳的便签或提醒事项…"
               value={message}

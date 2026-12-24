@@ -36,22 +36,22 @@ export async function fetchSystemConfig(): Promise<SystemConfigRow> {
     const data = raw as Record<string, unknown>;
 
     // Validate arrays if present
-    if (data.self_check_preset_ids !== undefined) {
-      if (!Array.isArray(data.self_check_preset_ids)) {
+    if (data.maintenance_preset_ids !== undefined) {
+      if (!Array.isArray(data.maintenance_preset_ids)) {
         throw contractError('自检预设 ID 列表格式异常', raw);
       }
-      for (const item of data.self_check_preset_ids) {
+      for (const item of data.maintenance_preset_ids) {
         if (!isPositiveInteger(item)) {
           throw contractError('自检预设 ID 列表包含非法 ID', raw);
         }
       }
     }
 
-    if (data.deep_org_preset_ids !== undefined) {
-      if (!Array.isArray(data.deep_org_preset_ids)) {
+    if (data.deep_maintenance_preset_ids !== undefined) {
+      if (!Array.isArray(data.deep_maintenance_preset_ids)) {
         throw contractError('深度整理预设 ID 列表格式异常', raw);
       }
-      for (const item of data.deep_org_preset_ids) {
+      for (const item of data.deep_maintenance_preset_ids) {
         if (!isPositiveInteger(item)) {
           throw contractError('深度整理预设 ID 列表包含非法 ID', raw);
         }
@@ -67,30 +67,30 @@ export async function fetchSystemConfig(): Promise<SystemConfigRow> {
 /**
  * PATCH /api/core/config/ (ReactSheet §3.1, Plan §3 D9).
  * Submits identical, deduplicated arrays of positive integers for both
- * self_check_preset_ids and deep_org_preset_ids. Never sends time fields.
+ * maintenance_preset_ids and deep_maintenance_preset_ids. Never sends time fields.
  */
 export async function patchSystemConfig(
   patch: SystemConfigPatch,
 ): Promise<SystemConfigRow> {
-  if (!Array.isArray(patch.self_check_preset_ids) || !Array.isArray(patch.deep_org_preset_ids)) {
+  if (!Array.isArray(patch.maintenance_preset_ids) || !Array.isArray(patch.deep_maintenance_preset_ids)) {
     throw contractError('配置更新参数必须包含有效的 ID 数组', patch);
   }
 
-  for (const id of patch.self_check_preset_ids) {
+  for (const id of patch.maintenance_preset_ids) {
     if (!isPositiveInteger(id)) {
       throw contractError('自检预设包含非法 ID', { id });
     }
   }
 
-  for (const id of patch.deep_org_preset_ids) {
+  for (const id of patch.deep_maintenance_preset_ids) {
     if (!isPositiveInteger(id)) {
       throw contractError('深度整理预设包含非法 ID', { id });
     }
   }
 
   const payload = {
-    self_check_preset_ids: patch.self_check_preset_ids,
-    deep_org_preset_ids: patch.deep_org_preset_ids,
+    maintenance_preset_ids: patch.maintenance_preset_ids,
+    deep_maintenance_preset_ids: patch.deep_maintenance_preset_ids,
   };
 
   try {

@@ -3,25 +3,25 @@ import { AppApiError, contractError, extractFieldErrors } from '../chat/api';
 import type {
   CadenceMode,
   FinalizationReason,
-  HeartbeatEventDetail,
-  HeartbeatEventListItem,
-  HeartbeatEventsResponse,
-  HeartbeatEventStatus,
-  HeartbeatExplicitWakeup,
-  HeartbeatLaunchSource,
-  HeartbeatNextAuto,
-  HeartbeatPendingNote,
-  HeartbeatQueueSummary,
-  HeartbeatTaskStatus,
+  WakeupEventDetail,
+  WakeupEventListItem,
+  WakeupEventsResponse,
+  WakeupEventStatus,
+  ExplicitWakeup,
+  WakeupLaunchSource,
+  WakeupNextAuto,
+  WakeupPendingNote,
+  WakeupQueueSummary,
+  WakeupTaskStatus,
 } from './types';
 
 /**
  * Valid backend enum sets (from ExoCore models):
- * - HeartbeatPolicy.CadenceMode: 'normal' | 'quiet' | 'deep_quiet'
- * - HeartbeatEvent.Status: 'pending' | 'running' | 'succeeded' | 'failed'
- * - HeartbeatEvent.LaunchSource: 'auto' | 'agent' | 'notification' | 'user'
+ * - WakeupPolicy.CadenceMode: 'normal' | 'quiet' | 'deep_quiet'
+ * - WakeupEvent.Status: 'pending' | 'running' | 'succeeded' | 'failed'
+ * - WakeupEvent.LaunchSource: 'auto' | 'agent' | 'notification' | 'user'
  * - WakeUpTask.Status: 'pending' | 'running' | 'succeeded' | 'retryable_failed' | 'dead' | 'cancelled'
- * - HeartbeatEvent.FinalizationReason: 'explicit' | 'max_segments'
+ * - WakeupEvent.FinalizationReason: 'explicit' | 'max_segments'
  */
 export const VALID_CADENCE_MODES = new Set<string>(['normal', 'quiet', 'deep_quiet']);
 export const VALID_EVENT_STATUSES = new Set<string>(['pending', 'running', 'succeeded', 'failed']);
@@ -37,10 +37,10 @@ export const VALID_TASK_STATUSES = new Set<string>([
 export const VALID_FINALIZATION_REASONS = new Set<string>(['explicit', 'max_segments']);
 
 /**
- * UI-safe Heartbeat error carrying HTTP status, parsed body, and server error code.
+ * UI-safe Wakeup error carrying HTTP status, parsed body, and server error code.
  * (Plan §3.1: preserves server error codes like 'already_consumed', 'preset_not_found', etc.)
  */
-export class HeartbeatApiError extends AppApiError {
+export class WakeupApiError extends AppApiError {
   constructor(
     message: string,
     options: {
@@ -52,16 +52,16 @@ export class HeartbeatApiError extends AppApiError {
     } = {},
   ) {
     super(message, options);
-    this.name = 'HeartbeatApiError';
+    this.name = 'WakeupApiError';
   }
 }
 
 /**
- * Maps thrown transport error into HeartbeatApiError.
+ * Maps thrown transport error into WakeupApiError.
  * Extracts { error, code } or DRF standard envelopes if present.
  */
-export function toHeartbeatApiError(cause: unknown): HeartbeatApiError {
-  if (cause instanceof HeartbeatApiError) return cause;
+export function toWakeupApiError(cause: unknown): WakeupApiError {
+  if (cause instanceof WakeupApiError) return cause;
   if (cause instanceof AppApiError) {
     let code = cause.code;
     let message = cause.message;
@@ -76,7 +76,7 @@ export function toHeartbeatApiError(cause: unknown): HeartbeatApiError {
         message = raw.detail;
       }
     }
-    return new HeartbeatApiError(message, {
+    return new WakeupApiError(message, {
       status: cause.status,
       body: cause.body,
       code,
@@ -103,7 +103,7 @@ export function toHeartbeatApiError(cause: unknown): HeartbeatApiError {
         : typeof raw.detail === 'string'
           ? raw.detail
           : err?.message ?? `请求失败 (${status})`;
-    return new HeartbeatApiError(msg, {
+    return new WakeupApiError(msg, {
       status,
       body,
       code,
@@ -112,7 +112,7 @@ export function toHeartbeatApiError(cause: unknown): HeartbeatApiError {
   }
 
   if (status !== null) {
-    return new HeartbeatApiError(err?.message ?? `请求失败 (${status})`, {
+    return new WakeupApiError(err?.message ?? `请求失败 (${status})`, {
       status,
       body,
       code: `HTTP_${status}`,
@@ -121,13 +121,13 @@ export function toHeartbeatApiError(cause: unknown): HeartbeatApiError {
   }
 
   if (err instanceof TypeError || cause instanceof TypeError) {
-    return new HeartbeatApiError('网络连接失败，请检查后端服务', {
+    return new WakeupApiError('网络连接失败，请检查后端服务', {
       status: null,
       code: 'NETWORK_ERROR',
     });
   }
 
-  return new HeartbeatApiError(err?.message ?? '请求失败', {
+  return new WakeupApiError(err?.message ?? '请求失败', {
     status: null,
     code: 'ERROR',
   });
@@ -218,17 +218,17 @@ function requireNullableEnum<T extends string>(
 }
 
 /**
- * Normalizes raw HeartbeatEvent item from list projection.
+ * Normalizes raw WakeupEvent item from list projection.
  */
-export function normalizeHeartbeatEventListItem(raw: unknown): HeartbeatEventListItem {
+export function normalizeWakeupEventListItem(raw: unknown): WakeupEventListItem {
   const r = requireRecord(raw, '心跳记录');
   return {
     sessionUuid: requireString(r.session_uuid, 'session_uuid', false),
     presetId: requirePositiveInt(r.preset_id, 'preset_id'),
     presetName: requireString(r.preset_name, 'preset_name', true),
-    launchSource: requireEnum<HeartbeatLaunchSource>(r.launch_source, VALID_LAUNCH_SOURCES, 'launch_source'),
+    launchSource: requireEnum<WakeupLaunchSource>(r.launch_source, VALID_LAUNCH_SOURCES, 'launch_source'),
     domain: requireString(r.domain, 'domain', true),
-    status: requireEnum<HeartbeatEventStatus>(r.status, VALID_EVENT_STATUSES, 'status'),
+    status: requireEnum<WakeupEventStatus>(r.status, VALID_EVENT_STATUSES, 'status'),
     content: requireString(r.content, 'content', true),
     startedAt: requireNullableString(r.started_at, 'started_at'),
     completedAt: requireNullableString(r.completed_at, 'completed_at'),
@@ -236,25 +236,25 @@ export function normalizeHeartbeatEventListItem(raw: unknown): HeartbeatEventLis
 }
 
 /**
- * Normalizes raw HeartbeatEvent list response.
+ * Normalizes raw WakeupEvent list response.
  */
-export function normalizeHeartbeatEventsResponse(raw: unknown): HeartbeatEventsResponse {
+export function normalizeWakeupEventsResponse(raw: unknown): WakeupEventsResponse {
   const r = requireRecord(raw, '心跳记录列表');
   if (!Array.isArray(r.events)) {
     throw contractError('events 必须是数组', raw);
   }
   return {
-    events: r.events.map(normalizeHeartbeatEventListItem),
+    events: r.events.map(normalizeWakeupEventListItem),
     totalCount: requireNonNegativeInt(r.total_count, 'total_count'),
     hasMore: requireBoolean(r.has_more, 'has_more'),
   };
 }
 
 /**
- * Normalizes raw HeartbeatEvent detail response.
+ * Normalizes raw WakeupEvent detail response.
  */
-export function normalizeHeartbeatEventDetail(raw: unknown): HeartbeatEventDetail {
-  const base = normalizeHeartbeatEventListItem(raw);
+export function normalizeWakeupEventDetail(raw: unknown): WakeupEventDetail {
+  const base = normalizeWakeupEventListItem(raw);
   const r = raw as Record<string, unknown>;
   return {
     ...base,
@@ -273,7 +273,7 @@ export function normalizeHeartbeatEventDetail(raw: unknown): HeartbeatEventDetai
   };
 }
 
-function normalizeHeartbeatNextAuto(raw: unknown): HeartbeatNextAuto {
+function normalizeWakeupNextAuto(raw: unknown): WakeupNextAuto {
   const na = requireRecord(raw, 'next_auto');
   return {
     taskId: requirePositiveInt(na.task_id, 'next_auto.task_id'),
@@ -282,11 +282,11 @@ function normalizeHeartbeatNextAuto(raw: unknown): HeartbeatNextAuto {
     effectiveLocal: requireString(na.effective_local, 'next_auto.effective_local', false),
     message: requireString(na.message, 'next_auto.message', true),
     resumeCheck: requireBoolean(na.resume_check, 'next_auto.resume_check'),
-    status: requireEnum<HeartbeatTaskStatus>(na.status, VALID_TASK_STATUSES, 'next_auto.status'),
+    status: requireEnum<WakeupTaskStatus>(na.status, VALID_TASK_STATUSES, 'next_auto.status'),
   };
 }
 
-function normalizeHeartbeatPendingNote(raw: unknown, index: number): HeartbeatPendingNote {
+function normalizeWakeupPendingNote(raw: unknown, index: number): WakeupPendingNote {
   const n = requireRecord(raw, `pending_notes[${index}]`);
   return {
     id: requirePositiveInt(n.id, `pending_notes[${index}].id`),
@@ -296,7 +296,7 @@ function normalizeHeartbeatPendingNote(raw: unknown, index: number): HeartbeatPe
   };
 }
 
-function normalizeHeartbeatExplicitWakeup(raw: unknown, index: number): HeartbeatExplicitWakeup {
+function normalizeExplicitWakeup(raw: unknown, index: number): ExplicitWakeup {
   const w = requireRecord(raw, `explicit_wakeups[${index}]`);
   return {
     taskId: requirePositiveInt(w.task_id, `explicit_wakeups[${index}].task_id`),
@@ -305,14 +305,14 @@ function normalizeHeartbeatExplicitWakeup(raw: unknown, index: number): Heartbea
     effectiveLocal: requireString(w.effective_local, `explicit_wakeups[${index}].effective_local`, false),
     message: requireString(w.message, `explicit_wakeups[${index}].message`, true),
     resumeCheck: requireBoolean(w.resume_check, `explicit_wakeups[${index}].resume_check`),
-    status: requireEnum<HeartbeatTaskStatus>(w.status, VALID_TASK_STATUSES, 'explicit_wakeups.status'),
+    status: requireEnum<WakeupTaskStatus>(w.status, VALID_TASK_STATUSES, 'explicit_wakeups.status'),
   };
 }
 
 /**
- * Normalizes raw HeartbeatQueue summary response.
+ * Normalizes raw WakeupQueue summary response.
  */
-export function normalizeHeartbeatQueueSummary(raw: unknown): HeartbeatQueueSummary {
+export function normalizeWakeupQueueSummary(raw: unknown): WakeupQueueSummary {
   const r = requireRecord(raw, '心跳队列');
   const presetId = requirePositiveInt(r.preset_id, 'preset_id');
   const autoEnabled = requireBoolean(r.auto_enabled, 'auto_enabled');
@@ -320,23 +320,23 @@ export function normalizeHeartbeatQueueSummary(raw: unknown): HeartbeatQueueSumm
   const pausedUntilUtc = requireNullableString(r.paused_until_utc, 'paused_until_utc');
   const pausedUntilLocal = requireNullableString(r.paused_until_local, 'paused_until_local');
 
-  let nextAuto: HeartbeatNextAuto | null = null;
+  let nextAuto: WakeupNextAuto | null = null;
   if (r.next_auto !== null && r.next_auto !== undefined) {
-    nextAuto = normalizeHeartbeatNextAuto(r.next_auto);
+    nextAuto = normalizeWakeupNextAuto(r.next_auto);
   }
 
   if (!Array.isArray(r.pending_notes)) {
     throw contractError('pending_notes 必须是数组', raw);
   }
   const pendingNotes = r.pending_notes.map((item, idx) =>
-    normalizeHeartbeatPendingNote(item, idx),
+    normalizeWakeupPendingNote(item, idx),
   );
 
   if (!Array.isArray(r.explicit_wakeups)) {
     throw contractError('explicit_wakeups 必须是数组', raw);
   }
   const explicitWakeups = r.explicit_wakeups.map((item, idx) =>
-    normalizeHeartbeatExplicitWakeup(item, idx),
+    normalizeExplicitWakeup(item, idx),
   );
 
   const unshownExplicitCount = requireNonNegativeInt(
@@ -358,71 +358,71 @@ export function normalizeHeartbeatQueueSummary(raw: unknown): HeartbeatQueueSumm
 }
 
 /**
- * GET /api/heartbeat/queue/?preset_id=<id>
+ * GET /api/wakeup/queue/?preset_id=<id>
  */
-export async function fetchHeartbeatQueue(presetId: number): Promise<HeartbeatQueueSummary> {
+export async function fetchWakeupQueue(presetId: number): Promise<WakeupQueueSummary> {
   try {
-    const raw = await apiFetch('/api/heartbeat/queue/', { params: { preset_id: presetId } });
-    return normalizeHeartbeatQueueSummary(raw);
+    const raw = await apiFetch('/api/wakeup/queue/', { params: { preset_id: presetId } });
+    return normalizeWakeupQueueSummary(raw);
   } catch (cause) {
-    throw toHeartbeatApiError(cause);
+    throw toWakeupApiError(cause);
   }
 }
 
 /**
- * GET /api/heartbeat/events/?preset_id=<id>&limit=<limit>&offset=<offset>
+ * GET /api/wakeup/events/?preset_id=<id>&limit=<limit>&offset=<offset>
  * Read-only ledger list (A-19..A-25). Never writes or acknowledges.
  */
-export async function fetchHeartbeatEvents(
+export async function fetchWakeupEvents(
   presetId: number,
   options: { limit?: number; offset?: number } = {},
-): Promise<HeartbeatEventsResponse> {
+): Promise<WakeupEventsResponse> {
   const { limit = 20, offset = 0 } = options;
   try {
-    const raw = await apiFetch('/api/heartbeat/events/', {
+    const raw = await apiFetch('/api/wakeup/events/', {
       params: { preset_id: presetId, limit, offset },
     });
-    return normalizeHeartbeatEventsResponse(raw);
+    return normalizeWakeupEventsResponse(raw);
   } catch (cause) {
-    throw toHeartbeatApiError(cause);
+    throw toWakeupApiError(cause);
   }
 }
 
 /**
- * GET /api/heartbeat/events/<session_uuid>/
+ * GET /api/wakeup/events/<session_uuid>/
  * Read-only ledger event detail. Never writes or acknowledges.
  */
-export async function fetchHeartbeatEventDetail(sessionUuid: string): Promise<HeartbeatEventDetail> {
+export async function fetchWakeupEventDetail(sessionUuid: string): Promise<WakeupEventDetail> {
   try {
-    const raw = await apiFetch(`/api/heartbeat/events/${encodeURIComponent(sessionUuid)}/`);
-    return normalizeHeartbeatEventDetail(raw);
+    const raw = await apiFetch(`/api/wakeup/events/${encodeURIComponent(sessionUuid)}/`);
+    return normalizeWakeupEventDetail(raw);
   } catch (cause) {
-    throw toHeartbeatApiError(cause);
+    throw toWakeupApiError(cause);
   }
 }
 
 /**
- * POST /api/heartbeat/notes/
- * Creates a pending note for next heartbeat (CP-B).
+ * POST /api/wakeup/notes/
+ * Creates a pending note for next wakeup (CP-B).
  */
-export async function createHeartbeatNote(
+export async function createWakeupNote(
   presetId: number,
   message: string,
-): Promise<HeartbeatPendingNote> {
+): Promise<WakeupPendingNote> {
   let raw: unknown;
   try {
-    raw = await apiFetch('/api/heartbeat/notes/', {
+    raw = await apiFetch('/api/wakeup/notes/', {
       method: 'POST',
       body: { preset_id: presetId, message },
     });
   } catch (cause) {
-    throw toHeartbeatApiError(cause);
+    throw toWakeupApiError(cause);
   }
 
   try {
-    return normalizeHeartbeatPendingNote(raw, 0);
+    return normalizeWakeupPendingNote(raw, 0);
   } catch {
-    throw new HeartbeatApiError('小纸条已提交，但返回格式无法确认；已重新读取信箱（避免重复提交）。', {
+    throw new WakeupApiError('小纸条已提交，但返回格式无法确认；已重新读取信箱（避免重复提交）。', {
       body: raw,
       code: 'CONTRACT',
       ambiguousWrite: true,
@@ -431,31 +431,31 @@ export async function createHeartbeatNote(
 }
 
 /**
- * DELETE /api/heartbeat/notes/<int:note_id>/
+ * DELETE /api/wakeup/notes/<int:note_id>/
  * Withdraws a pending note before consumption (CP-B).
  */
-export async function withdrawHeartbeatNote(noteId: number): Promise<void> {
+export async function withdrawWakeupNote(noteId: number): Promise<void> {
   try {
-    await apiFetch(`/api/heartbeat/notes/${noteId}/`, {
+    await apiFetch(`/api/wakeup/notes/${noteId}/`, {
       method: 'DELETE',
     });
   } catch (cause) {
-    throw toHeartbeatApiError(cause);
+    throw toWakeupApiError(cause);
   }
 }
 
 /**
- * POST /api/heartbeat/wakeups/
+ * POST /api/wakeup/wakeups/
  * Schedules a user-designated wakeup task (CP-B).
  */
-export async function scheduleHeartbeatWakeup(
+export async function scheduleWakeup(
   presetId: number,
   wakeUpAt: string,
   message: string,
-): Promise<HeartbeatExplicitWakeup> {
+): Promise<ExplicitWakeup> {
   let raw: unknown;
   try {
-    raw = await apiFetch('/api/heartbeat/wakeups/', {
+    raw = await apiFetch('/api/wakeup/wakeups/', {
       method: 'POST',
       body: {
         preset_id: presetId,
@@ -465,7 +465,7 @@ export async function scheduleHeartbeatWakeup(
       },
     });
   } catch (cause) {
-    throw toHeartbeatApiError(cause);
+    throw toWakeupApiError(cause);
   }
 
   try {
@@ -489,10 +489,10 @@ export async function scheduleHeartbeatWakeup(
       effectiveLocal,
       message: requireString(r.message, 'message', true),
       resumeCheck: requireBoolean(r.resume_check, 'resume_check'),
-      status: requireEnum<HeartbeatTaskStatus>(r.status, VALID_TASK_STATUSES, 'status'),
+      status: requireEnum<WakeupTaskStatus>(r.status, VALID_TASK_STATUSES, 'status'),
     };
   } catch {
-    throw new HeartbeatApiError('唤醒预约已提交，但返回格式无法确认；已重新读取信箱（避免重复提交）。', {
+    throw new WakeupApiError('唤醒预约已提交，但返回格式无法确认；已重新读取信箱（避免重复提交）。', {
       body: raw,
       code: 'CONTRACT',
       ambiguousWrite: true,
@@ -501,15 +501,15 @@ export async function scheduleHeartbeatWakeup(
 }
 
 /**
- * DELETE /api/heartbeat/wakeups/<int:task_id>/
+ * DELETE /api/wakeup/wakeups/<int:task_id>/
  * Cancels a user-designated wakeup task (CP-B).
  */
-export async function cancelHeartbeatWakeup(taskId: number): Promise<void> {
+export async function cancelWakeup(taskId: number): Promise<void> {
   try {
-    await apiFetch(`/api/heartbeat/wakeups/${taskId}/`, {
+    await apiFetch(`/api/wakeup/wakeups/${taskId}/`, {
       method: 'DELETE',
     });
   } catch (cause) {
-    throw toHeartbeatApiError(cause);
+    throw toWakeupApiError(cause);
   }
 }

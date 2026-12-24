@@ -73,7 +73,7 @@ function CalendarEventRow({ event, onOpenTask }: { event: CalendarEvent; onOpenT
  * Read-only Calendar companion over the generated 90-day / 48h snapshots.
  *
  * - the month grid and day lists come from the snapshot files only (no
- *   date-range API, no fabricated recurrence); heartbeat/diary are never
+ *   date-range API, no fabricated recurrence); wakeup/diary are never
  *   invented as calendar events;
  * - `fetched_at` / `window_start` / `window_end` are always shown; a missing
  *   snapshot (503) is an explicit unavailability, and days outside the window

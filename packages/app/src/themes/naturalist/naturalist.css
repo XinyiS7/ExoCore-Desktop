@@ -111,7 +111,7 @@
 
 /* ── Layer 2: Fixed-Geometry 9-Slice SVG Page Frame on .app-main ─────────── */
 /* Viewport-locked over every non-Home section (Chat, Chat List, River, Library,
-   Agents, Projects, Settings, Account, Heartbeat, Maintenance).
+   Agents, Projects, Settings, Account, Wakeup, Maintenance).
    Stacking order:
    - z:1  scrolling content
    - z:15 parchment top-fade veil (strictly BELOW the SVG frame so concave arches
@@ -446,7 +446,7 @@
   transform: rotate(22.5deg) scale(1.08);
 }
 
-/* All other non-Home sections (Agents, Projects, Settings, Account, Heartbeat, Maintenance, Library) */
+/* All other non-Home sections (Agents, Projects, Settings, Account, Wakeup, Maintenance, Library) */
 [data-theme-pack='naturalist'] .app-topbar:not(.app-topbar--conversation):not(.app-topbar--chat-home) {
   position: relative;
   background: transparent;

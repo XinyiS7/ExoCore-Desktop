@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatDateTime } from '../chat/time';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/AsyncState';
-import { toHeartbeatApiError } from './api';
-import { useHeartbeatEventsQuery } from './queries';
-import type { HeartbeatEventListItem } from './types';
+import { toWakeupApiError } from './api';
+import { useWakeupEventsQuery } from './queries';
+import type { WakeupEventListItem } from './types';
 
-interface HeartbeatLedgerProps {
+interface WakeupLedgerProps {
   presetId: number;
   selectedSessionUuid: string | null;
   onSelectSession: (uuid: string) => void;
@@ -42,11 +42,11 @@ function statusBadgeClass(status: string): string {
   }
 }
 
-export function HeartbeatLedger({
+export function WakeupLedger({
   presetId,
   selectedSessionUuid,
   onSelectSession,
-}: HeartbeatLedgerProps) {
+}: WakeupLedgerProps) {
   const [offset, setOffset] = useState(0);
 
   // Reset pagination if preset changes
@@ -54,7 +54,7 @@ export function HeartbeatLedger({
     setOffset(0);
   }, [presetId]);
 
-  const eventsQuery = useHeartbeatEventsQuery(presetId, PAGE_SIZE, offset);
+  const eventsQuery = useWakeupEventsQuery(presetId, PAGE_SIZE, offset);
 
   const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
   const totalCount = eventsQuery.data?.totalCount ?? 0;
@@ -64,13 +64,13 @@ export function HeartbeatLedger({
   const canNext = hasMore || offset + PAGE_SIZE < totalCount;
 
   return (
-    <section className="heartbeat-section" aria-labelledby="heartbeat-ledger-title">
-      <div className="heartbeat-section-heading">
-        <h2 id="heartbeat-ledger-title" className="app-h2">
+    <section className="wakeup-section" aria-labelledby="wakeup-ledger-title">
+      <div className="wakeup-section-heading">
+        <h2 id="wakeup-ledger-title" className="app-h2">
           心跳账本
         </h2>
         {totalCount > 0 ? (
-          <span className="app-muted heartbeat-ledger-count">
+          <span className="app-muted wakeup-ledger-count">
             共 {totalCount} 条记录
           </span>
         ) : null}
@@ -81,7 +81,7 @@ export function HeartbeatLedger({
       ) : eventsQuery.isError ? (
         <ErrorState
           title="心跳账本加载失败"
-          detail={toHeartbeatApiError(eventsQuery.error).message}
+          detail={toWakeupApiError(eventsQuery.error).message}
           onRetry={() => void eventsQuery.refetch()}
         />
       ) : eventsQuery.data.events.length === 0 ? (
@@ -90,21 +90,21 @@ export function HeartbeatLedger({
           hint="心跳任务触发执行后，执行记录会完整呈现在这里。"
         />
       ) : (
-        <div className="heartbeat-ledger-container">
-          <ul className="heartbeat-ledger-list" aria-label="心跳事件记录列表">
-            {eventsQuery.data.events.map((event: HeartbeatEventListItem) => {
+        <div className="wakeup-ledger-container">
+          <ul className="wakeup-ledger-list" aria-label="心跳事件记录列表">
+            {eventsQuery.data.events.map((event: WakeupEventListItem) => {
               const isSelected = event.sessionUuid === selectedSessionUuid;
               return (
-                <li key={event.sessionUuid} className="heartbeat-ledger-item">
+                <li key={event.sessionUuid} className="wakeup-ledger-item">
                   <button
                     type="button"
-                    className={`heartbeat-ledger-row ${
-                      isSelected ? 'heartbeat-ledger-row--selected' : ''
+                    className={`wakeup-ledger-row ${
+                      isSelected ? 'wakeup-ledger-row--selected' : ''
                     }`}
                     onClick={() => onSelectSession(event.sessionUuid)}
                     aria-pressed={isSelected}
                   >
-                    <div className="heartbeat-ledger-row-header">
+                    <div className="wakeup-ledger-row-header">
                       <span className={statusBadgeClass(event.status)}>
                         {event.status}
                       </span>
@@ -116,11 +116,11 @@ export function HeartbeatLedger({
                           {event.domain}
                         </span>
                       ) : null}
-                      <span className="heartbeat-ledger-time">
+                      <span className="wakeup-ledger-time">
                         {formatDateTime(event.completedAt || event.startedAt)}
                       </span>
                     </div>
-                    <p className="heartbeat-ledger-summary">
+                    <p className="wakeup-ledger-summary">
                       {event.content || '（无摘要）'}
                     </p>
                   </button>
@@ -130,10 +130,10 @@ export function HeartbeatLedger({
           </ul>
 
           {/* Pagination controls */}
-          <div className="heartbeat-pagination" aria-label="心跳账本分页">
+          <div className="wakeup-pagination" aria-label="心跳账本分页">
             <button
               type="button"
-              className="app-btn app-btn-ghost heartbeat-pagination-btn"
+              className="app-btn app-btn-ghost wakeup-pagination-btn"
               disabled={!canPrev}
               onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
               aria-label="上一页"
@@ -141,12 +141,12 @@ export function HeartbeatLedger({
               <ChevronLeft size={16} aria-hidden="true" />
               上一页
             </button>
-            <span className="heartbeat-pagination-info">
+            <span className="wakeup-pagination-info">
               第 {currentPage} 页 / 共 {totalPages} 页
             </span>
             <button
               type="button"
-              className="app-btn app-btn-ghost heartbeat-pagination-btn"
+              className="app-btn app-btn-ghost wakeup-pagination-btn"
               disabled={!canNext}
               onClick={() => setOffset(offset + PAGE_SIZE)}
               aria-label="下一页"

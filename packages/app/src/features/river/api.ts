@@ -67,7 +67,7 @@ export function normalizeRiverItem(value: unknown): RiverItem {
     case 'memo': return { ...base, source_type: source, target: { type: source, memo_id: integer(target.memo_id) }, source_specific: {
       author: text(specific.author), tags: strings(specific.tags), reply_count: integer(specific.reply_count, 0),
     } };
-    case 'heartbeat':
+    case 'wakeup':
       if (base.preset_id === null) throw contractError('Heartbeat 缺少 Taxon 身份', value);
       return { ...base, source_type: source, target: { type: source, session_uuid: text(target.session_uuid) }, source_specific: {
         launch_source: text(specific.launch_source), domain: text(specific.domain), status: text(specific.status),

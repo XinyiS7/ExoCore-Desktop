@@ -3,19 +3,19 @@ import { Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatDateTime } from '../chat/time';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/AsyncState';
-import { toHeartbeatApiError } from './api';
+import { toWakeupApiError } from './api';
 import {
-  heartbeatQueryKeys,
-  useCancelHeartbeatWakeupMutation,
-  useWithdrawHeartbeatNoteMutation,
+  wakeupQueryKeys,
+  useCancelWakeupMutation,
+  useWithdrawWakeupNoteMutation,
 } from './queries';
-import { LeaveHeartbeatNoteDialog } from './LeaveHeartbeatNoteDialog';
-import { ScheduleHeartbeatDialog } from './ScheduleHeartbeatDialog';
-import type { HeartbeatQueueSummary } from './types';
+import { LeaveWakeupNoteDialog } from './LeaveWakeupNoteDialog';
+import { ScheduleWakeupDialog } from './ScheduleWakeupDialog';
+import type { WakeupQueueSummary } from './types';
 
-interface HeartbeatMailboxProps {
+interface WakeupMailboxProps {
   presetId: number;
-  queue: HeartbeatQueueSummary | undefined;
+  queue: WakeupQueueSummary | undefined;
   isLoading: boolean;
   isError: boolean;
   error?: unknown;
@@ -38,14 +38,14 @@ function wakeupBadgeClass(status: string): string {
   }
 }
 
-export function HeartbeatMailbox({
+export function WakeupMailbox({
   presetId,
   queue,
   isLoading,
   isError,
   error,
   onRetry,
-}: HeartbeatMailboxProps) {
+}: WakeupMailboxProps) {
   const queryClient = useQueryClient();
   const [isNoteDialogOpen, setIsNoteDialogOpen] = useState(false);
   const [isWakeupDialogOpen, setIsWakeupDialogOpen] = useState(false);
@@ -56,8 +56,8 @@ export function HeartbeatMailbox({
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [wakeupNotice, setWakeupNotice] = useState<{ id: number; message: string } | null>(null);
 
-  const withdrawMutation = useWithdrawHeartbeatNoteMutation(presetId);
-  const cancelMutation = useCancelHeartbeatWakeupMutation(presetId);
+  const withdrawMutation = useWithdrawWakeupNoteMutation(presetId);
+  const cancelMutation = useCancelWakeupMutation(presetId);
 
   if (isLoading) {
     return <LoadingState label="正在加载信箱与唤醒状态…" />;
@@ -67,7 +67,7 @@ export function HeartbeatMailbox({
     return (
       <ErrorState
         title="信箱数据加载失败"
-        detail={toHeartbeatApiError(error).message}
+        detail={toWakeupApiError(error).message}
         onRetry={onRetry}
       />
     );
@@ -90,7 +90,7 @@ export function HeartbeatMailbox({
       },
       onError: (err) => {
         setWithdrawingId(null);
-        const apiErr = toHeartbeatApiError(err);
+        const apiErr = toWakeupApiError(err);
         const msg =
           apiErr.code === 'already_consumed'
             ? '纸条已被拆封，无法撤回'
@@ -104,7 +104,7 @@ export function HeartbeatMailbox({
           apiErr.status === 404 ||
           apiErr.status === 409
         ) {
-          void queryClient.invalidateQueries({ queryKey: heartbeatQueryKeys.queue(presetId) });
+          void queryClient.invalidateQueries({ queryKey: wakeupQueryKeys.queue(presetId) });
         }
       },
     });
@@ -120,37 +120,37 @@ export function HeartbeatMailbox({
       },
       onError: (err) => {
         setCancellingId(null);
-        const apiErr = toHeartbeatApiError(err);
+        const apiErr = toWakeupApiError(err);
         const msg =
           apiErr.code === 'cannot_cancel'
             ? '任务无法取消或已在执行中'
             : apiErr.message || '取消预约失败';
         setWakeupNotice({ id: taskId, message: msg });
         if (apiErr.code === 'cannot_cancel' || apiErr.status === 404 || apiErr.status === 409) {
-          void queryClient.invalidateQueries({ queryKey: heartbeatQueryKeys.queue(presetId) });
+          void queryClient.invalidateQueries({ queryKey: wakeupQueryKeys.queue(presetId) });
         }
       },
     });
   }
 
   return (
-    <section className="heartbeat-section" aria-labelledby="heartbeat-mailbox-title">
-      <div className="heartbeat-section-heading">
-        <h2 id="heartbeat-mailbox-title" className="app-h2">
+    <section className="wakeup-section" aria-labelledby="wakeup-mailbox-title">
+      <div className="wakeup-section-heading">
+        <h2 id="wakeup-mailbox-title" className="app-h2">
           心跳信箱与用户指定唤醒
         </h2>
       </div>
 
-      <div className="heartbeat-mailbox-grid">
+      <div className="wakeup-mailbox-grid">
         {/* 小纸条 (Pending notes) */}
-        <div className="heartbeat-subpanel" aria-labelledby="heartbeat-notes-heading">
-          <div className="heartbeat-subpanel-head">
-            <h3 id="heartbeat-notes-heading" className="heartbeat-subpanel-title">
+        <div className="wakeup-subpanel" aria-labelledby="wakeup-notes-heading">
+          <div className="wakeup-subpanel-head">
+            <h3 id="wakeup-notes-heading" className="wakeup-subpanel-title">
               待送达小纸条 ({notes.length})
             </h3>
             <button
               type="button"
-              className="app-btn app-btn--subtle app-btn--sm heartbeat-subpanel-action"
+              className="app-btn app-btn--subtle app-btn--sm wakeup-subpanel-action"
               onClick={() => setIsNoteDialogOpen(true)}
             >
               <Plus size={14} aria-hidden="true" />
@@ -161,24 +161,24 @@ export function HeartbeatMailbox({
           {notes.length === 0 ? (
             <EmptyState title="暂无待送达小纸条" hint="下一次心跳前发送的小纸条会暂存在这里。" />
           ) : (
-            <ul className="heartbeat-list" aria-label="待送达小纸条列表">
+            <ul className="wakeup-list" aria-label="待送达小纸条列表">
               {notes.map((note) => (
-                <li key={note.id} className="heartbeat-list-item heartbeat-list-item--actionable">
-                  <div className="heartbeat-note-content">
-                    <p className="heartbeat-note-text">{note.message}</p>
-                    <span className="heartbeat-note-time">
+                <li key={note.id} className="wakeup-list-item wakeup-list-item--actionable">
+                  <div className="wakeup-note-content">
+                    <p className="wakeup-note-text">{note.message}</p>
+                    <span className="wakeup-note-time">
                       {note.createdLocal || formatDateTime(note.createdAt)}
                     </span>
                     {noteNotice && noteNotice.id === note.id ? (
-                      <span className="heartbeat-action-notice heartbeat-action-notice--danger" role="alert">
+                      <span className="wakeup-action-notice wakeup-action-notice--danger" role="alert">
                         {noteNotice.message}
                       </span>
                     ) : null}
                   </div>
-                  <div className="heartbeat-item-actions">
+                  <div className="wakeup-item-actions">
                     <button
                       type="button"
-                      className="app-btn app-btn--subtle app-btn--sm heartbeat-item-btn"
+                      className="app-btn app-btn--subtle app-btn--sm wakeup-item-btn"
                       onClick={() => handleWithdrawNote(note.id)}
                       disabled={withdrawingId !== null}
                       aria-label={`撤回小纸条 #${note.id}`}
@@ -193,14 +193,14 @@ export function HeartbeatMailbox({
         </div>
 
         {/* 用户预约唤醒 (User explicit wakeups) */}
-        <div className="heartbeat-subpanel" aria-labelledby="heartbeat-wakeups-heading">
-          <div className="heartbeat-subpanel-head">
-            <h3 id="heartbeat-wakeups-heading" className="heartbeat-subpanel-title">
+        <div className="wakeup-subpanel" aria-labelledby="wakeup-reservations-heading">
+          <div className="wakeup-subpanel-head">
+            <h3 id="wakeup-reservations-heading" className="wakeup-subpanel-title">
               用户预约唤醒 ({wakeups.length})
             </h3>
             <button
               type="button"
-              className="app-btn app-btn--subtle app-btn--sm heartbeat-subpanel-action"
+              className="app-btn app-btn--subtle app-btn--sm wakeup-subpanel-action"
               onClick={() => setIsWakeupDialogOpen(true)}
             >
               <Plus size={14} aria-hidden="true" />
@@ -212,30 +212,30 @@ export function HeartbeatMailbox({
             <EmptyState title="暂无预约唤醒" hint="由用户主动预约的唤醒任务会在这里列出。" />
           ) : (
             <>
-              <ul className="heartbeat-list" aria-label="用户预约唤醒列表">
+              <ul className="wakeup-list" aria-label="用户预约唤醒列表">
                 {wakeups.map((w) => {
                   const isCancelable = w.status === 'pending' || w.status === 'retryable_failed';
                   return (
-                    <li key={w.taskId} className="heartbeat-list-item heartbeat-list-item--actionable">
-                      <div className="heartbeat-wakeup-content">
-                        <div className="heartbeat-wakeup-header">
-                          <span className="heartbeat-wakeup-time">{w.effectiveLocal}</span>
+                    <li key={w.taskId} className="wakeup-list-item wakeup-list-item--actionable">
+                      <div className="wakeup-reservation-content">
+                        <div className="wakeup-reservation-header">
+                          <span className="wakeup-reservation-time">{w.effectiveLocal}</span>
                           <span className={`app-chip ${wakeupBadgeClass(w.status)}`}>{w.status}</span>
                         </div>
-                        <p className="heartbeat-wakeup-msg">
+                        <p className="wakeup-reservation-msg">
                           {w.message || '（无留言）'}
                         </p>
                         {wakeupNotice && wakeupNotice.id === w.taskId ? (
-                          <span className="heartbeat-action-notice heartbeat-action-notice--danger" role="alert">
+                          <span className="wakeup-action-notice wakeup-action-notice--danger" role="alert">
                             {wakeupNotice.message}
                           </span>
                         ) : null}
                       </div>
                       {isCancelable ? (
-                        <div className="heartbeat-item-actions">
+                        <div className="wakeup-item-actions">
                           <button
                             type="button"
-                            className="app-btn app-btn--subtle app-btn--sm heartbeat-item-btn"
+                            className="app-btn app-btn--subtle app-btn--sm wakeup-item-btn"
                             onClick={() => handleCancelWakeup(w.taskId)}
                             disabled={cancellingId !== null}
                             aria-label={`取消唤醒预约 #${w.taskId}`}
@@ -249,7 +249,7 @@ export function HeartbeatMailbox({
                 })}
               </ul>
               {queue.unshownExplicitCount > 0 ? (
-                <p className="app-muted heartbeat-unshown-hint">
+                <p className="app-muted wakeup-unshown-hint">
                   另有 {queue.unshownExplicitCount} 条预约未展开
                 </p>
               ) : null}
@@ -259,14 +259,14 @@ export function HeartbeatMailbox({
       </div>
 
       {isNoteDialogOpen ? (
-        <LeaveHeartbeatNoteDialog
+        <LeaveWakeupNoteDialog
           presetId={presetId}
           onClose={() => setIsNoteDialogOpen(false)}
         />
       ) : null}
 
       {isWakeupDialogOpen ? (
-        <ScheduleHeartbeatDialog
+        <ScheduleWakeupDialog
           presetId={presetId}
           onClose={() => setIsWakeupDialogOpen(false)}
         />

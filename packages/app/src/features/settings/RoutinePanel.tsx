@@ -46,8 +46,8 @@ export function RoutinePanel() {
   useEffect(() => {
     if (configQuery.data && !hasUserEdited && canonicalG045) {
       const raw =
-        configQuery.data.self_check_preset_ids ??
-        configQuery.data.deep_org_preset_ids ??
+        configQuery.data.maintenance_preset_ids ??
+        configQuery.data.deep_maintenance_preset_ids ??
         [];
       const valid = Array.isArray(raw)
         ? raw.filter((id): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0)
@@ -72,8 +72,8 @@ export function RoutinePanel() {
 
     try {
       await updateMutation.mutateAsync({
-        self_check_preset_ids: targetIds,
-        deep_org_preset_ids: targetIds,
+        maintenance_preset_ids: targetIds,
+        deep_maintenance_preset_ids: targetIds,
       });
       await configQuery.refetch();
       setHasUserEdited(false);
@@ -115,16 +115,16 @@ export function RoutinePanel() {
   const activeStart = typeof config.active_start === 'string' ? config.active_start : null;
   const activeEnd = typeof config.active_end === 'string' ? config.active_end : null;
   const weekday =
-    typeof config.deep_org_weekday === 'number' &&
-    config.deep_org_weekday >= 0 &&
-    config.deep_org_weekday <= 6
-      ? WEEKDAYS[config.deep_org_weekday]
+    typeof config.deep_maintenance_weekday === 'number' &&
+    config.deep_maintenance_weekday >= 0 &&
+    config.deep_maintenance_weekday <= 6
+      ? WEEKDAYS[config.deep_maintenance_weekday]
       : null;
   const hour =
-    typeof config.deep_org_hour === 'number' &&
-    config.deep_org_hour >= 0 &&
-    config.deep_org_hour <= 23
-      ? `${String(config.deep_org_hour).padStart(2, '0')}:00`
+    typeof config.deep_maintenance_hour === 'number' &&
+    config.deep_maintenance_hour >= 0 &&
+    config.deep_maintenance_hour <= 23
+      ? `${String(config.deep_maintenance_hour).padStart(2, '0')}:00`
       : null;
 
   return (

@@ -27,7 +27,7 @@ export function isValidMaintenanceRunId(value: string | null | undefined): value
 
 /**
  * UI-safe Maintenance error carrying HTTP status, parsed body, and server error code
- * (aligns with HeartbeatApiError: preserves `invalid_run_id`, `event_not_found`,
+ * (aligns with WakeupApiError: preserves `invalid_run_id`, `event_not_found`,
  * `not_archived`, `register_not_found`, etc.).
  */
 export class MaintenanceApiError extends AppApiError {

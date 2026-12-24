@@ -11,7 +11,7 @@ import { SOURCE_LABELS } from './types';
 
 /** Decorative, aria-hidden source glyphs for the 42px timeline bead. */
 const SOURCE_GLYPHS: Record<RiverSource, string> = {
-  memo: '📝', heartbeat: '⚡', diary: '📖', task: '✅', chronicle: '📜',
+  memo: '📝', wakeup: '⚡', diary: '📖', task: '✅', chronicle: '📜',
 };
 
 function formatAgentName(id: number | null | undefined, presetById?: Map<number, string>): string {
@@ -32,14 +32,14 @@ export function RiverItemCard({ item, onRead, onOpenTask, onOpenLegacy, memoWrit
     case 'memo': subtitle = `${formatAuthor(item.source_specific.author, presetById)} · ${item.source_specific.reply_count} 条直接回复`; break;
     case 'task': subtitle = `${item.source_specific.event_kind === 'created' ? '任务创建' : '任务完成'} · ${item.source_specific.title}`; break;
     case 'diary': subtitle = `${formatAgentName(item.target.preset_id, presetById)} · Canonical day ${item.target.day}`; break;
-    case 'heartbeat': subtitle = `${formatAgentName(item.preset_id, presetById)} · 最终巡检总结`; break;
+    case 'wakeup': subtitle = `${formatAgentName(item.preset_id, presetById)} · 最终巡检总结`; break;
     case 'chronicle': subtitle = `${item.source_specific.kind === 'milestone' ? '里程碑' : '时刻'} · ${formatAgentName(item.preset_id, presetById)}`; break;
   }
   const tags = item.source_type === 'memo' ? item.source_specific.tags : item.source_type === 'chronicle' ? item.source_specific.keywords : [];
   const time = item.source_type === 'diary' ? `${item.target.day} · 03:00 排序锚点`
     : item.source_type === 'chronicle' ? item.source_specific.event_time
       : new Date(item.occurred_at).toLocaleString();
-  const canRead = item.source_type === 'heartbeat' || item.source_type === 'diary' && item.capabilities.includes('read_full');
+  const canRead = item.source_type === 'wakeup' || item.source_type === 'diary' && item.capabilities.includes('read_full');
   return <article className={`river-item river-item-${item.source_type}`} data-river-identity={`${item.source_type}:${item.source_id}`}>
     <span className="river-item-bead" aria-hidden="true">{SOURCE_GLYPHS[item.source_type]}</span>
     <div className="river-item-card">
@@ -56,8 +56,8 @@ export function RiverItemCard({ item, onRead, onOpenTask, onOpenLegacy, memoWrit
       <footer className="river-item-actions">
         {item.source_type === 'task' && <button type="button" onClick={() => onOpenTask(item.target.entry_id)}>查看任务详情</button>}
         {item.source_type === 'chronicle' && item.capabilities.includes('read') && <button type="button" onClick={() => onOpenLegacy(item)}>查看纪事详情</button>}
-        {canRead && (item.source_type === 'diary' || item.source_type === 'heartbeat') && <button type="button" className="river-item-btn--primary" onClick={() => onRead(item)}>阅读全文</button>}
-        {item.source_type === 'heartbeat' && item.preset_id !== null && <Link className="app-btn app-btn--subtle" to={`/agents/${item.preset_id}/heartbeat?session=${encodeURIComponent(item.target.session_uuid)}`}>查看心跳账本</Link>}
+        {canRead && (item.source_type === 'diary' || item.source_type === 'wakeup') && <button type="button" className="river-item-btn--primary" onClick={() => onRead(item)}>阅读全文</button>}
+        {item.source_type === 'wakeup' && item.preset_id !== null && <Link className="app-btn app-btn--subtle" to={`/agents/${item.preset_id}/wakeup?session=${encodeURIComponent(item.target.session_uuid)}`}>查看心跳账本</Link>}
         {item.source_type === 'memo' && item.capabilities.includes('read_thread') && <button type="button" className="river-item-btn--primary" aria-expanded={threadOpen} aria-controls={`memo-thread-${item.target.memo_id}`} onClick={() => setThreadOpen((open) => !open)}>{threadOpen ? '收起讨论' : '展开讨论'}</button>}
         {item.source_type === 'memo' && item.capabilities.includes('edit_tags') && <button type="button" aria-label={`管理 Memo #${item.target.memo_id} 标签`} disabled={memoWrites.busyIds.includes(item.target.memo_id)} onClick={() => setTagsOpen(true)}>标签</button>}
       </footer>

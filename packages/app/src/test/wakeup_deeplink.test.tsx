@@ -1,5 +1,5 @@
 /**
- * CP4 builder-owned integration tests — Heartbeat Ledger session deep link.
+ * CP4 builder-owned integration tests — Wakeup Ledger session deep link.
  *
  * Scope under test:
  * - `?session=<uuid>` is the single selection source (refresh-safe);
@@ -9,7 +9,7 @@
  * - detail 404 keeps the explicit error/retry state;
  * - a canonical detail.presetId mismatch never renders another preset's event;
  * - reads issue GETs only and never acknowledge;
- * - the River heartbeat card's auxiliary Ledger link uses the real item
+ * - the River wakeup card's auxiliary Ledger link uses the real item
  *   preset_id + target.session_uuid, while `阅读全文` remains the primary
  *   drawer trigger.
  *
@@ -18,7 +18,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { AgentHeartbeatPage } from '../features/heartbeat/AgentHeartbeatPage';
+import { AgentWakeupPage } from '../features/wakeup/AgentWakeupPage';
 import {
   callsToPath,
   installFetch,
@@ -32,7 +32,7 @@ import {
 const PRESET_G045 = {
   id: 6,
   name: 'Alaric',
-  description: 'heartbeat companion',
+  description: 'wakeup companion',
   agent_type: 'g045',
   default_model: 'gemini-3.5-flash',
   system_prompt: null,
@@ -110,9 +110,9 @@ function detailPayload(uuid: string, over: Record<string, unknown> = {}) {
 function baseRoutes(): MockRoute[] {
   return [
     { test: '/api/agents/presets/6/', handler: () => jsonResponse(PRESET_G045) },
-    { test: '/api/heartbeat/queue/', handler: () => jsonResponse(QUEUE) },
+    { test: '/api/wakeup/queue/', handler: () => jsonResponse(QUEUE) },
     {
-      test: '/api/heartbeat/events/',
+      test: '/api/wakeup/events/',
       handler: () =>
         jsonResponse({ events: [EVENT_A, EVENT_B], total_count: 2, has_more: false }),
     },
@@ -122,20 +122,20 @@ function baseRoutes(): MockRoute[] {
 function ledgerRoutes(): MockRoute[] {
   return [
     ...baseRoutes(),
-    { test: `/api/heartbeat/events/${UUID_A}/`, handler: () => jsonResponse(detailPayload(UUID_A)) },
-    { test: `/api/heartbeat/events/${UUID_B}/`, handler: () => jsonResponse(detailPayload(UUID_B)) },
+    { test: `/api/wakeup/events/${UUID_A}/`, handler: () => jsonResponse(detailPayload(UUID_A)) },
+    { test: `/api/wakeup/events/${UUID_B}/`, handler: () => jsonResponse(detailPayload(UUID_B)) },
   ];
 }
 
-const RIVER_HEARTBEAT_ITEM = {
-  source_type: 'heartbeat',
+const RIVER_WAKEUP_ITEM = {
+  source_type: 'wakeup',
   source_id: UUID_RIVER,
   occurred_at: '2026-10-02T12:00:00Z',
   time_precision: 'instant',
   preset_id: 6,
   preview: '心跳预览',
   capabilities: ['open_ledger'],
-  target: { type: 'heartbeat', session_uuid: UUID_RIVER },
+  target: { type: 'wakeup', session_uuid: UUID_RIVER },
   source_specific: { launch_source: 'auto', domain: '', status: 'succeeded' },
 };
 
@@ -163,11 +163,11 @@ function renderLedger(initialEntries: string[]) {
   return renderV4(
     <Routes>
       <Route
-        path="agents/:presetId/heartbeat"
+        path="agents/:presetId/wakeup"
         element={
           <>
             <DeepLinkHarness />
-            <AgentHeartbeatPage />
+            <AgentWakeupPage />
           </>
         }
       />
@@ -186,7 +186,7 @@ afterEach(() => {
 describe('Heartbeat Ledger ?session deep link (CP4)', () => {
   it('derives the selected detail from ?session on a fresh load (refresh-safe)', async () => {
     installFetch(ledgerRoutes());
-    renderLedger([`/agents/6/heartbeat?session=${UUID_B}`]);
+    renderLedger([`/agents/6/wakeup?session=${UUID_B}`]);
 
     const region = await screen.findByRole('region', { name: '心跳记录详情' });
     expect(await within(region).findByText('详情正文B')).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
 
   it('Ledger row selection updates only session and preserves unrelated search params', async () => {
     installFetch(ledgerRoutes());
-    renderLedger([`/agents/6/heartbeat?focus=keep&session=${UUID_A}`]);
+    renderLedger([`/agents/6/wakeup?focus=keep&session=${UUID_A}`]);
 
     expect(await within(await screen.findByRole('region', { name: '心跳记录详情' })).findByText('详情正文A')).toBeInTheDocument();
 
@@ -215,8 +215,8 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
   it('back and forward navigation re-derives the selection from search params', async () => {
     installFetch(ledgerRoutes());
     renderLedger([
-      `/agents/6/heartbeat?session=${UUID_A}`,
-      `/agents/6/heartbeat?session=${UUID_B}`,
+      `/agents/6/wakeup?session=${UUID_A}`,
+      `/agents/6/wakeup?session=${UUID_B}`,
     ]);
 
     expect(await within(await screen.findByRole('region', { name: '心跳记录详情' })).findByText('详情正文B')).toBeInTheDocument();
@@ -234,19 +234,19 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
 
   it('empty ?session= fails explicitly without a lookup or default selection', async () => {
     const { calls } = installFetch(ledgerRoutes());
-    renderLedger(['/agents/6/heartbeat?session=']);
+    renderLedger(['/agents/6/wakeup?session=']);
 
     expect(await screen.findByText('Session 参数无效')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '心跳记录详情' })).toBeNull();
     expect(screen.queryByRole('region', { name: '无效的心跳会话' })).toBeInTheDocument();
     expect(
-      calls.filter((call) => /^\/api\/heartbeat\/events\/.+/.test(call.url.pathname)),
+      calls.filter((call) => /^\/api\/wakeup\/events\/.+/.test(call.url.pathname)),
     ).toHaveLength(0);
   });
 
   it('malformed ?session= fails explicitly without requesting the bad value', async () => {
     const { calls } = installFetch(ledgerRoutes());
-    renderLedger(['/agents/6/heartbeat?session=not-a-uuid']);
+    renderLedger(['/agents/6/wakeup?session=not-a-uuid']);
 
     expect(await screen.findByText('Session 参数无效')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '心跳记录详情' })).toBeNull();
@@ -258,14 +258,14 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
     installFetch([
       ...baseRoutes(),
       {
-        test: `/api/heartbeat/events/${UUID_A}/`,
+        test: `/api/wakeup/events/${UUID_A}/`,
         handler: () =>
           missing
             ? jsonResponse({ error: 'event not found', code: 'event_not_found' }, 404)
             : jsonResponse(detailPayload(UUID_A)),
       },
     ]);
-    renderLedger([`/agents/6/heartbeat?session=${UUID_A}`]);
+    renderLedger([`/agents/6/wakeup?session=${UUID_A}`]);
 
     const region = await screen.findByRole('region', { name: '心跳记录详情' });
     expect(await within(region).findByText('心跳记录不存在')).toBeInTheDocument();
@@ -280,11 +280,11 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
     installFetch([
       ...baseRoutes(),
       {
-        test: `/api/heartbeat/events/${UUID_A}/`,
+        test: `/api/wakeup/events/${UUID_A}/`,
         handler: () => jsonResponse(detailPayload(UUID_A, { preset_id: 9, preset_name: 'Other' })),
       },
     ]);
-    renderLedger([`/agents/6/heartbeat?session=${UUID_A}`]);
+    renderLedger([`/agents/6/wakeup?session=${UUID_A}`]);
 
     const region = await screen.findByRole('region', { name: '心跳记录详情' });
     expect(await within(region).findByText(/不属于当前 Taxon #6/)).toBeInTheDocument();
@@ -294,26 +294,26 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
 
   it('deep-linked reads issue only GETs and never acknowledge or write', async () => {
     const { calls } = installFetch(ledgerRoutes());
-    renderLedger([`/agents/6/heartbeat?session=${UUID_A}`]);
+    renderLedger([`/agents/6/wakeup?session=${UUID_A}`]);
     await screen.findByText('详情正文A');
 
-    expect(callsToPath(calls, `/api/heartbeat/events/${UUID_A}/`)).toHaveLength(1);
-    const heartbeatCalls = calls.filter((call) => call.url.pathname.startsWith('/api/heartbeat/'));
-    expect(heartbeatCalls.length).toBeGreaterThan(0);
-    expect(heartbeatCalls.every((call) => call.init?.method === 'GET')).toBe(true);
-    expect(calls.some((call) => /ack|consume|wakeup/i.test(call.url.pathname))).toBe(false);
+    expect(callsToPath(calls, `/api/wakeup/events/${UUID_A}/`)).toHaveLength(1);
+    const wakeupCalls = calls.filter((call) => call.url.pathname.startsWith('/api/wakeup/'));
+    expect(wakeupCalls.length).toBeGreaterThan(0);
+    expect(wakeupCalls.every((call) => call.init?.method === 'GET')).toBe(true);
+    expect(calls.some((call) => /ack|consume|wakeups/i.test(call.url.pathname))).toBe(false);
   });
 
-  it('River heartbeat card links with the real preset/session while 阅读全文 stays primary', async () => {
+  it('River wakeup card links with the real preset/session while 阅读全文 stays primary', async () => {
     const { calls } = installFetch([
       {
         test: '/api/core/river/',
-        handler: () => jsonResponse({ items: [RIVER_HEARTBEAT_ITEM], next_cursor: null }),
+        handler: () => jsonResponse({ items: [RIVER_WAKEUP_ITEM], next_cursor: null }),
       },
       { test: '/api/core/river/open-tasks/', handler: () => jsonResponse({ items: [] }) },
       ...baseRoutes(),
       {
-        test: `/api/heartbeat/events/${UUID_RIVER}/`,
+        test: `/api/wakeup/events/${UUID_RIVER}/`,
         handler: () => jsonResponse(detailPayload(UUID_RIVER)),
       },
     ]);
@@ -322,15 +322,15 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
     const link = await screen.findByRole('link', { name: '查看心跳账本' });
     expect(link).toHaveAttribute(
       'href',
-      `/agents/6/heartbeat?session=${UUID_RIVER}`,
+      `/agents/6/wakeup?session=${UUID_RIVER}`,
     );
-    // The primary heartbeat action remains the full-text drawer trigger.
+    // The primary wakeup action remains the full-text drawer trigger.
     expect(screen.getByRole('button', { name: '阅读全文' })).toBeInTheDocument();
 
     fireEvent.click(link);
     const region = await screen.findByRole('region', { name: '心跳记录详情' });
     expect(await within(region).findByText('详情正文River')).toBeInTheDocument();
-    expect(callsToPath(calls, `/api/heartbeat/events/${UUID_RIVER}/`)).toHaveLength(1);
+    expect(callsToPath(calls, `/api/wakeup/events/${UUID_RIVER}/`)).toHaveLength(1);
     expect(calls.some((call) => call.url.pathname.startsWith('/agents/1/'))).toBe(false);
   });
 });

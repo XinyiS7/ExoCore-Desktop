@@ -1,10 +1,10 @@
 import { X } from 'lucide-react';
 import { formatDateTime } from '../chat/time';
 import { ErrorState, LoadingState } from '../../shared/AsyncState';
-import { toHeartbeatApiError } from './api';
-import { useHeartbeatEventDetailQuery } from './queries';
+import { toWakeupApiError } from './api';
+import { useWakeupEventDetailQuery } from './queries';
 
-interface HeartbeatEventDetailProps {
+interface WakeupEventDetailProps {
   presetId: number;
   sessionUuid: string;
   onClose: () => void;
@@ -38,30 +38,30 @@ function statusBadgeClass(status: string): string {
   }
 }
 
-export function HeartbeatEventDetail({
+export function WakeupEventDetail({
   presetId,
   sessionUuid,
   onClose,
-}: HeartbeatEventDetailProps) {
-  const detailQuery = useHeartbeatEventDetailQuery(presetId, sessionUuid);
-  const detailError = detailQuery.isError ? toHeartbeatApiError(detailQuery.error) : null;
+}: WakeupEventDetailProps) {
+  const detailQuery = useWakeupEventDetailQuery(presetId, sessionUuid);
+  const detailError = detailQuery.isError ? toWakeupApiError(detailQuery.error) : null;
 
   return (
     <aside
-      className="heartbeat-detail-panel"
+      className="wakeup-detail-panel"
       role="region"
       aria-label="心跳记录详情"
     >
-      <div className="heartbeat-detail-header">
-        <div className="heartbeat-detail-title-group">
-          <h3 className="heartbeat-detail-title">心跳记录详情</h3>
-          <span className="heartbeat-detail-uuid" title={sessionUuid}>
+      <div className="wakeup-detail-header">
+        <div className="wakeup-detail-title-group">
+          <h3 className="wakeup-detail-title">心跳记录详情</h3>
+          <span className="wakeup-detail-uuid" title={sessionUuid}>
             {sessionUuid}
           </span>
         </div>
         <button
           type="button"
-          className="app-btn app-btn-ghost heartbeat-detail-close"
+          className="app-btn app-btn-ghost wakeup-detail-close"
           onClick={onClose}
           aria-label="关闭详情"
         >
@@ -69,7 +69,7 @@ export function HeartbeatEventDetail({
         </button>
       </div>
 
-      <div className="heartbeat-detail-scroll">
+      <div className="wakeup-detail-scroll">
         {detailQuery.isPending ? (
           <LoadingState label="正在加载心跳记录详情…" />
         ) : detailError ? (
@@ -85,9 +85,9 @@ export function HeartbeatEventDetail({
             onRetry={() => void detailQuery.refetch()}
           />
         ) : detailQuery.data && detailQuery.data.presetId === presetId ? (
-          <div className="heartbeat-detail-content">
-            <div className="heartbeat-detail-meta">
-              <div className="heartbeat-meta-row">
+          <div className="wakeup-detail-content">
+            <div className="wakeup-detail-meta">
+              <div className="wakeup-meta-row">
                 <span className={statusBadgeClass(detailQuery.data.status)}>
                   {detailQuery.data.status}
                 </span>
@@ -104,7 +104,7 @@ export function HeartbeatEventDetail({
                 </span>
               </div>
 
-              <dl className="agent-facts heartbeat-detail-facts">
+              <dl className="agent-facts wakeup-detail-facts">
                 <div className="agent-fact">
                   <dt className="agent-fact-label">开始时间</dt>
                   <dd className="agent-fact-value">
@@ -145,20 +145,20 @@ export function HeartbeatEventDetail({
             </div>
 
             {/* 执行总结 / Content */}
-            <div className="heartbeat-detail-section">
-              <h4 className="heartbeat-detail-section-title">执行总结</h4>
-              <div className="heartbeat-detail-text">
+            <div className="wakeup-detail-section">
+              <h4 className="wakeup-detail-section-title">执行总结</h4>
+              <div className="wakeup-detail-text">
                 {detailQuery.data.content || '（无总结内容）'}
               </div>
             </div>
 
             {/* Seed Message */}
             {detailQuery.data.seedMessage ? (
-              <div className="heartbeat-detail-section">
-                <h4 className="heartbeat-detail-section-title">
+              <div className="wakeup-detail-section">
+                <h4 className="wakeup-detail-section-title">
                   触发消息 (Seed Message)
                 </h4>
-                <div className="heartbeat-detail-text heartbeat-seed-box">
+                <div className="wakeup-detail-text wakeup-seed-box">
                   {detailQuery.data.seedMessage}
                 </div>
               </div>
@@ -166,11 +166,11 @@ export function HeartbeatEventDetail({
 
             {/* Error Summary */}
             {detailQuery.data.errorSummary ? (
-              <div className="heartbeat-detail-section">
-                <h4 className="heartbeat-detail-section-title heartbeat-error-title">
+              <div className="wakeup-detail-section">
+                <h4 className="wakeup-detail-section-title wakeup-error-title">
                   错误摘要
                 </h4>
-                <pre className="heartbeat-detail-error">
+                <pre className="wakeup-detail-error">
                   {detailQuery.data.errorSummary}
                 </pre>
               </div>
@@ -179,11 +179,11 @@ export function HeartbeatEventDetail({
             {/* Tool History */}
             {Array.isArray(detailQuery.data.toolHistory) &&
             detailQuery.data.toolHistory.length > 0 ? (
-              <div className="heartbeat-detail-section">
-                <h4 className="heartbeat-detail-section-title">
+              <div className="wakeup-detail-section">
+                <h4 className="wakeup-detail-section-title">
                   工具调用记录 ({detailQuery.data.toolHistory.length})
                 </h4>
-                <ul className="heartbeat-tool-list" aria-label="工具调用记录">
+                <ul className="wakeup-tool-list" aria-label="工具调用记录">
                   {detailQuery.data.toolHistory.map((item, idx) => {
                     const toolObj =
                       typeof item === 'object' && item !== null
@@ -196,9 +196,9 @@ export function HeartbeatEventDetail({
                           ? toolObj.name
                           : `Step #${idx + 1}`;
                     return (
-                      <li key={idx} className="heartbeat-tool-item">
-                        <span className="heartbeat-tool-name">{toolName}</span>
-                        <pre className="heartbeat-tool-body">
+                      <li key={idx} className="wakeup-tool-item">
+                        <span className="wakeup-tool-name">{toolName}</span>
+                        <pre className="wakeup-tool-body">
                           {JSON.stringify(item, null, 2)}
                         </pre>
                       </li>
@@ -209,10 +209,10 @@ export function HeartbeatEventDetail({
             ) : null}
           </div>
         ) : detailQuery.data ? (
-          <div className="heartbeat-detail-content" role="alert">
-            <div className="heartbeat-detail-section">
-              <h4 className="heartbeat-detail-section-title">记录归属不匹配</h4>
-              <p className="heartbeat-detail-text">
+          <div className="wakeup-detail-content" role="alert">
+            <div className="wakeup-detail-section">
+              <h4 className="wakeup-detail-section-title">记录归属不匹配</h4>
+              <p className="wakeup-detail-text">
                 该心跳会话属于 Taxon #{detailQuery.data.presetId}，不属于当前 Taxon #{presetId}；已阻止展示其余内容。
               </p>
               <p className="app-muted">

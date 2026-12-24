@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  cancelHeartbeatWakeup,
-  createHeartbeatNote,
-  fetchHeartbeatEventDetail,
-  fetchHeartbeatEvents,
-  fetchHeartbeatQueue,
-  HeartbeatApiError,
-  normalizeHeartbeatEventDetail,
-  normalizeHeartbeatEventListItem,
-  normalizeHeartbeatEventsResponse,
-  normalizeHeartbeatQueueSummary,
-  scheduleHeartbeatWakeup,
-  toHeartbeatApiError,
-  withdrawHeartbeatNote,
-} from '../features/heartbeat/api';
+  cancelWakeup,
+  createWakeupNote,
+  fetchWakeupEventDetail,
+  fetchWakeupEvents,
+  fetchWakeupQueue,
+  WakeupApiError,
+  normalizeWakeupEventDetail,
+  normalizeWakeupEventListItem,
+  normalizeWakeupEventsResponse,
+  normalizeWakeupQueueSummary,
+  scheduleWakeup,
+  toWakeupApiError,
+  withdrawWakeupNote,
+} from '../features/wakeup/api';
 import { AppApiError } from '../features/chat/api';
 import { installFetch, jsonResponse } from './helpers';
 
@@ -22,7 +22,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
     vi.restoreAllMocks();
   });
 
-  describe('normalizeHeartbeatQueueSummary', () => {
+  describe('normalizeWakeupQueueSummary', () => {
     it('normalizes complete queue response with auto, notes, and wakeups', () => {
       const raw = {
         preset_id: 1,
@@ -61,7 +61,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         unshown_explicit_count: 3,
       };
 
-      const result = normalizeHeartbeatQueueSummary(raw);
+      const result = normalizeWakeupQueueSummary(raw);
       expect(result.presetId).toBe(1);
       expect(result.autoEnabled).toBe(true);
       expect(result.cadenceMode).toBe('normal');
@@ -102,7 +102,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         unshown_explicit_count: 0,
       };
 
-      const result = normalizeHeartbeatQueueSummary(raw);
+      const result = normalizeWakeupQueueSummary(raw);
       expect(result.autoEnabled).toBe(false);
       expect(result.nextAuto).toBeNull();
       expect(result.pendingNotes).toEqual([]);
@@ -110,9 +110,9 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
     });
 
     it('throws contractError on malformed queue payload', () => {
-      expect(() => normalizeHeartbeatQueueSummary(null)).toThrow(AppApiError);
-      expect(() => normalizeHeartbeatQueueSummary({ preset_id: 'bad' })).toThrow(AppApiError);
-      expect(() => normalizeHeartbeatQueueSummary({ preset_id: 1 })).toThrow(AppApiError);
+      expect(() => normalizeWakeupQueueSummary(null)).toThrow(AppApiError);
+      expect(() => normalizeWakeupQueueSummary({ preset_id: 'bad' })).toThrow(AppApiError);
+      expect(() => normalizeWakeupQueueSummary({ preset_id: 1 })).toThrow(AppApiError);
     });
 
     describe('R1-F01: nested queue validation & no coercion', () => {
@@ -162,7 +162,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
       });
 
       const rejectQueue = (payload: unknown) =>
-        expect(() => normalizeHeartbeatQueueSummary(payload)).toThrow(AppApiError);
+        expect(() => normalizeWakeupQueueSummary(payload)).toThrow(AppApiError);
 
       it.each<[string, unknown]>([
         ['array as next_auto object', []],
@@ -215,7 +215,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
     });
   });
 
-  describe('normalizeHeartbeatEventsResponse', () => {
+  describe('normalizeWakeupEventsResponse', () => {
     it('normalizes valid events list', () => {
       const raw = {
         events: [
@@ -235,7 +235,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         has_more: false,
       };
 
-      const res = normalizeHeartbeatEventsResponse(raw);
+      const res = normalizeWakeupEventsResponse(raw);
       expect(res.totalCount).toBe(1);
       expect(res.hasMore).toBe(false);
       expect(res.events).toHaveLength(1);
@@ -253,7 +253,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
     });
 
     it('normalizes single event list item and rejects malformed records', () => {
-      const item = normalizeHeartbeatEventListItem({
+      const item = normalizeWakeupEventListItem({
         session_uuid: 'uuid-abc',
         preset_id: 1,
         preset_name: 'Alaric',
@@ -265,15 +265,15 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         completed_at: null,
       });
       expect(item.sessionUuid).toBe('uuid-abc');
-      expect(() => normalizeHeartbeatEventListItem(null)).toThrow(AppApiError);
-      expect(() => normalizeHeartbeatEventListItem({ session_uuid: 'u' })).toThrow(AppApiError);
+      expect(() => normalizeWakeupEventListItem(null)).toThrow(AppApiError);
+      expect(() => normalizeWakeupEventListItem({ session_uuid: 'u' })).toThrow(AppApiError);
     });
 
     it('throws contractError when events array or required fields are missing', () => {
-      expect(() => normalizeHeartbeatEventsResponse(null)).toThrow(AppApiError);
-      expect(() => normalizeHeartbeatEventsResponse({ events: 'not-array' })).toThrow(AppApiError);
+      expect(() => normalizeWakeupEventsResponse(null)).toThrow(AppApiError);
+      expect(() => normalizeWakeupEventsResponse({ events: 'not-array' })).toThrow(AppApiError);
       expect(() =>
-        normalizeHeartbeatEventsResponse({
+        normalizeWakeupEventsResponse({
           events: [{ session_uuid: '', preset_id: 1 }],
           total_count: 1,
           has_more: false,
@@ -295,39 +295,39 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
       };
 
       it('rejects array as event item', () => {
-        expect(() => normalizeHeartbeatEventListItem([])).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem([])).toThrow(AppApiError);
       });
 
       it('rejects non-positive preset_id in event item', () => {
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, preset_id: 0 })).toThrow(AppApiError);
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, preset_id: '1' })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, preset_id: 0 })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, preset_id: '1' })).toThrow(AppApiError);
       });
 
       it('rejects non-string preset_name, domain, or content in event item', () => {
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, preset_name: 123 })).toThrow(AppApiError);
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, domain: {} })).toThrow(AppApiError);
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, content: null })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, preset_name: 123 })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, domain: {} })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, content: null })).toThrow(AppApiError);
       });
 
       it('rejects empty, non-string, or unknown launch_source and status enums', () => {
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, launch_source: '' })).toThrow(AppApiError);
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, launch_source: 1 })).toThrow(AppApiError);
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, launch_source: 'server' })).toThrow(AppApiError);
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, launch_source: 'cron' })).toThrow(AppApiError);
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, status: '' })).toThrow(AppApiError);
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, status: false })).toThrow(AppApiError);
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, status: 'paused' })).toThrow(AppApiError);
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, status: 'unknown' })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, launch_source: '' })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, launch_source: 1 })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, launch_source: 'server' })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, launch_source: 'cron' })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, status: '' })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, status: false })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, status: 'paused' })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, status: 'unknown' })).toThrow(AppApiError);
       });
 
       it('rejects non-null non-string dates in event item', () => {
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, started_at: 1727600000 })).toThrow(AppApiError);
-        expect(() => normalizeHeartbeatEventListItem({ ...validEventItem, completed_at: true })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, started_at: 1727600000 })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...validEventItem, completed_at: true })).toThrow(AppApiError);
       });
 
       it('rejects entire events response if any event is malformed', () => {
         expect(() =>
-          normalizeHeartbeatEventsResponse({
+          normalizeWakeupEventsResponse({
             events: [validEventItem, { ...validEventItem, session_uuid: '' }],
             total_count: 2,
             has_more: false,
@@ -337,7 +337,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
 
       it('rejects non-integer or negative total_count and non-boolean has_more', () => {
         expect(() =>
-          normalizeHeartbeatEventsResponse({
+          normalizeWakeupEventsResponse({
             events: [validEventItem],
             total_count: -1,
             has_more: false,
@@ -345,7 +345,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         ).toThrow(AppApiError);
 
         expect(() =>
-          normalizeHeartbeatEventsResponse({
+          normalizeWakeupEventsResponse({
             events: [validEventItem],
             total_count: 1,
             has_more: 'false',
@@ -355,7 +355,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
     });
   });
 
-  describe('normalizeHeartbeatEventDetail', () => {
+  describe('normalizeWakeupEventDetail', () => {
     const validDetail = {
       session_uuid: 'uuid-10',
       preset_id: 1,
@@ -377,7 +377,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
     };
 
     it('normalizes full event detail with allowlist fields', () => {
-      const detail = normalizeHeartbeatEventDetail(validDetail);
+      const detail = normalizeWakeupEventDetail(validDetail);
       expect(detail.sessionUuid).toBe('uuid-10');
       expect(detail.seedMessage).toBe('Triggered by timer');
       expect(detail.toolHistory).toEqual([{ tool_name: 'read_memory', status: 'done' }]);
@@ -392,72 +392,72 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
     describe('R1-F01: event detail scalar & enum validation', () => {
       it('rejects non-positive, string, or float attempt_number', () => {
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, attempt_number: 0 }),
+          normalizeWakeupEventDetail({ ...validDetail, attempt_number: 0 }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, attempt_number: '2' }),
+          normalizeWakeupEventDetail({ ...validDetail, attempt_number: '2' }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, attempt_number: 1.5 }),
+          normalizeWakeupEventDetail({ ...validDetail, attempt_number: 1.5 }),
         ).toThrow(AppApiError);
       });
 
       it('R2: rejects non-array or explicit null tool_history', () => {
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, tool_history: {} }),
+          normalizeWakeupEventDetail({ ...validDetail, tool_history: {} }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, tool_history: 'invalid' }),
+          normalizeWakeupEventDetail({ ...validDetail, tool_history: 'invalid' }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, tool_history: null }),
+          normalizeWakeupEventDetail({ ...validDetail, tool_history: null }),
         ).toThrow(AppApiError);
       });
 
       it('rejects non-positive non-null wake_up_task_id or source_conversation_id', () => {
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, wake_up_task_id: 0 }),
+          normalizeWakeupEventDetail({ ...validDetail, wake_up_task_id: 0 }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, wake_up_task_id: '88' }),
+          normalizeWakeupEventDetail({ ...validDetail, wake_up_task_id: '88' }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, source_conversation_id: -1 }),
+          normalizeWakeupEventDetail({ ...validDetail, source_conversation_id: -1 }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, source_conversation_id: '42' }),
+          normalizeWakeupEventDetail({ ...validDetail, source_conversation_id: '42' }),
         ).toThrow(AppApiError);
       });
 
       it('R2: rejects non-string or explicit null seed_message and error_summary', () => {
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, seed_message: 12345 }),
+          normalizeWakeupEventDetail({ ...validDetail, seed_message: 12345 }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, seed_message: null }),
+          normalizeWakeupEventDetail({ ...validDetail, seed_message: null }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, error_summary: {} }),
+          normalizeWakeupEventDetail({ ...validDetail, error_summary: {} }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, error_summary: null }),
+          normalizeWakeupEventDetail({ ...validDetail, error_summary: null }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, acknowledged_at: true }),
+          normalizeWakeupEventDetail({ ...validDetail, acknowledged_at: true }),
         ).toThrow(AppApiError);
       });
 
       it('R2: rejects unknown non-null finalization_reason', () => {
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, finalization_reason: 'timeout' }),
+          normalizeWakeupEventDetail({ ...validDetail, finalization_reason: 'timeout' }),
         ).toThrow(AppApiError);
         expect(() =>
-          normalizeHeartbeatEventDetail({ ...validDetail, finalization_reason: 'cancelled' }),
+          normalizeWakeupEventDetail({ ...validDetail, finalization_reason: 'cancelled' }),
         ).toThrow(AppApiError);
       });
 
       it('R2: permits valid finalization_reason, null finalization_reason, blank strings, and empty tool_history', () => {
-        const detailExplicit = normalizeHeartbeatEventDetail({
+        const detailExplicit = normalizeWakeupEventDetail({
           ...validDetail,
           finalization_reason: 'explicit',
           seed_message: '',
@@ -469,7 +469,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         expect(detailExplicit.errorSummary).toBe('');
         expect(detailExplicit.toolHistory).toEqual([]);
 
-        const detailNull = normalizeHeartbeatEventDetail({
+        const detailNull = normalizeWakeupEventDetail({
           ...validDetail,
           finalization_reason: null,
         });
@@ -478,8 +478,8 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
     });
   });
 
-  describe('toHeartbeatApiError', () => {
-    it('preserves server error code from heartbeat envelope', () => {
+  describe('toWakeupApiError', () => {
+    it('preserves server error code from wakeup envelope', () => {
       const serverError = {
         status: 409,
         body: {
@@ -488,8 +488,8 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         },
       };
 
-      const mapped = toHeartbeatApiError(serverError);
-      expect(mapped).toBeInstanceOf(HeartbeatApiError);
+      const mapped = toWakeupApiError(serverError);
+      expect(mapped).toBeInstanceOf(WakeupApiError);
       expect(mapped.status).toBe(409);
       expect(mapped.code).toBe('already_consumed');
       expect(mapped.message).toBe('纸条已被拆封消费，无法撤回');
@@ -504,24 +504,24 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         },
       };
 
-      const mapped = toHeartbeatApiError(serverError);
+      const mapped = toWakeupApiError(serverError);
       expect(mapped.code).toBe('preset_not_found');
       expect(mapped.message).toBe('preset does not exist');
     });
 
     it('handles network TypeError cleanly', () => {
       const networkError = new TypeError('Failed to fetch');
-      const mapped = toHeartbeatApiError(networkError);
+      const mapped = toWakeupApiError(networkError);
       expect(mapped.code).toBe('NETWORK_ERROR');
       expect(mapped.message).toContain('网络连接失败');
     });
   });
 
   describe('API endpoints', () => {
-    it('fetchHeartbeatQueue issues GET and returns normalized summary', async () => {
+    it('fetchWakeupQueue issues GET and returns normalized summary', async () => {
       const { calls } = installFetch([
         {
-          test: '/api/heartbeat/queue/',
+          test: '/api/wakeup/queue/',
           method: 'GET',
           handler: (url) => {
             expect(url.searchParams.get('preset_id')).toBe('1');
@@ -540,17 +540,17 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         },
       ]);
 
-      const res = await fetchHeartbeatQueue(1);
+      const res = await fetchWakeupQueue(1);
       expect(res.presetId).toBe(1);
       expect(res.autoEnabled).toBe(true);
       expect(calls).toHaveLength(1);
       expect(calls[0].init?.method).toBe('GET');
     });
 
-    it('fetchHeartbeatEvents issues GET with limit and offset and never writes', async () => {
+    it('fetchWakeupEvents issues GET with limit and offset and never writes', async () => {
       const { calls } = installFetch([
         {
-          test: '/api/heartbeat/events/',
+          test: '/api/wakeup/events/',
           method: 'GET',
           handler: (url) => {
             expect(url.searchParams.get('preset_id')).toBe('1');
@@ -565,17 +565,17 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         },
       ]);
 
-      const res = await fetchHeartbeatEvents(1, { limit: 20, offset: 40 });
+      const res = await fetchWakeupEvents(1, { limit: 20, offset: 40 });
       expect(res.totalCount).toBe(50);
       expect(calls).toHaveLength(1);
       expect(calls[0].init?.body).toBeUndefined();
     });
 
-    it('fetchHeartbeatEventDetail issues GET and never acknowledges', async () => {
+    it('fetchWakeupEventDetail issues GET and never acknowledges', async () => {
       const sessionUuid = '11111111-2222-3333-4444-555555555555';
       const { calls } = installFetch([
         {
-          test: `/api/heartbeat/events/${sessionUuid}/`,
+          test: `/api/wakeup/events/${sessionUuid}/`,
           method: 'GET',
           handler: () =>
             jsonResponse({
@@ -600,7 +600,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         },
       ]);
 
-      const detail = await fetchHeartbeatEventDetail(sessionUuid);
+      const detail = await fetchWakeupEventDetail(sessionUuid);
       expect(detail.sessionUuid).toBe(sessionUuid);
       expect(detail.acknowledgedAt).toBeNull();
       expect(calls).toHaveLength(1);
@@ -611,10 +611,10 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
   });
 
   describe('Heartbeat write operations (CP-B)', () => {
-    it('createHeartbeatNote sends POST with preset_id and message', async () => {
+    it('createWakeupNote sends POST with preset_id and message', async () => {
       const { calls } = installFetch([
         {
-          test: '/api/heartbeat/notes/',
+          test: '/api/wakeup/notes/',
           method: 'POST',
           handler: () =>
             jsonResponse(
@@ -629,7 +629,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         },
       ]);
 
-      const note = await createHeartbeatNote(1, 'Hello Alaric');
+      const note = await createWakeupNote(1, 'Hello Alaric');
       expect(note).toEqual({
         id: 42,
         message: 'Hello Alaric',
@@ -645,10 +645,10 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
       });
     });
 
-    it('createHeartbeatNote surfaces server error on 400 rejection', async () => {
+    it('createWakeupNote surfaces server error on 400 rejection', async () => {
       installFetch([
         {
-          test: '/api/heartbeat/notes/',
+          test: '/api/wakeup/notes/',
           method: 'POST',
           handler: () =>
             jsonResponse(
@@ -661,27 +661,27 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         },
       ]);
 
-      await expect(createHeartbeatNote(1, '')).rejects.toThrow(HeartbeatApiError);
+      await expect(createWakeupNote(1, '')).rejects.toThrow(WakeupApiError);
     });
 
-    it('withdrawHeartbeatNote sends DELETE to note endpoint and completes on 204', async () => {
+    it('withdrawWakeupNote sends DELETE to note endpoint and completes on 204', async () => {
       const { calls } = installFetch([
         {
-          test: '/api/heartbeat/notes/42/',
+          test: '/api/wakeup/notes/42/',
           method: 'DELETE',
           handler: () => new Response(null, { status: 204 }),
         },
       ]);
 
-      await expect(withdrawHeartbeatNote(42)).resolves.toBeUndefined();
+      await expect(withdrawWakeupNote(42)).resolves.toBeUndefined();
       expect(calls).toHaveLength(1);
       expect(calls[0].init?.method).toBe('DELETE');
     });
 
-    it('withdrawHeartbeatNote surfaces 409 already_consumed code and message', async () => {
+    it('withdrawWakeupNote surfaces 409 already_consumed code and message', async () => {
       installFetch([
         {
-          test: '/api/heartbeat/notes/42/',
+          test: '/api/wakeup/notes/42/',
           method: 'DELETE',
           handler: () =>
             jsonResponse(
@@ -695,20 +695,20 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
       ]);
 
       try {
-        await withdrawHeartbeatNote(42);
+        await withdrawWakeupNote(42);
         expect.unreachable('Should have thrown on 409');
       } catch (err) {
-        expect(err).toBeInstanceOf(HeartbeatApiError);
-        const apiErr = err as HeartbeatApiError;
+        expect(err).toBeInstanceOf(WakeupApiError);
+        const apiErr = err as WakeupApiError;
         expect(apiErr.code).toBe('already_consumed');
         expect(apiErr.message).toBe('纸条已被拆封消费，无法撤回');
       }
     });
 
-    it('scheduleHeartbeatWakeup sends POST with formatted time and resume_check=false', async () => {
+    it('scheduleWakeup sends POST with formatted time and resume_check=false', async () => {
       const { calls } = installFetch([
         {
-          test: '/api/heartbeat/wakeups/',
+          test: '/api/wakeup/wakeups/',
           method: 'POST',
           handler: () =>
             jsonResponse(
@@ -727,7 +727,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         },
       ]);
 
-      const wakeup = await scheduleHeartbeatWakeup(1, '2026-10-01 14:00', 'Custom wakeup');
+      const wakeup = await scheduleWakeup(1, '2026-10-01 14:00', 'Custom wakeup');
       expect(wakeup).toEqual({
         taskId: 301,
         targetUtc: '2026-10-01T12:00:00Z',
@@ -748,24 +748,24 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
       });
     });
 
-    it('cancelHeartbeatWakeup sends DELETE to wakeup endpoint and completes on 204', async () => {
+    it('cancelWakeup sends DELETE to wakeup endpoint and completes on 204', async () => {
       const { calls } = installFetch([
         {
-          test: '/api/heartbeat/wakeups/301/',
+          test: '/api/wakeup/wakeups/301/',
           method: 'DELETE',
           handler: () => new Response(null, { status: 204 }),
         },
       ]);
 
-      await expect(cancelHeartbeatWakeup(301)).resolves.toBeUndefined();
+      await expect(cancelWakeup(301)).resolves.toBeUndefined();
       expect(calls).toHaveLength(1);
       expect(calls[0].init?.method).toBe('DELETE');
     });
 
-    it('cancelHeartbeatWakeup surfaces 409 cannot_cancel code and message', async () => {
+    it('cancelWakeup surfaces 409 cannot_cancel code and message', async () => {
       installFetch([
         {
-          test: '/api/heartbeat/wakeups/301/',
+          test: '/api/wakeup/wakeups/301/',
           method: 'DELETE',
           handler: () =>
             jsonResponse(
@@ -779,20 +779,20 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
       ]);
 
       try {
-        await cancelHeartbeatWakeup(301);
+        await cancelWakeup(301);
         expect.unreachable('Should have thrown on 409');
       } catch (err) {
-        expect(err).toBeInstanceOf(HeartbeatApiError);
-        const apiErr = err as HeartbeatApiError;
+        expect(err).toBeInstanceOf(WakeupApiError);
+        const apiErr = err as WakeupApiError;
         expect(apiErr.code).toBe('cannot_cancel');
         expect(apiErr.message).toBe('task could not be cancelled');
       }
     });
 
-    it('createHeartbeatNote classifies malformed 201 response as ambiguousWrite', async () => {
+    it('createWakeupNote classifies malformed 201 response as ambiguousWrite', async () => {
       installFetch([
         {
-          test: '/api/heartbeat/notes/',
+          test: '/api/wakeup/notes/',
           method: 'POST',
           handler: () =>
             jsonResponse(
@@ -806,20 +806,20 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
       ]);
 
       try {
-        await createHeartbeatNote(1, 'Hello Alaric');
+        await createWakeupNote(1, 'Hello Alaric');
         expect.unreachable('Should have thrown on malformed 201');
       } catch (err) {
-        expect(err).toBeInstanceOf(HeartbeatApiError);
-        const apiErr = err as HeartbeatApiError;
+        expect(err).toBeInstanceOf(WakeupApiError);
+        const apiErr = err as WakeupApiError;
         expect(apiErr.code).toBe('CONTRACT');
         expect(apiErr.ambiguousWrite).toBe(true);
       }
     });
 
-    it('scheduleHeartbeatWakeup classifies malformed 201 response as ambiguousWrite', async () => {
+    it('scheduleWakeup classifies malformed 201 response as ambiguousWrite', async () => {
       installFetch([
         {
-          test: '/api/heartbeat/wakeups/',
+          test: '/api/wakeup/wakeups/',
           method: 'POST',
           handler: () =>
             jsonResponse(
@@ -833,20 +833,20 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
       ]);
 
       try {
-        await scheduleHeartbeatWakeup(1, '2026-10-01 14:00', 'Custom wakeup');
+        await scheduleWakeup(1, '2026-10-01 14:00', 'Custom wakeup');
         expect.unreachable('Should have thrown on malformed 201');
       } catch (err) {
-        expect(err).toBeInstanceOf(HeartbeatApiError);
-        const apiErr = err as HeartbeatApiError;
+        expect(err).toBeInstanceOf(WakeupApiError);
+        const apiErr = err as WakeupApiError;
         expect(apiErr.code).toBe('CONTRACT');
         expect(apiErr.ambiguousWrite).toBe(true);
       }
     });
 
-    it('scheduleHeartbeatWakeup normalizes real backend response without effective_* fields', async () => {
+    it('scheduleWakeup normalizes real backend response without effective_* fields', async () => {
       installFetch([
         {
-          test: '/api/heartbeat/wakeups/',
+          test: '/api/wakeup/wakeups/',
           method: 'POST',
           handler: () =>
             jsonResponse(
@@ -864,7 +864,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         },
       ]);
 
-      const wakeup = await scheduleHeartbeatWakeup(1, '2026-10-02 12:00', 'Morning briefing');
+      const wakeup = await scheduleWakeup(1, '2026-10-02 12:00', 'Morning briefing');
       expect(wakeup).toEqual({
         taskId: 402,
         targetUtc: '2026-10-02T10:00:00Z',

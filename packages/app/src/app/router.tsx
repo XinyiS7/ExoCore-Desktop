@@ -7,7 +7,7 @@ import { ConversationPage } from '../features/chat/ConversationPage';
 import { NotFoundPage } from '../features/chat/NotFoundPage';
 import { AgentHubPage } from '../features/agents/AgentHubPage';
 import { AgentProfilePage } from '../features/agents/AgentProfilePage';
-import { AgentHeartbeatPage } from '../features/heartbeat/AgentHeartbeatPage';
+import { AgentWakeupPage } from '../features/wakeup/AgentWakeupPage';
 import { AgentMaintenancePage } from '../features/maintenance/AgentMaintenancePage';
 import { RiverPage } from '../features/river/RiverPage';
 import { CollectionWallPage } from '../features/collection/CollectionWallPage';
@@ -55,8 +55,8 @@ export const APP_ROUTES: RouteObject[] = [
       // P2A: Agent Hub (L1) + directly addressable Agent Profile (L2).
       { path: 'agents', element: <AgentHubPage /> },
       { path: 'agents/:presetId', element: <AgentProfilePage /> },
-      // Heartbeat ledger page (G045 companion)
-      { path: 'agents/:presetId/heartbeat', element: <AgentHeartbeatPage /> },
+      // Wakeup ledger page (G045 companion)
+      { path: 'agents/:presetId/wakeup', element: <AgentWakeupPage /> },
       // Maintenance ledger & Molt Note page (#145, G045 companion)
       { path: 'agents/:presetId/maintenance', element: <AgentMaintenancePage /> },
       // P3 CP4: production River surface; basename-relative (/app/river in build).

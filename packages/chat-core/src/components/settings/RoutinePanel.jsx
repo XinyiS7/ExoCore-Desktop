@@ -64,7 +64,7 @@ export default function RoutinePanel() {
  const [feedback, setFeedback] = useState(null);
  const clearFeedback = () => setFeedback(null);
 
- const [selfDeepOrgIds, setSelfDeepOrgIds] = useState([]);
+ const [selfDeepMaintenanceIds, setSelfDeepMaintenanceIds] = useState([]);
  const [expandedAgents, setExpandedAgents] = useState({ scdo: false });
 
  useEffect(() => {
@@ -75,7 +75,7 @@ export default function RoutinePanel() {
  ])
   .then(([cfg, allPresets]) => {
   setConfig(cfg);
-  setSelfDeepOrgIds(cfg.self_check_preset_ids || []);
+  setSelfDeepMaintenanceIds(cfg.maintenance_preset_ids || []);
 
   const relevant = (Array.isArray(allPresets) ? allPresets : [])
    .filter(p => p.agent_type === 'g045');
@@ -85,8 +85,8 @@ export default function RoutinePanel() {
   .finally(() => setLoading(false));
  }, []);
 
- const toggleSelfDeepOrg = (presetId) => {
- setSelfDeepOrgIds(prev =>
+ const toggleSelfDeepMaintenance = (presetId) => {
+ setSelfDeepMaintenanceIds(prev =>
   prev.includes(presetId) ? prev.filter(id => id !== presetId) : [...prev, presetId]
  );
  };
@@ -100,8 +100,8 @@ export default function RoutinePanel() {
  setSaving(true);
  try {
   await configApi.updateConfig({
-  self_check_preset_ids: selfDeepOrgIds,
-  deep_org_preset_ids: selfDeepOrgIds,
+  maintenance_preset_ids: selfDeepMaintenanceIds,
+  deep_maintenance_preset_ids: selfDeepMaintenanceIds,
   });
   setFeedback({ type: 'success', msg: '后台任务配置保存成功' });
  } catch (err) {
@@ -111,8 +111,8 @@ export default function RoutinePanel() {
 
  const schedulePreview = () => {
  const c = config;
- const day = WEEKDAY_NAMES[c.deep_org_weekday] || '?';
- const hour = c.deep_org_hour != null ? `${String(c.deep_org_hour).padStart(2, '0')}:00` : '?';
+ const day = WEEKDAY_NAMES[c.deep_maintenance_weekday] || '?';
+ const hour = c.deep_maintenance_hour != null ? `${String(c.deep_maintenance_hour).padStart(2, '0')}:00` : '?';
  return (
   <span>
   Active: <span style={{color:'var(--tx-neutral-40)'}}>{c.active_start || '?'} – {c.active_end || '?'}</span>
@@ -161,8 +161,8 @@ export default function RoutinePanel() {
    </div>
    <AgentCheckList
    presets={presets}
-   checkedIds={selfDeepOrgIds}
-   onToggle={toggleSelfDeepOrg}
+   checkedIds={selfDeepMaintenanceIds}
+   onToggle={toggleSelfDeepMaintenance}
    expanded={expandedAgents.scdo}
    />
   </div>

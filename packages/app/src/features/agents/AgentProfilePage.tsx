@@ -291,8 +291,8 @@ function AgentProfileDetail({ presetId }: { presetId: number }) {
                   {isG045AgentType(preset.agent_type) ? (
                     <>
                       <Link
-                        to={`/agents/${preset.id}/heartbeat`}
-                        className="app-btn app-btn--subtle agent-heartbeat-link"
+                        to={`/agents/${preset.id}/wakeup`}
+                        className="app-btn app-btn--subtle agent-wakeup-link"
                         aria-label="Heartbeat Ledger"
                       >
                         <Activity size={16} aria-hidden="true" />

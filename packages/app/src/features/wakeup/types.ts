@@ -1,11 +1,11 @@
 /**
- * Heartbeat Types and DTOs (Plan §2.2 / §3.1).
+ * Wakeup Types and DTOs (Plan §2.2 / §3.1).
  */
 
 export type CadenceMode = 'normal' | 'quiet' | 'deep_quiet';
-export type HeartbeatEventStatus = 'pending' | 'running' | 'succeeded' | 'failed';
-export type HeartbeatLaunchSource = 'auto' | 'agent' | 'notification' | 'user';
-export type HeartbeatTaskStatus =
+export type WakeupEventStatus = 'pending' | 'running' | 'succeeded' | 'failed';
+export type WakeupLaunchSource = 'auto' | 'agent' | 'notification' | 'user';
+export type WakeupTaskStatus =
   | 'pending'
   | 'running'
   | 'succeeded'
@@ -14,64 +14,64 @@ export type HeartbeatTaskStatus =
   | 'cancelled';
 export type FinalizationReason = 'explicit' | 'max_segments';
 
-export interface HeartbeatNextAuto {
+export interface WakeupNextAuto {
   taskId: number;
   targetUtc: string;
   effectiveUtc: string;
   effectiveLocal: string;
   message: string;
   resumeCheck: boolean;
-  status: HeartbeatTaskStatus;
+  status: WakeupTaskStatus;
 }
 
-export interface HeartbeatPendingNote {
+export interface WakeupPendingNote {
   id: number;
   message: string;
   createdAt: string;
   createdLocal: string;
 }
 
-export interface HeartbeatExplicitWakeup {
+export interface ExplicitWakeup {
   taskId: number;
   targetUtc: string;
   effectiveUtc: string;
   effectiveLocal: string;
   message: string;
   resumeCheck: boolean;
-  status: HeartbeatTaskStatus;
+  status: WakeupTaskStatus;
 }
 
-export interface HeartbeatQueueSummary {
+export interface WakeupQueueSummary {
   presetId: number;
   autoEnabled: boolean;
   cadenceMode: CadenceMode;
   pausedUntilUtc: string | null;
   pausedUntilLocal: string | null;
-  nextAuto: HeartbeatNextAuto | null;
-  pendingNotes: HeartbeatPendingNote[];
-  explicitWakeups: HeartbeatExplicitWakeup[];
+  nextAuto: WakeupNextAuto | null;
+  pendingNotes: WakeupPendingNote[];
+  explicitWakeups: ExplicitWakeup[];
   unshownExplicitCount: number;
 }
 
-export interface HeartbeatEventListItem {
+export interface WakeupEventListItem {
   sessionUuid: string;
   presetId: number;
   presetName: string;
-  launchSource: HeartbeatLaunchSource;
+  launchSource: WakeupLaunchSource;
   domain: string;
-  status: HeartbeatEventStatus;
+  status: WakeupEventStatus;
   content: string;
   startedAt: string | null;
   completedAt: string | null;
 }
 
-export interface HeartbeatEventsResponse {
-  events: HeartbeatEventListItem[];
+export interface WakeupEventsResponse {
+  events: WakeupEventListItem[];
   totalCount: number;
   hasMore: boolean;
 }
 
-export interface HeartbeatEventDetail extends HeartbeatEventListItem {
+export interface WakeupEventDetail extends WakeupEventListItem {
   seedMessage: string;
   toolHistory: unknown[];
   errorSummary: string;

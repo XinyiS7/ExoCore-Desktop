@@ -133,11 +133,11 @@
 .river-page .river-item-actions button, .river-page .river-item-actions .app-btn { padding: 3px 9px; border-radius: 4px; font-size: calc(11px * var(--exo-font-scale, 1)); }
 .river-page .river-item-actions .river-item-btn--primary { color: var(--v4-accent); border-color: var(--v4-accent); background: var(--v4-accent-soft); }
 
-/* Source semantic colors (report §二: memo/heartbeat/diary/task/chronicle) */
+/* Source semantic colors (report §二: memo/wakeup/diary/task/chronicle) */
 .river-item-memo .river-item-bead { border-color: var(--v4-accent); color: var(--v4-accent); }
 .river-item-memo .river-source-label { color: var(--v4-accent); }
-.river-item-heartbeat .river-item-bead { border-color: var(--v4-warn); color: var(--v4-warn); }
-.river-item-heartbeat .river-source-label { color: var(--v4-warn); }
+.river-item-wakeup .river-item-bead { border-color: var(--v4-warn); color: var(--v4-warn); }
+.river-item-wakeup .river-source-label { color: var(--v4-warn); }
 .river-item-diary .river-item-bead { border-color: var(--v4-purple); color: var(--v4-purple); }
 .river-item-diary .river-source-label { color: var(--v4-purple); }
 .river-item-task .river-item-bead { border-color: var(--v4-success); color: var(--v4-success); }

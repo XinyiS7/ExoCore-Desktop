@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RiverPage } from '../features/river/RiverPage';
 import { SourceReadingDrawer } from '../features/river/SourceReadingDrawer';
-import { allItems, diaryDetail, diaryItem, heartbeatDetail, heartbeatItem, memoItem, openTask } from './river_fixtures';
+import { allItems, diaryDetail, diaryItem, wakeupDetail, wakeupItem, memoItem, openTask } from './river_fixtures';
 import { installFetch, jsonResponse, renderV4, unmockFetch, type RouteHandler } from './helpers';
 
 function readRoutes(river: RouteHandler, shelf: unknown[] = []) {
@@ -67,7 +67,7 @@ describe('River CP1 read page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Memo' }));
     await screen.findByText('memo:1:home');
     fireEvent.click(screen.getByRole('button', { name: '全部来源' }));
-    await screen.findByText('memo,heartbeat,diary,task,chronicle:1:home');
+    await screen.findByText('memo,wakeup,diary,task,chronicle:1:home');
     expect(riverCalls().filter((call) => call.url.searchParams.has('cursor'))).toHaveLength(1);
     expect(riverCalls().every((call) => call.url.searchParams.get('preset_id') === '6')).toBe(true);
     expect(screen.getByText('来源首项')).toBeInTheDocument();
@@ -107,7 +107,7 @@ describe('River CP1 read page', () => {
   });
 
   it('shows initial 503 as whole-page failure with no silently reduced-source requests', async () => {
-    const { calls } = readRoutes(() => jsonResponse({ error: 'unavailable', code: 'source_unavailable', source_type: 'heartbeat' }, 503));
+    const { calls } = readRoutes(() => jsonResponse({ error: 'unavailable', code: 'source_unavailable', source_type: 'wakeup' }, 503));
     renderV4(<RiverPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Heartbeat暂不可用，无法取得完整 River 页面');
     expect(document.querySelectorAll('[data-river-identity]')).toHaveLength(0);
@@ -180,11 +180,11 @@ describe('River CP1 source reading', () => {
     expect(calls.filter((call) => call.url.pathname === '/api/core/river/')).toHaveLength(1);
   });
 
-  it('reuses Heartbeat detail GET and renders final content only, not seed/tool/error, with no ack/wakeup', async () => {
+  it('reuses Heartbeat detail GET and renders final content only, not seed/tool/error, with no ack/wakeups', async () => {
     const { calls } = installFetch([
-      { test: '/api/core/river/', handler: () => jsonResponse({ items: [heartbeatItem], next_cursor: null }) },
+      { test: '/api/core/river/', handler: () => jsonResponse({ items: [wakeupItem], next_cursor: null }) },
       { test: '/api/core/river/open-tasks/', handler: () => jsonResponse({ items: [] }) },
-      { test: `/api/heartbeat/events/${heartbeatItem.target.session_uuid}/`, handler: () => jsonResponse(heartbeatDetail) },
+      { test: `/api/wakeup/events/${wakeupItem.target.session_uuid}/`, handler: () => jsonResponse(wakeupDetail) },
     ]);
     renderV4(<RiverPage />);
     fireEvent.click(await screen.findByRole('button', { name: '阅读全文' }));
@@ -194,13 +194,13 @@ describe('River CP1 source reading', () => {
     expect(screen.queryByText('不可展示tool')).not.toBeInTheDocument();
     expect(screen.queryByText('不可展示error')).not.toBeInTheDocument();
     expect(calls.every((call) => call.init?.method === 'GET')).toBe(true);
-    expect(calls.some((call) => /ack|consume|wakeup/.test(call.url.pathname))).toBe(false);
+    expect(calls.some((call) => /ack|consume|wakeups/.test(call.url.pathname))).toBe(false);
   });
 
   it.each([403, 404, 503])('does not replace failed Heartbeat full text with preview on HTTP%i; explicit retry recovers', async (status) => {
     let failing = true;
-    installFetch([{ test: `/api/heartbeat/events/${heartbeatItem.target.session_uuid}/`, handler: () => failing ? jsonResponse({ error: 'no full text' }, status) : jsonResponse(heartbeatDetail) }]);
-    renderV4(<SourceReadingDrawer item={heartbeatItem} onClose={vi.fn()} />);
+    installFetch([{ test: `/api/wakeup/events/${wakeupItem.target.session_uuid}/`, handler: () => failing ? jsonResponse({ error: 'no full text' }, status) : jsonResponse(wakeupDetail) }]);
+    renderV4(<SourceReadingDrawer item={wakeupItem} onClose={vi.fn()} />);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(status === 403 ? '没有权限' : status === 404 ? '不可读或不存在' : '全文读取失败');
     expect(screen.queryByText('心跳预览')).not.toBeInTheDocument();

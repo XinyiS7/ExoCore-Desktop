@@ -8,7 +8,7 @@ import rehypeKatex from 'rehype-katex';
 import { useDialogA11y } from '../chat/dialogA11y';
 import { AppApiError } from '../chat/api';
 import { useCanonicalDiaryQuery } from '../diary/queries';
-import { useHeartbeatEventDetailQuery } from '../heartbeat/queries';
+import { useWakeupEventDetailQuery } from '../wakeup/queries';
 import type { ReadingItem } from './types';
 
 export function SourceReadingDrawer({ item, onClose, presetById }: { item: ReadingItem; onClose: () => void; presetById?: Map<number, string> }) {
@@ -32,15 +32,15 @@ export function SourceReadingDrawer({ item, onClose, presetById }: { item: Readi
   }, []);
   const dialogRef = useDialogA11y(true, onClose);
   const diary = useCanonicalDiaryQuery(item.source_type === 'diary' ? item.target.preset_id : null, item.source_type === 'diary' ? item.target.day : null);
-  const heartbeat = useHeartbeatEventDetailQuery(item.preset_id ?? 0, item.source_type === 'heartbeat' ? item.target.session_uuid : null, item.source_type === 'heartbeat');
-  const query = item.source_type === 'diary' ? diary : heartbeat;
+  const wakeup = useWakeupEventDetailQuery(item.preset_id ?? 0, item.source_type === 'wakeup' ? item.target.session_uuid : null, item.source_type === 'wakeup');
+  const query = item.source_type === 'diary' ? diary : wakeup;
   const content = query.data?.content;
   const status = query.error instanceof AppApiError ? query.error.status : null;
   const diaryAgent = item.source_type === 'diary' ? (presetById?.get(item.target.preset_id) ?? `Taxon ${item.target.preset_id}`) : '';
-  const heartbeatAgent = item.source_type === 'heartbeat' ? (presetById?.get(item.preset_id ?? 0) ?? `Taxon ${item.preset_id}`) : '';
+  const wakeupAgent = item.source_type === 'wakeup' ? (presetById?.get(item.preset_id ?? 0) ?? `Taxon ${item.preset_id}`) : '';
   const title = item.source_type === 'diary'
     ? `${diaryAgent} 的日记 · ${item.target.day}`
-    : `${heartbeatAgent} 的心跳总结`;
+    : `${wakeupAgent} 的心跳总结`;
 
   return createPortal(
     <div ref={overlayRef} className="river-reading-overlay" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>

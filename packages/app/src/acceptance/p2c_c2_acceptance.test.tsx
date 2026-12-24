@@ -30,12 +30,12 @@ const PRESETS = [
 ];
 
 const CONFIG = {
-  self_check_preset_ids: [1],
-  deep_org_preset_ids: [1],
+  maintenance_preset_ids: [1],
+  deep_maintenance_preset_ids: [1],
   active_start: '09:00',
   active_end: '22:00',
-  deep_org_weekday: 0,
-  deep_org_hour: 3,
+  deep_maintenance_weekday: 0,
+  deep_maintenance_hour: 3,
 };
 
 describe('P2C CP C-2 independent acceptance', () => {

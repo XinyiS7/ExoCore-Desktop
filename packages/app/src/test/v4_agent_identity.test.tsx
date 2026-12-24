@@ -8,7 +8,7 @@ import { SourceReadingDrawer } from '../features/river/SourceReadingDrawer';
 import type { MessageView } from '../features/chat/types';
 import type { MemoWrites } from '../features/memo/queries';
 import type { MemoReplyDrafts } from '../features/memo/replyDrafts';
-import { diaryItem, heartbeatItem } from './river_fixtures';
+import { diaryItem, wakeupItem } from './river_fixtures';
 
 describe('V4 Agent Identity Display (#5)', () => {
   const dummyWrites = {
@@ -118,7 +118,7 @@ describe('V4 Agent Identity Display (#5)', () => {
 
     renderV4(
       <RiverItemCard
-        item={heartbeatItem}
+        item={wakeupItem}
         onRead={vi.fn()}
         onOpenTask={vi.fn()}
         onOpenLegacy={vi.fn()}

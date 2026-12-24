@@ -177,7 +177,7 @@
 
 **POST /api/agents/chat/<session_id>/** — SSE 流式响应
 
-`galatea_mcp` 已移除：后端不再识别该字段，收到也直接忽略（不写入 `last_send_options`、不传入 chat pipeline）；主会话从不拼入 MCP declarations。standard live chat 只暴露恒定 `use_drawer` 代理，并在每次请求的 `<ExoCore>` 中列出当前 preset 已授权且 credential-ready 的 Drawer/短工具名；模型先 `describe` 获取 schema，再 `call`。Heartbeat / go_to / 群聊广播等后台面同样只经 `use_drawer` 中继（#154，`tool_activate` 已删除）；g045 主会话只有 integrations 抽屉。前端不应再发送该字段。
+`galatea_mcp` 已移除：后端不再识别该字段，收到也直接忽略（不写入 `last_send_options`、不传入 chat pipeline）；主会话从不拼入 MCP declarations。standard live chat 只暴露恒定 `use_drawer` 代理，并在每次请求的 `<ExoCore>` 中列出当前 preset 已授权且 credential-ready 的 Drawer/短工具名；模型先 `describe` 获取 schema，再 `call`。Wakeup / go_to / 群聊广播等后台面同样只经 `use_drawer` 中继（#154，`tool_activate` 已删除）；g045 主会话只有 integrations 抽屉。前端不应再发送该字段。
 
 event types: `delta` / `tool_call` / `tool_result` / `error` / `done`
 
@@ -562,7 +562,7 @@ type InlineRoll = { tag_index: number; expression: string; dice: number[]; total
 - **字段**（每项固定 9 键）
   - `key`：稳定去重键，`assistant_artifact:<id>` 或 `user_collection_show:<id>`。
   - `surface`：`image | voice | collection_card`。未知 surface 前端丢弃该项，不影响同消息其它项。
-  - `owner`：assistant 侧为 registry producer（`agy_generate_image`、`send_voice_msg`、`collection_bring_back`、`collection_heartbeat_bring_back`）；user 侧恒为 `user_collection_show`。
+  - `owner`：assistant 侧为 registry producer（`agy_generate_image`、`send_voice_msg`、`collection_bring_back`、`collection_wakeup_bring_back`）；user 侧恒为 `user_collection_show`。
   - `position`：owner 内序号（从 0 起）。
   - `label`：image 为 `生成的图片`、voice 为 `语音消息`、collection_card 为卡片 `title`；用作 alt / 收藏菜单名。
   - `card`：**恒在**；仅 `collection_card` 为 `{item_id, item_kind, title, detail|null, text|null}`，其余 surface 为 `null`。`title` 恒为 `从藏品馆带回 · <文本|图片|音频|文档> #<item_id>`（按 descriptor `item_kind`）；`detail` 仅非空的 `收藏理由：…`（不截断）；`text` 仅 text 卡为完整快照。两侧同一份共享渲染（`show_descriptors.project_human_card`）。
@@ -582,11 +582,11 @@ type InlineRoll = { tag_index: number; expression: string; dice: number[]; total
 - **端点**：媒体字节仍由 `GET /api/agents/conversations/<cid>/message-attachments/<id>/content/` 与 `.../transcript/` 服务；旧 `GET /api/agents/conversations/<cid>/messages/<message_pk>/attachments/`（D3）已删除，404。
 - **AGY 生成图**（`agy_generate_image`）：图片与 `pending` Artifact 在 assistant finalize 同一事务内落地；提交后后台单 worker 调 `vision_helper` 一次（60 秒，不重试）写 descriptor 描述，仅供模型 continuity；进程中断留下的 `pending` 永久保持。
 - **语音**（`send_voice_msg`）：failed 合成不建 Artifact，继续由 `voice_tool_errors[]` 投影失败。回合 stopped / failed 时已生成的语音随 assistant 行保留（Direct 与 AGY 一致，#130 D-D）。inline `<speak>` 的语音同为 `send_voice_msg` owner，`position` 排在同轮 `send_voice_msg` 之后，带 `inline_tag_index`；位于未闭合 `<spoiler>` / `<pin>` 之后或嵌在 spoiler 内、以及未闭合的 `<speak>` 不产语音。
-- **藏品带回**：`collection_bring_back`（live Direct / AGY，随该轮 assistant 回复落地；stopped / failed 时已生效的卡同样保留，只有零产出的回合不建行，#130 D-D）；`collection_heartbeat_bring_back`（唤醒当场投递正文为空的 Prime assistant 消息）；人侧带回（§1.3.5）为 user 行的 `UserCollectionShow` 快照：藏品之后被编辑或删除，已发送的卡与原件副本不变。人侧带回只增加 `show_count`，从不增加 `view_count`；每张卡在发送当轮模型输入中恰好一次，之后每条历史投影（raw/hot、cache buffer、Runtime bootstrap/rebase、continuity delta）恰好一次；重新生成原样重放，不再计数。
+- **藏品带回**：`collection_bring_back`（live Direct / AGY，随该轮 assistant 回复落地；stopped / failed 时已生效的卡同样保留，只有零产出的回合不建行，#130 D-D）；`collection_wakeup_bring_back`（唤醒当场投递正文为空的 Prime assistant 消息）；人侧带回（§1.3.5）为 user 行的 `UserCollectionShow` 快照：藏品之后被编辑或删除，已发送的卡与原件副本不变。人侧带回只增加 `show_count`，从不增加 `view_count`；每张卡在发送当轮模型输入中恰好一次，之后每条历史投影（raw/hot、cache buffer、Runtime bootstrap/rebase、continuity delta）恰好一次；重新生成原样重放，不再计数。
 - **模型历史契约**（后端内部，不改 API shape）
   - API 自管历史（Direct Gemini/DeepSeek 等，含消费 AGY 历史的会话）：在产物之前最近的 user 消息下附加 `<assistant_artifact>` 第二名单。voice 携带原始 spoken content；image 携带描述或“画面描述暂不可用”，按装配时的当前状态读取。有 Artifact 的 voice 不再重复输出 legacy `<voice_message>`。
   - Runtime（AGY）bootstrap/rebase/continuity delta：不输出 Artifact 第二名单；`<voice_message>` 新旧语音照常投影。Runtime wire、manifest、`RuntimePresentation` schema 与 prefix digest 都不变。
-  - `collection_bring_back` 属 user 锚第二名单（同 voice/image 规则）。`collection_heartbeat_bring_back` 例外：anchor 为空，continuity 投影在它自己的 assistant 消息上（`<voice_message>` 之后），API 自管历史（raw/hot 或 cache buffer，二者之一）与 Runtime 新 session bootstrap/rebase 的长首条历史都恰好出现一次；continuity delta 不接；canonical `Message.content` 不写。
+  - `collection_bring_back` 属 user 锚第二名单（同 voice/image 规则）。`collection_wakeup_bring_back` 例外：anchor 为空，continuity 投影在它自己的 assistant 消息上（`<voice_message>` 之后），API 自管历史（raw/hot 或 cache buffer，二者之一）与 Runtime 新 session bootstrap/rebase 的长首条历史都恰好出现一次；continuity delta 不接；canonical `Message.content` 不写。
 - **推送预览**（§8）：正文优先；无正文时任一 `voice` 项 → `<Agent 名> 给你发来了一条语音消息`；否则第一项：`image` → `生成了图片`，`collection_card` → 卡片 `title`。无正文且无可见项的回复不可见、不入推送。
 
 ### 1.6 Conversation Cache — 上下文缓存
@@ -706,12 +706,10 @@ Query: `preset_id`（必填），可选 `scope` / `type` / `tacit` / `inside_jok
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | gemini_api_key / deepseek_api_key | string | masked or "" |
-| self_check_preset_ids / deep_org_preset_ids | [int] | |
-| ~~heartbeat_preset_ids~~ | ~~[int]~~ | **已停用**：runtime auto eligibility 只读 `HeartbeatPolicy.enabled`（heartbeat app）；旧字段不再暴露 writable/response，DB 列暂留不读 |
+| maintenance_preset_ids / deep_maintenance_preset_ids | [int] | |
 | active_start / active_end | time | "HH:MM" |
-| ~~heartbeat_base_hours / heartbeat_random_hours / night_heartbeat_base_hours~~ | ~~int~~ | **已停用**：cadence 区间由 heartbeat policy 决定，旧字段不再暴露 |
-| deep_org_weekday | int | 0=Mon |
-| deep_org_hour | int | 0-23 |
+| deep_maintenance_weekday | int | 0=Mon |
+| deep_maintenance_hour | int | 0-23 |
 | model_generate_abstract | string | |
 | updated_at | datetime | |
 
@@ -1001,14 +999,14 @@ Memo 参数/正文/Tags 校验失败返回400 `{error: string}`；不存在的�
 |---|---|
 | `limit` | 十进制正整数，默认20，范围1–100 |
 | `cursor` | 可空；服务端生成的 opaque 签名游标，客户端原样 URL 编码传回，不解包/拼接 |
-| `sources` | 逗号分隔 `memo,task,diary,heartbeat,chronicle` 子集；缺省/空串为全部；trim/去重，不接受未知项或空子项 |
-| `preset_id` | 可空或正整数，仅过滤 Diary/Heartbeat/Chronicle；Memo/Task 仍为全局域、preset_id 为 null |
+| `sources` | 逗号分隔 `memo,task,diary,wakeup,chronicle` 子集；缺省/空串为全部；trim/去重，不接受未知项或空子项 |
+| `preset_id` | 可空或正整数，仅过滤 Diary/Wakeup/Chronicle；Memo/Task 仍为全局域、preset_id 为 null |
 
 响应：`{items: RiverItem[], next_cursor: string|null}`；空流是200 `{items: [], next_cursor: null}`，没有更多条目时 next_cursor 为 null。
 
 ```ts
 type RiverItem = {
-  source_type: "memo" | "task" | "diary" | "heartbeat" | "chronicle";
+  source_type: "memo" | "task" | "diary" | "wakeup" | "chronicle";
   source_id: string;
   occurred_at: string; // UTC ISO，Z
   time_precision: "day" | "instant";
@@ -1022,7 +1020,7 @@ type RiverTarget =
   | {type: "memo"; memo_id: number}
   | {type: "task"; entry_id: number}
   | {type: "diary"; preset_id: number; day: string}
-  | {type: "heartbeat"; session_uuid: string}
+  | {type: "wakeup"; session_uuid: string}
   | {type: "chronicle"; id: number};
 ```
 
@@ -1032,10 +1030,10 @@ type RiverTarget =
 | Task-created | `"created:<entry.id>"` / created_at，instant | 基础 `edit_date, archive`；active/escalated 另含 `complete, suspend`，suspended 另含 `resume`；`event_kind, title, entry_type, status, is_pinned, start_date, due_date, cycle_start, cycle_due` |
 | Task-completed | `"completed:<record.id>"` / completed_at，instant；每次完成独立，同属task | 同 Task-created；额外 `completion_id, completion_note, completion_cycle_start` |
 | Diary | `"<preset_id>:<day>"` / 本地03:00转UTC，day | `read_full`；`day`；preview/full来自同一 canonical 原文 |
-| Heartbeat | succeeded且摘要非空白；session_uuid / completed_at，缺失才取 started_at/created_at，instant | `open_ledger`；`launch_source, domain, status`；preview仅最终摘要，不含seed/context/tool/error或纸条内容 |
+| Wakeup | succeeded且摘要非空白；session_uuid / completed_at，缺失才取 started_at/created_at，instant | `open_ledger`；`launch_source, domain, status`；preview仅最终摘要，不含seed/context/tool/error或纸条内容 |
 | Chronicle | milestone/moment，排除highlight；`"<id>"` / event_time本地午夜转UTC，day | `read, edit, delete`；`event_time, kind, scope, keywords` |
 
-日期字段为 ISO date 或 null；capabilities 声明来源真实动作，不是授权凭证。typed target 不是前端 URL；Heartbeat ledger/mailbox 导航由后续 P3 根据已有页面路由接入，不新增纸条消费历史读接口。River GET 不 ack、不消费纸条、不唤醒 Agent。
+日期字段为 ISO date 或 null；capabilities 声明来源真实动作，不是授权凭证。typed target 不是前端 URL；Wakeup ledger/mailbox 导航由后续 P3 根据已有页面路由接入，不新增纸条消费历史读接口。River GET 不 ack、不消费纸条、不唤醒 Agent。
 
 **排序与 G1：** `(occurred_at, source_type, source_key)` 降序；source_key 是内部稳定文本 tie-break（整数20位补零、UUID hex），不作为公共字段。cursor 版本化并绑定规范化 sources/preset_id 与完整排序边界；limit 不是绑定过滤器。签名仅保护完整性、不是加密，payload 无秘密/路径。
 
@@ -1353,11 +1351,11 @@ type AssistantArrivalIgnoreResponse = {
 
 ---
 
-## 第九篇  Heartbeat (唤醒会话)
+## 第九篇  Wakeup (唤醒会话)
 
 ### 9.1 Event 只读账本 — 列表
 
-**GET /api/heartbeat/events/?preset_id=<int>&limit=<int>&offset=<int>** — 按 preset 分页读取唤醒 Event 列表
+**GET /api/wakeup/events/?preset_id=<int>&limit=<int>&offset=<int>** — 按 preset 分页读取唤醒 Event 列表
 
 Query 参数：
 
@@ -1408,7 +1406,7 @@ Query 参数：
 
 ### 9.2 Event 只读账本 — 详情
 
-**GET /api/heartbeat/events/<session_uuid>/** — 读取单个 Event 详情
+**GET /api/wakeup/events/<session_uuid>/** — 读取单个 Event 详情
 
 详情在列表字段之外额外返回（精确 allowlist）：
 
@@ -1455,7 +1453,7 @@ preset 的 live main Conversation 都可显示和领取结果。最新 user 请�
 
 - pending / running：`go_to(action="get")` 只返回状态，不 acknowledge；
 - succeeded / failed：成功读取后写 `acknowledged_at`；
-- Heartbeat Event API、`trace_self` 与前端 GET 永不 acknowledge；
+- Wakeup Event API、`trace_self` 与前端 GET 永不 acknowledge；
 - 普通 auto / scheduled wakeup / notification Event 不进入该提醒。
 
 ---
@@ -1527,7 +1525,7 @@ preset 的 live main Conversation 都可显示和领取结果。最新 user 请�
 - 未知 Drawer / preset 显式失败；
 - visitor 授权不创建、复制或删除凭证；
 - 取消 visitor 不删除已存 alias/binding；
-- 配置变化只影响后续 standard live-chat 请求与后续 HeartbeatActor；已开始的请求/Actor 保留 run-scoped 快照；
+- 配置变化只影响后续 standard live-chat 请求与后续 WakeupActor；已开始的请求/Actor 保留 run-scoped 快照；
 - `合法 catalog ∩ 当前 preset enabled visitor` 是 visitor 授权事实：`go_to.domain` 直接使用该集合；后台 drawer session 与 standard `use_drawer` runtime 再交集 credential-ready scope；
 - standard 的真实 `mcp_*` declarations 不进入模型工具面；恒定 `use_drawer` + 当轮 manifest 保持 context-cache tools hash 不随 Drawer 授权变化。
 
@@ -1670,11 +1668,11 @@ shared server 冻结。
 
 ---
 
-## 第十一篇 唤醒节律、信箱与指定唤醒 (Heartbeat & Mailbox)
+## 第十一篇 唤醒节律、信箱与指定唤醒 (Wakeup & Mailbox)
 
 ### 11.1 队列与全景信箱查询
 
-**GET /api/heartbeat/queue/?preset_id=<int>**
+**GET /api/wakeup/queue/?preset_id=<int>**
 
 返回目标 Agent 当前的全景待触发状态、待送达小纸条（信箱）及预约唤醒：
 
@@ -1721,7 +1719,7 @@ shared server 冻结。
 
 ### 11.2 投递小纸条 (User Zettelchen)
 
-**POST /api/heartbeat/notes/**
+**POST /api/wakeup/notes/**
 
 - 请求体：
   ```json
@@ -1742,7 +1740,7 @@ shared server 冻结。
 
 ### 11.3 撤回小纸条
 
-**DELETE /api/heartbeat/notes/<int:note_id>/**
+**DELETE /api/wakeup/notes/<int:note_id>/**
 
 - 规则：仅当纸条未被唤醒拆封消费（`consumed_at is null`）时允许撤回。
 - 成功：`204 No Content`
@@ -1751,7 +1749,7 @@ shared server 冻结。
 
 ### 11.4 预约定时唤醒
 
-**POST /api/heartbeat/wakeups/**
+**POST /api/wakeup/wakeups/**
 
 - 请求体：
   ```json
@@ -1779,7 +1777,7 @@ shared server 冻结。
 
 ### 11.5 取消定时唤醒
 
-**DELETE /api/heartbeat/wakeups/<int:task_id>/**
+**DELETE /api/wakeup/wakeups/<int:task_id>/**
 
 - 成功取消返回：`204 No Content`
 - 若不存在返回 `404`；若已执行/非 pending 返回 `409`。

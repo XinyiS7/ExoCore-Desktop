@@ -6,12 +6,12 @@ import { ErrorState, LoadingState } from '../../shared/AsyncState';
 import { useDocumentTitle } from '../../shared/useDocumentTitle';
 import { MoreMenu } from '../../shell/PrimaryNavigation';
 import { isValidPresetId, useAgentPresetQuery } from '../agents/queries';
-import { toHeartbeatApiError } from './api';
-import { isValidHeartbeatSessionUuid, useHeartbeatQueueQuery } from './queries';
-import { HeartbeatMailbox } from './HeartbeatMailbox';
-import { HeartbeatLedger } from './HeartbeatLedger';
-import { HeartbeatEventDetail } from './HeartbeatEventDetail';
-import type { HeartbeatQueueSummary } from './types';
+import { toWakeupApiError } from './api';
+import { isValidWakeupSessionUuid, useWakeupQueueQuery } from './queries';
+import { WakeupMailbox } from './WakeupMailbox';
+import { WakeupLedger } from './WakeupLedger';
+import { WakeupEventDetail } from './WakeupEventDetail';
+import type { WakeupQueueSummary } from './types';
 
 /** Distinct invalid-URL state — no request is issued for bad route params. */
 function InvalidAgentState() {
@@ -43,7 +43,7 @@ function AgentMissingState() {
   );
 }
 
-/** Non-G045 Agent visited directly: not eligible for heartbeat. */
+/** Non-G045 Agent visited directly: not eligible for wakeup. */
 function AgentNotEligibleState({ presetId }: { presetId: number }) {
   useDocumentTitle('心跳功能不可用');
   return (
@@ -66,27 +66,27 @@ function AgentNotEligibleState({ presetId }: { presetId: number }) {
 function InvalidSessionPanel({ raw, onClose }: { raw: string; onClose: () => void }) {
   return (
     <aside
-      className="heartbeat-detail-panel"
+      className="wakeup-detail-panel"
       role="region"
       aria-label="无效的心跳会话"
     >
-      <div className="heartbeat-detail-header">
-        <div className="heartbeat-detail-title-group">
-          <h3 className="heartbeat-detail-title">心跳会话无效</h3>
-          <span className="heartbeat-detail-uuid" title={raw}>
+      <div className="wakeup-detail-header">
+        <div className="wakeup-detail-title-group">
+          <h3 className="wakeup-detail-title">心跳会话无效</h3>
+          <span className="wakeup-detail-uuid" title={raw}>
             {raw || '（空）'}
           </span>
         </div>
         <button
           type="button"
-          className="app-btn app-btn-ghost heartbeat-detail-close"
+          className="app-btn app-btn-ghost wakeup-detail-close"
           onClick={onClose}
           aria-label="关闭详情"
         >
           <X size={16} aria-hidden="true" />
         </button>
       </div>
-      <div className="heartbeat-detail-scroll">
+      <div className="wakeup-detail-scroll">
         <div className="app-async" role="alert">
           <p className="app-async-title">Session 参数无效</p>
           <p className="app-async-detail">
@@ -98,25 +98,25 @@ function InvalidSessionPanel({ raw, onClose }: { raw: string; onClose: () => voi
   );
 }
 
-export function AgentHeartbeatPage() {
+export function AgentWakeupPage() {
   const { presetId } = useParams();
   if (!isValidPresetId(presetId)) return <InvalidAgentState />;
-  return <AgentHeartbeatDetail presetId={Number(presetId)} />;
+  return <AgentWakeupDetail presetId={Number(presetId)} />;
 }
 
-function AgentHeartbeatDetail({ presetId }: { presetId: number }) {
+function AgentWakeupDetail({ presetId }: { presetId: number }) {
   const presetQuery = useAgentPresetQuery(presetId);
   const preset = presetQuery.data;
   const isG045 = preset ? isG045AgentType(preset.agent_type) : false;
 
-  // Only launch Heartbeat queue query if confirmed G045
-  const queueQuery = useHeartbeatQueueQuery(presetId, isG045);
+  // Only launch Wakeup queue query if confirmed G045
+  const queueQuery = useWakeupQueueQuery(presetId, isG045);
 
   // CP4 deep link: the URL is the single source of truth for Ledger selection,
-  // so refresh/back/forward and River heartbeat links resolve identically.
+  // so refresh/back/forward and River wakeup links resolve identically.
   const [searchParams, setSearchParams] = useSearchParams();
   const rawSessionParam = searchParams.get('session');
-  const sessionUuid = isValidHeartbeatSessionUuid(rawSessionParam) ? rawSessionParam : null;
+  const sessionUuid = isValidWakeupSessionUuid(rawSessionParam) ? rawSessionParam : null;
   const invalidSession = rawSessionParam !== null && sessionUuid === null;
 
   const selectSession = (uuid: string) => {
@@ -212,9 +212,9 @@ function AgentHeartbeatDetail({ presetId }: { presetId: number }) {
       </header>
 
       <div className="app-scroll">
-        <div className="heartbeat-page">
-          {/* Section A: Heartbeat 状态 (one next-auto-heartbeat display) */}
-          <HeartbeatStatusSection
+        <div className="wakeup-page">
+          {/* Section A: Wakeup 状态 (one next-auto-wakeup display) */}
+          <WakeupStatusSection
             queue={queueQuery.data}
             isLoading={queueQuery.isPending}
             isError={queueQuery.isError}
@@ -223,7 +223,7 @@ function AgentHeartbeatDetail({ presetId }: { presetId: number }) {
           />
 
           {/* Section B: 心跳信箱与用户指定唤醒 */}
-          <HeartbeatMailbox
+          <WakeupMailbox
             presetId={presetId}
             queue={queueQuery.data}
             isLoading={queueQuery.isPending}
@@ -232,10 +232,10 @@ function AgentHeartbeatDetail({ presetId }: { presetId: number }) {
             onRetry={() => void queueQuery.refetch()}
           />
 
-          {/* Section C: Heartbeat Ledger list & detail */}
-          <div className="heartbeat-ledger-split">
-            <div className="heartbeat-ledger-main">
-              <HeartbeatLedger
+          {/* Section C: Wakeup Ledger list & detail */}
+          <div className="wakeup-ledger-split">
+            <div className="wakeup-ledger-main">
+              <WakeupLedger
                 presetId={presetId}
                 selectedSessionUuid={sessionUuid}
                 onSelectSession={selectSession}
@@ -245,7 +245,7 @@ function AgentHeartbeatDetail({ presetId }: { presetId: number }) {
               <InvalidSessionPanel raw={rawSessionParam ?? ''} onClose={closeSession} />
             ) : null}
             {sessionUuid ? (
-              <HeartbeatEventDetail
+              <WakeupEventDetail
                 presetId={presetId}
                 sessionUuid={sessionUuid}
                 onClose={closeSession}
@@ -258,25 +258,25 @@ function AgentHeartbeatDetail({ presetId }: { presetId: number }) {
   );
 }
 
-interface HeartbeatStatusSectionProps {
-  queue: HeartbeatQueueSummary | undefined;
+interface WakeupStatusSectionProps {
+  queue: WakeupQueueSummary | undefined;
   isLoading: boolean;
   isError: boolean;
   error?: unknown;
   onRetry: () => void;
 }
 
-function HeartbeatStatusSection({
+function WakeupStatusSection({
   queue,
   isLoading,
   isError,
   error,
   onRetry,
-}: HeartbeatStatusSectionProps) {
+}: WakeupStatusSectionProps) {
   if (isLoading) {
     return (
-      <section className="heartbeat-section" aria-labelledby="heartbeat-status-title">
-        <h2 id="heartbeat-status-title" className="app-h2">
+      <section className="wakeup-section" aria-labelledby="wakeup-status-title">
+        <h2 id="wakeup-status-title" className="app-h2">
           心跳状态
         </h2>
         <LoadingState label="正在加载心跳状态…" />
@@ -286,13 +286,13 @@ function HeartbeatStatusSection({
 
   if (isError) {
     return (
-      <section className="heartbeat-section" aria-labelledby="heartbeat-status-title">
-        <h2 id="heartbeat-status-title" className="app-h2">
+      <section className="wakeup-section" aria-labelledby="wakeup-status-title">
+        <h2 id="wakeup-status-title" className="app-h2">
           心跳状态
         </h2>
         <ErrorState
           title="心跳状态加载失败"
-          detail={toHeartbeatApiError(error).message}
+          detail={toWakeupApiError(error).message}
           onRetry={onRetry}
         />
       </section>
@@ -317,18 +317,18 @@ function HeartbeatStatusSection({
   }
 
   return (
-    <section className="heartbeat-section" aria-labelledby="heartbeat-status-title">
-      <div className="heartbeat-section-heading">
-        <h2 id="heartbeat-status-title" className="app-h2">
+    <section className="wakeup-section" aria-labelledby="wakeup-status-title">
+      <div className="wakeup-section-heading">
+        <h2 id="wakeup-status-title" className="app-h2">
           心跳状态
         </h2>
       </div>
 
-      <div className="heartbeat-status-card">
-        <span className="heartbeat-status-label">下次自动心跳</span>
-        <span className="heartbeat-main-time">{nextAutoText}</span>
+      <div className="wakeup-status-card">
+        <span className="wakeup-status-label">下次自动心跳</span>
+        <span className="wakeup-main-time">{nextAutoText}</span>
         {queue.pausedUntilLocal ? (
-          <span className="heartbeat-sub-hint">
+          <span className="wakeup-sub-hint">
             暂停至 {queue.pausedUntilLocal}
           </span>
         ) : null}

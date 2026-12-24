@@ -2,11 +2,11 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDialogA11y } from '../chat/dialogA11y';
-import { fetchHeartbeatQueue, toHeartbeatApiError } from './api';
-import type { HeartbeatExplicitWakeup, HeartbeatQueueSummary } from './types';
-import { heartbeatQueryKeys, useScheduleHeartbeatWakeupMutation } from './queries';
+import { fetchWakeupQueue, toWakeupApiError } from './api';
+import type { ExplicitWakeup, WakeupQueueSummary } from './types';
+import { wakeupQueryKeys, useScheduleWakeupMutation } from './queries';
 
-export interface ScheduleHeartbeatDialogProps {
+export interface ScheduleWakeupDialogProps {
   presetId: number;
   onClose: () => void;
 }
@@ -48,10 +48,10 @@ function formatToBackendTime(datetimeLocal: string): string {
  * - Stable focus anchor (tabIndex=-1) prevents focus dropping to body when locked;
  * - Canonical .app-overlay with useDialogA11y focus containment.
  */
-export function ScheduleHeartbeatDialog({
+export function ScheduleWakeupDialog({
   presetId,
   onClose,
-}: ScheduleHeartbeatDialogProps) {
+}: ScheduleWakeupDialogProps) {
   const [wakeUpAt, setWakeUpAt] = useState(getDefaultWakeupTime);
   const [message, setMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export function ScheduleHeartbeatDialog({
   const baselineWakeupIdsRef = useRef<Set<number>>(new Set());
   const baselineUnshownCountRef = useRef<number>(0);
   const queryClient = useQueryClient();
-  const mutation = useScheduleHeartbeatWakeupMutation(presetId);
+  const mutation = useScheduleWakeupMutation(presetId);
 
   const locked = mutation.isPending || reconciling;
   // CPB-R3-F06: Unresolved reconciliation locks dismissal (X, Cancel, Escape, backdrop)
@@ -92,8 +92,8 @@ export function ScheduleHeartbeatDialog({
     setErrorMessage(null);
     try {
       const freshQueue = await queryClient.fetchQuery({
-        queryKey: heartbeatQueryKeys.queue(presetId),
-        queryFn: () => fetchHeartbeatQueue(presetId),
+        queryKey: wakeupQueryKeys.queue(presetId),
+        queryFn: () => fetchWakeupQueue(presetId),
       });
 
       // CPB-R2-F03:
@@ -105,7 +105,7 @@ export function ScheduleHeartbeatDialog({
       const hasTextMatch = freshQueue.explicitWakeups.some((w) => w.message === targetText);
 
       if (hasNewId || hasCountIncrease || hasTextMatch) {
-        queryClient.setQueryData(heartbeatQueryKeys.queue(presetId), freshQueue);
+        queryClient.setQueryData(wakeupQueryKeys.queue(presetId), freshQueue);
         onClose();
         return;
       }
@@ -128,11 +128,11 @@ export function ScheduleHeartbeatDialog({
     setReconciliationFailed(false);
 
     // CPB-R2-F03: Capture pre-write queue identity and unshown count baseline
-    const currentQueue = queryClient.getQueryData<HeartbeatQueueSummary>(
-      heartbeatQueryKeys.queue(presetId),
+    const currentQueue = queryClient.getQueryData<WakeupQueueSummary>(
+      wakeupQueryKeys.queue(presetId),
     );
     const baselineIds = new Set<number>(
-      currentQueue?.explicitWakeups.map((w: HeartbeatExplicitWakeup) => w.taskId) ?? [],
+      currentQueue?.explicitWakeups.map((w: ExplicitWakeup) => w.taskId) ?? [],
     );
     const baselineUnshown = currentQueue?.unshownExplicitCount ?? 0;
     baselineWakeupIdsRef.current = baselineIds;
@@ -146,7 +146,7 @@ export function ScheduleHeartbeatDialog({
       });
       onClose();
     } catch (err) {
-      const apiErr = toHeartbeatApiError(err);
+      const apiErr = toWakeupApiError(err);
       if (apiErr.ambiguousWrite) {
         await runReconciliation(baselineIds, baselineUnshown, trimmed);
       } else {
@@ -166,7 +166,7 @@ export function ScheduleHeartbeatDialog({
       }}
     >
       <div
-        className="app-dialog heartbeat-dialog"
+        className="app-dialog wakeup-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="schedule-wakeup-dialog-title"
@@ -200,14 +200,14 @@ export function ScheduleHeartbeatDialog({
           ) : null}
 
           <div className="app-field">
-            <label htmlFor="heartbeat-wakeup-time-input" className="app-field-label">
+            <label htmlFor="wakeup-reservation-time-input" className="app-field-label">
               唤醒时间 (本地时间) <span className="app-required">*</span>
             </label>
             <input
-              id="heartbeat-wakeup-time-input"
+              id="wakeup-reservation-time-input"
               type="datetime-local"
               step={60}
-              className="app-input heartbeat-dialog-input"
+              className="app-input wakeup-dialog-input"
               value={wakeUpAt}
               onChange={(e) => {
                 setWakeUpAt(e.target.value);
@@ -219,12 +219,12 @@ export function ScheduleHeartbeatDialog({
           </div>
 
           <div className="app-field">
-            <label htmlFor="heartbeat-wakeup-msg-input" className="app-field-label">
+            <label htmlFor="wakeup-reservation-msg-input" className="app-field-label">
               唤醒留言正文 <span className="app-required">*</span>
             </label>
             <textarea
-              id="heartbeat-wakeup-msg-input"
-              className="app-input heartbeat-dialog-textarea"
+              id="wakeup-reservation-msg-input"
+              className="app-input wakeup-dialog-textarea"
               rows={3}
               placeholder="唤醒时的留言或触发主题…"
               value={message}

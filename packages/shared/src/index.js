@@ -24,7 +24,7 @@ export * as telemetryApi     from './endpoints/telemetry';
 export * as systemApi        from './endpoints/system';
 export * as pushApi          from './endpoints/push';
 export * as groupchatApi     from './endpoints/groupchat';
-export * as heartbeatApi     from './endpoints/heartbeat';
+export * as wakeupApi     from './endpoints/wakeup';
 export * as mcpApi           from './endpoints/mcp';
 
 

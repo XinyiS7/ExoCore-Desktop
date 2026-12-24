@@ -12,7 +12,7 @@ import './features/tags/tags.css';
 import './features/chat/chatDelete.css';
 import './features/account/account.css';
 import './features/settings/settings.css';
-import './features/heartbeat/heartbeat.css';
+import './features/wakeup/wakeup.css';
 import './features/maintenance/maintenance.css';
 import { AppProviders } from './app/AppProviders';
 

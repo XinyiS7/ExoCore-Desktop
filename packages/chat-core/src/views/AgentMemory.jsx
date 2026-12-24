@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { heartbeatApi, useTheme } from 'exo-shared';
+import { wakeupApi, useTheme } from 'exo-shared';
 import BackToUpper from '../components/layout/BackButton';
 
 /* ── Time Helpers ── */
@@ -82,7 +82,7 @@ export default function AgentMemory({ appState, setView, goBack, viewParams }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await heartbeatApi.listEvents({
+      const res = await wakeupApi.listEvents({
         preset_id: presetId,
         limit,
         offset,
@@ -95,7 +95,7 @@ export default function AgentMemory({ appState, setView, goBack, viewParams }) {
         setSelectedUuid(res.events[0].session_uuid);
       }
     } catch (err) {
-      console.error('Failed to fetch heartbeat events:', err);
+      console.error('Failed to fetch wakeup events:', err);
       setError(err?.message || '获取心跳日志失败');
     } finally {
       setLoading(false);
@@ -115,7 +115,7 @@ export default function AgentMemory({ appState, setView, goBack, viewParams }) {
     let isCancelled = false;
     setDetailLoading(true);
 
-    heartbeatApi.getEventDetail(selectedUuid)
+    wakeupApi.getEventDetail(selectedUuid)
       .then(data => {
         if (!isCancelled) {
           setEventDetail(data);
