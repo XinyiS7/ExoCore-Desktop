@@ -133,7 +133,7 @@ const RIVER_WAKEUP_ITEM = {
   occurred_at: '2026-10-02T12:00:00Z',
   time_precision: 'instant',
   preset_id: 6,
-  preview: '心跳预览',
+  preview: '唤醒预览',
   capabilities: ['open_ledger'],
   target: { type: 'wakeup', session_uuid: UUID_RIVER },
   source_specific: { launch_source: 'auto', domain: '', status: 'succeeded' },
@@ -176,19 +176,19 @@ function renderLedger(initialEntries: string[]) {
   );
 }
 
-const detailRegion = () => screen.getByRole('region', { name: '心跳记录详情' });
+const detailRegion = () => screen.getByRole('region', { name: '唤醒记录详情' });
 
 afterEach(() => {
   unmockFetch();
   vi.restoreAllMocks();
 });
 
-describe('Heartbeat Ledger ?session deep link (CP4)', () => {
+describe('Wakeup Ledger ?session deep link (CP4)', () => {
   it('derives the selected detail from ?session on a fresh load (refresh-safe)', async () => {
     installFetch(ledgerRoutes());
     renderLedger([`/agents/6/wakeup?session=${UUID_B}`]);
 
-    const region = await screen.findByRole('region', { name: '心跳记录详情' });
+    const region = await screen.findByRole('region', { name: '唤醒记录详情' });
     expect(await within(region).findByText('详情正文B')).toBeInTheDocument();
     expect(within(region).queryByText('详情正文A')).not.toBeInTheDocument();
 
@@ -202,7 +202,7 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
     installFetch(ledgerRoutes());
     renderLedger([`/agents/6/wakeup?focus=keep&session=${UUID_A}`]);
 
-    expect(await within(await screen.findByRole('region', { name: '心跳记录详情' })).findByText('详情正文A')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('region', { name: '唤醒记录详情' })).findByText('详情正文A')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /摘要-B/ }));
     expect(await within(detailRegion()).findByText('详情正文B')).toBeInTheDocument();
@@ -219,7 +219,7 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
       `/agents/6/wakeup?session=${UUID_B}`,
     ]);
 
-    expect(await within(await screen.findByRole('region', { name: '心跳记录详情' })).findByText('详情正文B')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('region', { name: '唤醒记录详情' })).findByText('详情正文B')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '测试后退' }));
     await waitFor(() =>
@@ -237,8 +237,8 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
     renderLedger(['/agents/6/wakeup?session=']);
 
     expect(await screen.findByText('Session 参数无效')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: '心跳记录详情' })).toBeNull();
-    expect(screen.queryByRole('region', { name: '无效的心跳会话' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '唤醒记录详情' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '无效的唤醒会话' })).toBeInTheDocument();
     expect(
       calls.filter((call) => /^\/api\/wakeup\/events\/.+/.test(call.url.pathname)),
     ).toHaveLength(0);
@@ -249,7 +249,7 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
     renderLedger(['/agents/6/wakeup?session=not-a-uuid']);
 
     expect(await screen.findByText('Session 参数无效')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: '心跳记录详情' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '唤醒记录详情' })).toBeNull();
     expect(calls.some((call) => call.url.pathname.includes('not-a-uuid'))).toBe(false);
   });
 
@@ -267,8 +267,8 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
     ]);
     renderLedger([`/agents/6/wakeup?session=${UUID_A}`]);
 
-    const region = await screen.findByRole('region', { name: '心跳记录详情' });
-    expect(await within(region).findByText('心跳记录不存在')).toBeInTheDocument();
+    const region = await screen.findByRole('region', { name: '唤醒记录详情' });
+    expect(await within(region).findByText('唤醒记录不存在')).toBeInTheDocument();
     expect(within(region).queryByText('详情正文A')).not.toBeInTheDocument();
 
     missing = false;
@@ -286,7 +286,7 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
     ]);
     renderLedger([`/agents/6/wakeup?session=${UUID_A}`]);
 
-    const region = await screen.findByRole('region', { name: '心跳记录详情' });
+    const region = await screen.findByRole('region', { name: '唤醒记录详情' });
     expect(await within(region).findByText(/不属于当前 Taxon #6/)).toBeInTheDocument();
     expect(within(region).queryByText('详情正文A')).not.toBeInTheDocument();
     expect(within(region).queryByText(/触发消息|工具调用记录|错误摘要/)).not.toBeInTheDocument();
@@ -319,7 +319,7 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
     ]);
     renderApp(['/river']);
 
-    const link = await screen.findByRole('link', { name: '查看心跳账本' });
+    const link = await screen.findByRole('link', { name: '查看唤醒账本' });
     expect(link).toHaveAttribute(
       'href',
       `/agents/6/wakeup?session=${UUID_RIVER}`,
@@ -328,7 +328,7 @@ describe('Heartbeat Ledger ?session deep link (CP4)', () => {
     expect(screen.getByRole('button', { name: '阅读全文' })).toBeInTheDocument();
 
     fireEvent.click(link);
-    const region = await screen.findByRole('region', { name: '心跳记录详情' });
+    const region = await screen.findByRole('region', { name: '唤醒记录详情' });
     expect(await within(region).findByText('详情正文River')).toBeInTheDocument();
     expect(callsToPath(calls, `/api/wakeup/events/${UUID_RIVER}/`)).toHaveLength(1);
     expect(calls.some((call) => call.url.pathname.startsWith('/agents/1/'))).toBe(false);

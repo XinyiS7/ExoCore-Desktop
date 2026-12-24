@@ -128,7 +128,7 @@ describe('V4 Agent Identity Display (#5)', () => {
       />
     );
 
-    expect(screen.getByRole('heading', { level: 2, name: /Alaric · 最终巡检总结/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /Alaric · 唤醒总结/ })).toBeInTheDocument();
   });
 
   it('SourceReadingDrawer resolves agent preset name in header title', () => {

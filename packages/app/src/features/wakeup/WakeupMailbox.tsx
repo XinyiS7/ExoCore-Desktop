@@ -137,7 +137,7 @@ export function WakeupMailbox({
     <section className="wakeup-section" aria-labelledby="wakeup-mailbox-title">
       <div className="wakeup-section-heading">
         <h2 id="wakeup-mailbox-title" className="app-h2">
-          心跳信箱与用户指定唤醒
+          唤醒信箱与用户指定唤醒
         </h2>
       </div>
 
@@ -154,12 +154,12 @@ export function WakeupMailbox({
               onClick={() => setIsNoteDialogOpen(true)}
             >
               <Plus size={14} aria-hidden="true" />
-              给下一次心跳留言
+              给下一次唤醒留言
             </button>
           </div>
 
           {notes.length === 0 ? (
-            <EmptyState title="暂无待送达小纸条" hint="下一次心跳前发送的小纸条会暂存在这里。" />
+            <EmptyState title="暂无待送达小纸条" hint="下一次唤醒前发送的小纸条会暂存在这里。" />
           ) : (
             <ul className="wakeup-list" aria-label="待送达小纸条列表">
               {notes.map((note) => (

@@ -160,11 +160,11 @@ describe('shared lineDiff helper', () => {
 });
 
 describe('G045 AgentProfilePage maintenance entry & preview (#145)', () => {
-  it('renders 自检手记 link beside Heartbeat Ledger and shows recent Molt Note preview for G045', async () => {
+  it('renders 自检手记 link beside Wakeup Ledger and shows recent Molt Note preview for G045', async () => {
     installFetch(baseMaintenanceRoutes());
     renderApp(['/agents/1']);
 
-    const wakeupLink = await screen.findByRole('link', { name: 'Heartbeat Ledger' });
+    const wakeupLink = await screen.findByRole('link', { name: 'Wakeup Ledger' });
     const maintenanceLink = screen.getByRole('link', { name: '自检手记' });
     expect(wakeupLink).toHaveAttribute('href', '/agents/1/wakeup');
     expect(maintenanceLink).toHaveAttribute('href', '/agents/1/maintenance');

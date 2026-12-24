@@ -175,7 +175,7 @@ export function ScheduleWakeupDialog({
       >
         <div className="app-dialog-head">
           <h3 id="schedule-wakeup-dialog-title" className="app-dialog-title">
-            预约心跳唤醒
+            预约唤醒
           </h3>
           <button
             type="button"
@@ -190,7 +190,7 @@ export function ScheduleWakeupDialog({
 
         <form onSubmit={handleSubmit} className="app-dialog-body">
           <p className="app-dialog-hint">
-            指定唤醒将在约定时间准时触发 Taxon 心跳，并投递本次附带的留言。
+            将在约定时间准时唤醒 Taxon，并投递本次附带的留言。
           </p>
 
           {errorMessage ? (

@@ -19,7 +19,7 @@ function formatLaunchSource(source: string): string {
     case 'user':
       return '用户指定';
     case 'auto':
-      return '自动心跳';
+      return '自动唤醒';
     case 'agent':
       return 'Taxon 发起';
     case 'notification':
@@ -67,7 +67,7 @@ export function WakeupLedger({
     <section className="wakeup-section" aria-labelledby="wakeup-ledger-title">
       <div className="wakeup-section-heading">
         <h2 id="wakeup-ledger-title" className="app-h2">
-          心跳账本
+          唤醒账本
         </h2>
         {totalCount > 0 ? (
           <span className="app-muted wakeup-ledger-count">
@@ -77,21 +77,21 @@ export function WakeupLedger({
       </div>
 
       {eventsQuery.isPending ? (
-        <LoadingState label="正在加载心跳记录…" />
+        <LoadingState label="正在加载唤醒记录…" />
       ) : eventsQuery.isError ? (
         <ErrorState
-          title="心跳账本加载失败"
+          title="唤醒账本加载失败"
           detail={toWakeupApiError(eventsQuery.error).message}
           onRetry={() => void eventsQuery.refetch()}
         />
       ) : eventsQuery.data.events.length === 0 ? (
         <EmptyState
-          title="暂无心跳记录"
-          hint="心跳任务触发执行后，执行记录会完整呈现在这里。"
+          title="暂无唤醒记录"
+          hint="唤醒任务触发执行后，执行记录会完整呈现在这里。"
         />
       ) : (
         <div className="wakeup-ledger-container">
-          <ul className="wakeup-ledger-list" aria-label="心跳事件记录列表">
+          <ul className="wakeup-ledger-list" aria-label="唤醒事件记录列表">
             {eventsQuery.data.events.map((event: WakeupEventListItem) => {
               const isSelected = event.sessionUuid === selectedSessionUuid;
               return (
@@ -130,7 +130,7 @@ export function WakeupLedger({
           </ul>
 
           {/* Pagination controls */}
-          <div className="wakeup-pagination" aria-label="心跳账本分页">
+          <div className="wakeup-pagination" aria-label="唤醒账本分页">
             <button
               type="button"
               className="app-btn app-btn-ghost wakeup-pagination-btn"

@@ -45,12 +45,12 @@ function AgentMissingState() {
 
 /** Non-G045 Agent visited directly: not eligible for wakeup. */
 function AgentNotEligibleState({ presetId }: { presetId: number }) {
-  useDocumentTitle('心跳功能不可用');
+  useDocumentTitle('唤醒功能不可用');
   return (
     <div className="app-page app-page--center">
       <div className="app-error-page" role="alert">
-        <p className="app-error-title">该 Taxon 不支持心跳</p>
-        <p className="app-error-hint">心跳功能仅适用于阿莱（G045）。</p>
+        <p className="app-error-title">该 Taxon 不支持唤醒</p>
+        <p className="app-error-hint">唤醒功能仅适用于阿莱（G045）。</p>
         <Link className="app-btn" to={`/agents/${presetId}`}>
           返回 Taxon Profile
         </Link>
@@ -68,11 +68,11 @@ function InvalidSessionPanel({ raw, onClose }: { raw: string; onClose: () => voi
     <aside
       className="wakeup-detail-panel"
       role="region"
-      aria-label="无效的心跳会话"
+      aria-label="无效的唤醒会话"
     >
       <div className="wakeup-detail-header">
         <div className="wakeup-detail-title-group">
-          <h3 className="wakeup-detail-title">心跳会话无效</h3>
+          <h3 className="wakeup-detail-title">唤醒会话无效</h3>
           <span className="wakeup-detail-uuid" title={raw}>
             {raw || '（空）'}
           </span>
@@ -90,7 +90,7 @@ function InvalidSessionPanel({ raw, onClose }: { raw: string; onClose: () => voi
         <div className="app-async" role="alert">
           <p className="app-async-title">Session 参数无效</p>
           <p className="app-async-detail">
-            session 必须是完整的心跳会话 UUID；本页不会默认选择其他记录。
+            session 必须是完整的唤醒会话 UUID；本页不会默认选择其他记录。
           </p>
         </div>
       </div>
@@ -135,8 +135,8 @@ function AgentWakeupDetail({ presetId }: { presetId: number }) {
   };
 
   const pageTitle = preset?.name
-    ? `${preset.name} · Heartbeat Ledger`
-    : 'Heartbeat Ledger';
+    ? `${preset.name} · Wakeup Ledger`
+    : 'Wakeup Ledger';
   useDocumentTitle(pageTitle);
 
   if (presetQuery.isPending) {
@@ -152,7 +152,7 @@ function AgentWakeupDetail({ presetId }: { presetId: number }) {
             <ArrowLeft size={16} aria-hidden="true" />
           </Link>
           <div className="app-topbar-title app-topbar-title--detail">
-            <h1 className="app-h1">Heartbeat Ledger</h1>
+            <h1 className="app-h1">Wakeup Ledger</h1>
           </div>
         </header>
         <div className="app-scroll">
@@ -202,7 +202,7 @@ function AgentWakeupDetail({ presetId }: { presetId: number }) {
           <ArrowLeft size={16} aria-hidden="true" />
         </Link>
         <div className="app-topbar-title app-topbar-title--detail">
-          <h1 className="app-h1">Heartbeat Ledger</h1>
+          <h1 className="app-h1">Wakeup Ledger</h1>
           <span className="app-topbar-sub">
             <span className="app-chip agent-chip-clamp">{preset?.name || `Taxon #${presetId}`}</span>
             <span className="app-phase-chip app-phase-chip--g045">g045</span>
@@ -222,7 +222,7 @@ function AgentWakeupDetail({ presetId }: { presetId: number }) {
             onRetry={() => void queueQuery.refetch()}
           />
 
-          {/* Section B: 心跳信箱与用户指定唤醒 */}
+          {/* Section B: 唤醒信箱与用户指定唤醒 */}
           <WakeupMailbox
             presetId={presetId}
             queue={queueQuery.data}
@@ -277,9 +277,9 @@ function WakeupStatusSection({
     return (
       <section className="wakeup-section" aria-labelledby="wakeup-status-title">
         <h2 id="wakeup-status-title" className="app-h2">
-          心跳状态
+          唤醒状态
         </h2>
-        <LoadingState label="正在加载心跳状态…" />
+        <LoadingState label="正在加载唤醒状态…" />
       </section>
     );
   }
@@ -288,10 +288,10 @@ function WakeupStatusSection({
     return (
       <section className="wakeup-section" aria-labelledby="wakeup-status-title">
         <h2 id="wakeup-status-title" className="app-h2">
-          心跳状态
+          唤醒状态
         </h2>
         <ErrorState
-          title="心跳状态加载失败"
+          title="唤醒状态加载失败"
           detail={toWakeupApiError(error).message}
           onRetry={onRetry}
         />
@@ -303,13 +303,13 @@ function WakeupStatusSection({
 
   // Plan §2.2:
   // - auto_enabled=true 且 next_auto != null：显示 next_auto.effective_local；
-  // - 自动心跳关闭：显示“自动心跳未启用”；
-  // - 自动心跳开启但尚无 row：显示“尚未排定”；
+  // - 自动唤醒关闭：显示“自动唤醒未启用”；
+  // - 自动唤醒开启但尚无 row：显示“尚未排定”；
   // - paused_until_local 非空时，可在次级文案显示“暂停至 …”，但不得显示第二个“下一次”主时间；
   // - 用户指定唤醒在下方单独展示，不参与该主时间计算。
   let nextAutoText: string;
   if (!queue.autoEnabled) {
-    nextAutoText = '自动心跳未启用';
+    nextAutoText = '自动唤醒未启用';
   } else if (queue.nextAuto && queue.nextAuto.effectiveLocal) {
     nextAutoText = queue.nextAuto.effectiveLocal;
   } else {
@@ -320,12 +320,12 @@ function WakeupStatusSection({
     <section className="wakeup-section" aria-labelledby="wakeup-status-title">
       <div className="wakeup-section-heading">
         <h2 id="wakeup-status-title" className="app-h2">
-          心跳状态
+          唤醒状态
         </h2>
       </div>
 
       <div className="wakeup-status-card">
-        <span className="wakeup-status-label">下次自动心跳</span>
+        <span className="wakeup-status-label">下次自动唤醒</span>
         <span className="wakeup-main-time">{nextAutoText}</span>
         {queue.pausedUntilLocal ? (
           <span className="wakeup-sub-hint">

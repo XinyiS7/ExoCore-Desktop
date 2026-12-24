@@ -96,7 +96,7 @@ export default function AgentMemory({ appState, setView, goBack, viewParams }) {
       }
     } catch (err) {
       console.error('Failed to fetch wakeup events:', err);
-      setError(err?.message || '获取心跳日志失败');
+      setError(err?.message || '获取唤醒日志失败');
     } finally {
       setLoading(false);
     }
@@ -285,7 +285,7 @@ export default function AgentMemory({ appState, setView, goBack, viewParams }) {
               border: '1px solid rgba(255, 74, 8, 0.3)',
             }}
           >
-            Heartbeat Ledger
+            Wakeup Ledger
           </span>
         </div>
 
@@ -583,7 +583,7 @@ export default function AgentMemory({ appState, setView, goBack, viewParams }) {
           {/* Loading State */}
           {loading && (
             <div className="py-12 text-center text-xs opacity-60 animate-pulse font-mono" style={{ color: 'var(--cinder-text-dim)' }}>
-              正在加载心跳记录 (Loading Heartbeat Events)...
+              正在加载唤醒记录…
             </div>
           )}
 
@@ -608,10 +608,10 @@ export default function AgentMemory({ appState, setView, goBack, viewParams }) {
                 <path d="M12 8v4l3 3" />
               </svg>
               <div className="text-sm font-semibold mb-1" style={{ color: 'var(--cinder-text)' }}>
-                暂无心跳历史记录
+                暂无唤醒历史记录
               </div>
               <div className="text-xs max-w-sm leading-relaxed" style={{ color: 'var(--cinder-text-dim)' }}>
-                当前 Preset (id={presetId}) 尚未触发或记录任何 Heartbeat 会话。
+                当前 Preset (id={presetId}) 尚未触发或记录任何唤醒会话。
               </div>
             </div>
           )}
@@ -667,7 +667,7 @@ export default function AgentMemory({ appState, setView, goBack, viewParams }) {
                     {/* Content / Error preview */}
                     {isFailed ? (
                       <div className="text-xs italic p-2.5 rounded-lg border bg-rose-500/5 border-rose-500/15 text-rose-400 leading-relaxed">
-                        [心跳中断/失败] {ev.content || '详情请点击查看 error_summary'}
+                        [唤醒中断/失败] {ev.content || '详情请点击查看 error_summary'}
                       </div>
                     ) : (
                       <div
@@ -763,7 +763,7 @@ export default function AgentMemory({ appState, setView, goBack, viewParams }) {
             }}
           >
             <div className="text-sm font-bold flex items-center gap-2" style={{ color: 'var(--cinder-text)' }}>
-              🔍 Heartbeat 详情
+              🔍 唤醒详情
             </div>
             <button
               onClick={() => setDrawerOpen(false)}
@@ -949,7 +949,7 @@ export default function AgentMemory({ appState, setView, goBack, viewParams }) {
               </>
             ) : (
               <div className="py-12 text-center text-xs opacity-60" style={{ color: 'var(--cinder-text-dim)' }}>
-                请选择一条心跳记录以查看完整详情。
+                请选择一条唤醒记录以查看完整详情。
               </div>
             )}
           </div>

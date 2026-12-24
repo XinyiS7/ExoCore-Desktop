@@ -112,13 +112,13 @@ const SAMPLE_DETAIL_1 = {
   acknowledged_at: null,
 };
 
-describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
+describe('Wakeup Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   describe('Unique G045 Profile Entry', () => {
-    it('renders Heartbeat Ledger link for G045 preset', async () => {
+    it('renders Wakeup Ledger link for G045 preset', async () => {
       installFetch([
         {
           test: '/api/agents/presets/1/',
@@ -136,12 +136,12 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       renderApp(['/agents/1']);
 
-      const link = await screen.findByRole('link', { name: /Heartbeat Ledger/i });
+      const link = await screen.findByRole('link', { name: /Wakeup Ledger/i });
       expect(link).toBeInTheDocument();
       expect(link.getAttribute('href')).toBe('/agents/1/wakeup');
     });
 
-    it('does NOT render Heartbeat Ledger link for non-G045 preset', async () => {
+    it('does NOT render Wakeup Ledger link for non-G045 preset', async () => {
       installFetch([
         {
           test: '/api/agents/presets/5/',
@@ -160,7 +160,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       renderApp(['/agents/5']);
 
       await screen.findByText('Ecki');
-      expect(screen.queryByRole('link', { name: /Heartbeat Ledger/i })).toBeNull();
+      expect(screen.queryByRole('link', { name: /Wakeup Ledger/i })).toBeNull();
     });
   });
 
@@ -184,7 +184,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       renderApp(['/agents/5/wakeup']);
 
-      await screen.findByText('该 Taxon 不支持心跳');
+      await screen.findByText('该 Taxon 不支持唤醒');
       expect(callsToPath(calls, '/api/wakeup/')).toHaveLength(0);
     });
 
@@ -221,12 +221,12 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       renderApp(['/agents/1/wakeup']);
 
-      await screen.findByText('下次自动心跳');
+      await screen.findByText('下次自动唤醒');
       expect(screen.getByText('2026-09-30 09:30')).toBeInTheDocument();
       expect(screen.getByText(/暂停至 2026-09-30 12:00/)).toBeInTheDocument();
     });
 
-    it('displays 自动心跳未启用 when auto_enabled is false', async () => {
+    it('displays 自动唤醒未启用 when auto_enabled is false', async () => {
       installFetch([
         {
           test: '/api/agents/presets/1/',
@@ -250,8 +250,8 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       renderApp(['/agents/1/wakeup']);
 
-      await screen.findByText('下次自动心跳');
-      expect(screen.getByText('自动心跳未启用')).toBeInTheDocument();
+      await screen.findByText('下次自动唤醒');
+      expect(screen.getByText('自动唤醒未启用')).toBeInTheDocument();
     });
 
     it('displays 尚未排定 when auto_enabled is true but next_auto is null', async () => {
@@ -278,7 +278,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       renderApp(['/agents/1/wakeup']);
 
-      await screen.findByText('下次自动心跳');
+      await screen.findByText('下次自动唤醒');
       expect(screen.getByText('尚未排定')).toBeInTheDocument();
     });
   });
@@ -338,7 +338,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
     });
   });
 
-  describe('Section C: Heartbeat Ledger list, detail & pagination', () => {
+  describe('Section C: Wakeup Ledger list, detail & pagination', () => {
     it('displays event rows with launch source formatting (user => 用户指定)', async () => {
       installFetch([
         {
@@ -364,7 +364,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       await screen.findByText('User designated wakeup completed cleanly.');
       expect(screen.getByText('用户指定')).toBeInTheDocument();
-      expect(screen.getByText('自动心跳')).toBeInTheDocument();
+      expect(screen.getByText('自动唤醒')).toBeInTheDocument();
       expect(screen.getByText('共 2 条记录')).toBeInTheDocument();
     });
 
@@ -399,7 +399,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       fireEvent.click(rowBtn);
 
       // Detail panel opens
-      const detailRegion = await screen.findByRole('region', { name: '心跳记录详情' });
+      const detailRegion = await screen.findByRole('region', { name: '唤醒记录详情' });
       await within(detailRegion).findByText('Triggered by user schedule');
       expect(within(detailRegion).getByText('第 1 次尝试')).toBeInTheDocument();
       expect(within(detailRegion).getByText(/工具调用记录 \(2\)/)).toBeInTheDocument();
@@ -409,7 +409,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       fireEvent.click(closeBtn);
 
       await waitFor(() => {
-        expect(screen.queryByRole('region', { name: '心跳记录详情' })).toBeNull();
+        expect(screen.queryByRole('region', { name: '唤醒记录详情' })).toBeNull();
       });
     });
 
@@ -496,7 +496,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       renderApp(['/agents/1/wakeup']);
 
-      await screen.findByText('心跳账本加载失败');
+      await screen.findByText('唤醒账本加载失败');
       const retryBtn = screen.getByRole('button', { name: '重试' });
       fireEvent.click(retryBtn);
 
@@ -551,12 +551,12 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
-      const openDialogBtn = screen.getByRole('button', { name: '给下一次心跳留言' });
+      const openDialogBtn = screen.getByRole('button', { name: '给下一次唤醒留言' });
       openDialogBtn.focus();
       fireEvent.click(openDialogBtn);
 
       // Dialog opens on canonical overlay
-      const dialog = screen.getByRole('dialog', { name: '给下一次心跳留言' });
+      const dialog = screen.getByRole('dialog', { name: '给下一次唤醒留言' });
       expect(dialog).toBeInTheDocument();
       const overlay = dialog.closest('.app-overlay');
       expect(overlay).not.toBeNull();
@@ -580,21 +580,21 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       // Test cancel dismiss restores focus to trigger button
       const cancelBtn = within(dialog).getByRole('button', { name: '取消' });
       fireEvent.click(cancelBtn);
-      expect(screen.queryByRole('dialog', { name: '给下一次心跳留言' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: '给下一次唤醒留言' })).not.toBeInTheDocument();
       expect(document.activeElement).toBe(openDialogBtn);
 
       // Re-open and verify backdrop click dismissal (dialog body click does not dismiss)
       fireEvent.click(openDialogBtn);
-      const dialogAgain = screen.getByRole('dialog', { name: '给下一次心跳留言' });
+      const dialogAgain = screen.getByRole('dialog', { name: '给下一次唤醒留言' });
       const overlayAgain = dialogAgain.closest('.app-overlay')!;
       fireEvent.click(dialogAgain);
-      expect(screen.getByRole('dialog', { name: '给下一次心跳留言' })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: '给下一次唤醒留言' })).toBeInTheDocument();
       fireEvent.click(overlayAgain);
-      expect(screen.queryByRole('dialog', { name: '给下一次心跳留言' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: '给下一次唤醒留言' })).not.toBeInTheDocument();
 
       // Re-open and submit
       fireEvent.click(openDialogBtn);
-      const dialog2 = screen.getByRole('dialog', { name: '给下一次心跳留言' });
+      const dialog2 = screen.getByRole('dialog', { name: '给下一次唤醒留言' });
       const textarea2 = within(dialog2).getByLabelText(/便签留言正文/);
       fireEvent.change(textarea2, { target: { value: 'New note for next pulse' } });
 
@@ -604,7 +604,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       // Dialog closes and new note appears
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: '给下一次心跳留言' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: '给下一次唤醒留言' })).not.toBeInTheDocument();
       });
       await screen.findByText('New note for next pulse');
     });
@@ -761,10 +761,10 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
-      const openDialogBtn = screen.getByRole('button', { name: '给下一次心跳留言' });
+      const openDialogBtn = screen.getByRole('button', { name: '给下一次唤醒留言' });
       fireEvent.click(openDialogBtn);
 
-      const dialog = screen.getByRole('dialog', { name: '给下一次心跳留言' });
+      const dialog = screen.getByRole('dialog', { name: '给下一次唤醒留言' });
       const textarea = within(dialog).getByLabelText(/便签留言正文/);
       fireEvent.change(textarea, { target: { value: 'Ambiguous note to reconcile' } });
 
@@ -773,7 +773,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       // Reconciles with queue, sees the note in fresh queue, and resolves dialog
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: '给下一次心跳留言' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: '给下一次唤醒留言' })).not.toBeInTheDocument();
       });
       expect(postCount).toBe(1);
       await screen.findByText('Ambiguous note to reconcile');
@@ -814,10 +814,10 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
-      const openDialogBtn = screen.getByRole('button', { name: '给下一次心跳留言' });
+      const openDialogBtn = screen.getByRole('button', { name: '给下一次唤醒留言' });
       fireEvent.click(openDialogBtn);
 
-      const dialog = screen.getByRole('dialog', { name: '给下一次心跳留言' });
+      const dialog = screen.getByRole('dialog', { name: '给下一次唤醒留言' });
       const textarea = within(dialog).getByLabelText(/便签留言正文/);
       fireEvent.change(textarea, { target: { value: 'Phantom note' } });
 
@@ -878,10 +878,10 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
-      const openDialogBtn = screen.getByRole('button', { name: '给下一次心跳留言' });
+      const openDialogBtn = screen.getByRole('button', { name: '给下一次唤醒留言' });
       fireEvent.click(openDialogBtn);
 
-      const dialog = screen.getByRole('dialog', { name: '给下一次心跳留言' });
+      const dialog = screen.getByRole('dialog', { name: '给下一次唤醒留言' });
       const textarea = within(dialog).getByLabelText(/便签留言正文/);
       fireEvent.change(textarea, { target: { value: 'Note with failing reconciliation' } });
 
@@ -980,10 +980,10 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       renderApp(['/agents/1/wakeup']);
 
       await screen.findByText('Remember to check the ledger');
-      const openDialogBtn = screen.getByRole('button', { name: '给下一次心跳留言' });
+      const openDialogBtn = screen.getByRole('button', { name: '给下一次唤醒留言' });
       fireEvent.click(openDialogBtn);
 
-      const dialog = screen.getByRole('dialog', { name: '给下一次心跳留言' });
+      const dialog = screen.getByRole('dialog', { name: '给下一次唤醒留言' });
       const textarea = within(dialog).getByLabelText(/便签留言正文/);
       fireEvent.change(textarea, { target: { value: 'Original unsanitized text' } });
 
@@ -992,7 +992,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       // Recognizes new note ID 999 (not in baseline [12]), resolves and closes cleanly!
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: '给下一次心跳留言' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: '给下一次唤醒留言' })).not.toBeInTheDocument();
       });
       expect(postCount).toBe(1);
       await screen.findByText('FILTERED: sanitized content');
@@ -1106,7 +1106,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       openDialogBtn.focus();
       fireEvent.click(openDialogBtn);
 
-      const dialog = screen.getByRole('dialog', { name: '预约心跳唤醒' });
+      const dialog = screen.getByRole('dialog', { name: '预约唤醒' });
       expect(dialog).toBeInTheDocument();
       const overlay = dialog.closest('.app-overlay');
       expect(overlay).not.toBeNull();
@@ -1123,21 +1123,21 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       // Cancel dismiss restores trigger focus
       const cancelBtn = within(dialog).getByRole('button', { name: '取消' });
       fireEvent.click(cancelBtn);
-      expect(screen.queryByRole('dialog', { name: '预约心跳唤醒' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: '预约唤醒' })).not.toBeInTheDocument();
       expect(document.activeElement).toBe(openDialogBtn);
 
       // Re-open and verify backdrop click dismissal
       fireEvent.click(openDialogBtn);
-      const dialogAgain = screen.getByRole('dialog', { name: '预约心跳唤醒' });
+      const dialogAgain = screen.getByRole('dialog', { name: '预约唤醒' });
       const overlayAgain = dialogAgain.closest('.app-overlay')!;
       fireEvent.click(dialogAgain);
-      expect(screen.getByRole('dialog', { name: '预约心跳唤醒' })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: '预约唤醒' })).toBeInTheDocument();
       fireEvent.click(overlayAgain);
-      expect(screen.queryByRole('dialog', { name: '预约心跳唤醒' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: '预约唤醒' })).not.toBeInTheDocument();
 
       // Re-open and submit
       fireEvent.click(openDialogBtn);
-      const dialogToSubmit = screen.getByRole('dialog', { name: '预约心跳唤醒' });
+      const dialogToSubmit = screen.getByRole('dialog', { name: '预约唤醒' });
 
       const timeInput = within(dialogToSubmit).getByLabelText(/唤醒时间/);
       fireEvent.change(timeInput, { target: { value: '2026-10-05T14:00' } });
@@ -1149,7 +1149,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       fireEvent.click(submitBtn);
 
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: '预约心跳唤醒' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: '预约唤醒' })).not.toBeInTheDocument();
       });
       await screen.findByText('Briefing report');
     });
@@ -1209,7 +1209,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       const openDialogBtn = screen.getByRole('button', { name: '预约唤醒' });
       fireEvent.click(openDialogBtn);
 
-      const dialog = screen.getByRole('dialog', { name: '预约心跳唤醒' });
+      const dialog = screen.getByRole('dialog', { name: '预约唤醒' });
       const timeInput = within(dialog).getByLabelText(/唤醒时间/);
       fireEvent.change(timeInput, { target: { value: '2026-10-06T12:00' } });
 
@@ -1220,7 +1220,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       fireEvent.click(submitBtn);
 
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: '预约心跳唤醒' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: '预约唤醒' })).not.toBeInTheDocument();
       });
       expect(postCount).toBe(1);
       await screen.findByText('Ambiguous wakeup to reconcile');
@@ -1263,7 +1263,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       const openDialogBtn = screen.getByRole('button', { name: '预约唤醒' });
       fireEvent.click(openDialogBtn);
 
-      const dialog = screen.getByRole('dialog', { name: '预约心跳唤醒' });
+      const dialog = screen.getByRole('dialog', { name: '预约唤醒' });
       const timeInput = within(dialog).getByLabelText(/唤醒时间/);
       fireEvent.change(timeInput, { target: { value: '2026-10-06T12:00' } });
 
@@ -1325,7 +1325,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       const openDialogBtn = screen.getByRole('button', { name: '预约唤醒' });
       fireEvent.click(openDialogBtn);
 
-      const dialog = screen.getByRole('dialog', { name: '预约心跳唤醒' });
+      const dialog = screen.getByRole('dialog', { name: '预约唤醒' });
       const timeInput = within(dialog).getByLabelText(/唤醒时间/);
       fireEvent.change(timeInput, { target: { value: '2026-10-06T12:00' } });
 
@@ -1421,7 +1421,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       const openDialogBtn = screen.getByRole('button', { name: '预约唤醒' });
       fireEvent.click(openDialogBtn);
 
-      const dialog = screen.getByRole('dialog', { name: '预约心跳唤醒' });
+      const dialog = screen.getByRole('dialog', { name: '预约唤醒' });
       const timeInput = within(dialog).getByLabelText(/唤醒时间/);
       fireEvent.change(timeInput, { target: { value: '2026-10-06T12:00' } });
 
@@ -1433,7 +1433,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       // Recognizes unshown_explicit_count increase (3 > 2), resolves and closes cleanly!
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: '预约心跳唤醒' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: '预约唤醒' })).not.toBeInTheDocument();
       });
       expect(postCount).toBe(1);
     });
@@ -1492,7 +1492,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       const openDialogBtn = screen.getByRole('button', { name: '预约唤醒' });
       fireEvent.click(openDialogBtn);
 
-      const dialog = screen.getByRole('dialog', { name: '预约心跳唤醒' });
+      const dialog = screen.getByRole('dialog', { name: '预约唤醒' });
       const timeInput = within(dialog).getByLabelText(/唤醒时间/);
       fireEvent.change(timeInput, { target: { value: '2026-10-06T12:00' } });
 
@@ -1504,7 +1504,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       // Recognizes task_id 888 (not in baseline [202]), resolves and closes cleanly!
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: '预约心跳唤醒' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: '预约唤醒' })).not.toBeInTheDocument();
       });
       expect(postCount).toBe(1);
       await screen.findByText('FILTERED: sanitized wakeup');
@@ -1670,8 +1670,8 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
     });
   });
 
-  describe('Full Navigation Journey & Discoverability (Chat → Agent Profile → Heartbeat → Mailbox)', () => {
-    it('allows navigating from V4 Chat topbar Agent chip to Agent Profile, then to Heartbeat Ledger, and leaving a note', async () => {
+  describe('Full Navigation Journey & Discoverability (Chat → Agent Profile → Wakeup → Mailbox)', () => {
+    it('allows navigating from V4 Chat topbar Agent chip to Agent Profile, then to Wakeup Ledger, and leaving a note', async () => {
       let notesInQueue = [...SAMPLE_QUEUE.pending_notes];
 
       installFetch([
@@ -1786,18 +1786,18 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       await screen.findByRole('heading', { name: /Alessandro/ });
 
       // 4. In Agent Profile, Wakeup Ledger link is present for G045
-      const wakeupLink = screen.getByRole('link', { name: 'Heartbeat Ledger' });
+      const wakeupLink = screen.getByRole('link', { name: 'Wakeup Ledger' });
       expect(wakeupLink.getAttribute('href')).toBe('/agents/1/wakeup');
 
       // 5. Click Wakeup Ledger -> navigates to Wakeup Ledger page
       fireEvent.click(wakeupLink);
-      await screen.findByText('心跳信箱与用户指定唤醒');
+      await screen.findByText('唤醒信箱与用户指定唤醒');
 
       // 6. Open dialog, leave a note, submit
-      const openDialogBtn = screen.getByRole('button', { name: '给下一次心跳留言' });
+      const openDialogBtn = screen.getByRole('button', { name: '给下一次唤醒留言' });
       fireEvent.click(openDialogBtn);
 
-      const dialog = screen.getByRole('dialog', { name: '给下一次心跳留言' });
+      const dialog = screen.getByRole('dialog', { name: '给下一次唤醒留言' });
       const textarea = within(dialog).getByLabelText(/便签留言正文/);
       fireEvent.change(textarea, { target: { value: 'Note sent via full journey' } });
 
@@ -1806,7 +1806,7 @@ describe('Heartbeat Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
 
       // 7. Dialog closes and note appears in mailbox
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: '给下一次心跳留言' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: '给下一次唤醒留言' })).not.toBeInTheDocument();
       });
       await screen.findByText('Note sent via full journey');
     });

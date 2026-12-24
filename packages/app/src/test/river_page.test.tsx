@@ -109,7 +109,7 @@ describe('River CP1 read page', () => {
   it('shows initial 503 as whole-page failure with no silently reduced-source requests', async () => {
     const { calls } = readRoutes(() => jsonResponse({ error: 'unavailable', code: 'source_unavailable', source_type: 'wakeup' }, 503));
     renderV4(<RiverPage />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Heartbeat暂不可用，无法取得完整 River 页面');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wakeup暂不可用，无法取得完整 River 页面');
     expect(document.querySelectorAll('[data-river-identity]')).toHaveLength(0);
     expect(screen.queryByText('这段时间流暂无记录。')).not.toBeInTheDocument();
     expect(calls.filter((call) => call.url.pathname === '/api/core/river/')).toHaveLength(1);
@@ -180,7 +180,7 @@ describe('River CP1 source reading', () => {
     expect(calls.filter((call) => call.url.pathname === '/api/core/river/')).toHaveLength(1);
   });
 
-  it('reuses Heartbeat detail GET and renders final content only, not seed/tool/error, with no ack/wakeups', async () => {
+  it('reuses Wakeup detail GET and renders final content only, not seed/tool/error, with no ack/wakeups', async () => {
     const { calls } = installFetch([
       { test: '/api/core/river/', handler: () => jsonResponse({ items: [wakeupItem], next_cursor: null }) },
       { test: '/api/core/river/open-tasks/', handler: () => jsonResponse({ items: [] }) },
@@ -197,13 +197,13 @@ describe('River CP1 source reading', () => {
     expect(calls.some((call) => /ack|consume|wakeups/.test(call.url.pathname))).toBe(false);
   });
 
-  it.each([403, 404, 503])('does not replace failed Heartbeat full text with preview on HTTP%i; explicit retry recovers', async (status) => {
+  it.each([403, 404, 503])('does not replace failed Wakeup full text with preview on HTTP%i; explicit retry recovers', async (status) => {
     let failing = true;
     installFetch([{ test: `/api/wakeup/events/${wakeupItem.target.session_uuid}/`, handler: () => failing ? jsonResponse({ error: 'no full text' }, status) : jsonResponse(wakeupDetail) }]);
     renderV4(<SourceReadingDrawer item={wakeupItem} onClose={vi.fn()} />);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(status === 403 ? '没有权限' : status === 404 ? '不可读或不存在' : '全文读取失败');
-    expect(screen.queryByText('心跳预览')).not.toBeInTheDocument();
+    expect(screen.queryByText('唤醒预览')).not.toBeInTheDocument();
     expect(screen.queryByText(/全文 \d+ 字符/)).not.toBeInTheDocument();
     failing = false;
     fireEvent.click(screen.getByRole('button', { name: '重试读取全文' }));

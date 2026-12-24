@@ -448,7 +448,7 @@ function MainRoleLaneDrawer({
               ))}
             </select>
             <span className="settings-field-hint">
-              用于 Heartbeat、自检、Diary 终稿与 Deep Curation 终审；支持跨供应商独立通道。
+              用于唤醒、自检、Diary 终稿与 Deep Curation 终审；支持跨供应商独立通道。
             </span>
             {!isBgEpValid && (
               <div className="settings-field-warning" role="alert">

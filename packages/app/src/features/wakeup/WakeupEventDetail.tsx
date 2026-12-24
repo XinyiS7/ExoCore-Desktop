@@ -15,7 +15,7 @@ function formatLaunchSource(source: string): string {
     case 'user':
       return '用户指定';
     case 'auto':
-      return '自动心跳';
+      return '自动唤醒';
     case 'agent':
       return 'Taxon 发起';
     case 'notification':
@@ -50,11 +50,11 @@ export function WakeupEventDetail({
     <aside
       className="wakeup-detail-panel"
       role="region"
-      aria-label="心跳记录详情"
+      aria-label="唤醒记录详情"
     >
       <div className="wakeup-detail-header">
         <div className="wakeup-detail-title-group">
-          <h3 className="wakeup-detail-title">心跳记录详情</h3>
+          <h3 className="wakeup-detail-title">唤醒记录详情</h3>
           <span className="wakeup-detail-uuid" title={sessionUuid}>
             {sessionUuid}
           </span>
@@ -71,15 +71,15 @@ export function WakeupEventDetail({
 
       <div className="wakeup-detail-scroll">
         {detailQuery.isPending ? (
-          <LoadingState label="正在加载心跳记录详情…" />
+          <LoadingState label="正在加载唤醒记录详情…" />
         ) : detailError ? (
           <ErrorState
             title={
-              detailError.status === 404 ? '心跳记录不存在' : '心跳记录详情加载失败'
+              detailError.status === 404 ? '唤醒记录不存在' : '唤醒记录详情加载失败'
             }
             detail={
               detailError.status === 404
-                ? '该 Session 在心跳账本中没有对应记录。'
+                ? '该 Session 在唤醒账本中没有对应记录。'
                 : detailError.message
             }
             onRetry={() => void detailQuery.refetch()}
@@ -213,10 +213,10 @@ export function WakeupEventDetail({
             <div className="wakeup-detail-section">
               <h4 className="wakeup-detail-section-title">记录归属不匹配</h4>
               <p className="wakeup-detail-text">
-                该心跳会话属于 Taxon #{detailQuery.data.presetId}，不属于当前 Taxon #{presetId}；已阻止展示其余内容。
+                该唤醒会话属于 Taxon #{detailQuery.data.presetId}，不属于当前 Taxon #{presetId}；已阻止展示其余内容。
               </p>
               <p className="app-muted">
-                请从 Taxon #{detailQuery.data.presetId} 的心跳账本打开该记录。
+                请从 Taxon #{detailQuery.data.presetId} 的唤醒账本打开该记录。
               </p>
             </div>
           </div>

@@ -221,7 +221,7 @@ function requireNullableEnum<T extends string>(
  * Normalizes raw WakeupEvent item from list projection.
  */
 export function normalizeWakeupEventListItem(raw: unknown): WakeupEventListItem {
-  const r = requireRecord(raw, '心跳记录');
+  const r = requireRecord(raw, '唤醒记录');
   return {
     sessionUuid: requireString(r.session_uuid, 'session_uuid', false),
     presetId: requirePositiveInt(r.preset_id, 'preset_id'),
@@ -239,7 +239,7 @@ export function normalizeWakeupEventListItem(raw: unknown): WakeupEventListItem 
  * Normalizes raw WakeupEvent list response.
  */
 export function normalizeWakeupEventsResponse(raw: unknown): WakeupEventsResponse {
-  const r = requireRecord(raw, '心跳记录列表');
+  const r = requireRecord(raw, '唤醒记录列表');
   if (!Array.isArray(r.events)) {
     throw contractError('events 必须是数组', raw);
   }
@@ -313,7 +313,7 @@ function normalizeExplicitWakeup(raw: unknown, index: number): ExplicitWakeup {
  * Normalizes raw WakeupQueue summary response.
  */
 export function normalizeWakeupQueueSummary(raw: unknown): WakeupQueueSummary {
-  const r = requireRecord(raw, '心跳队列');
+  const r = requireRecord(raw, '唤醒队列');
   const presetId = requirePositiveInt(r.preset_id, 'preset_id');
   const autoEnabled = requireBoolean(r.auto_enabled, 'auto_enabled');
   const cadenceMode = requireEnum<CadenceMode>(r.cadence_mode, VALID_CADENCE_MODES, 'cadence_mode');

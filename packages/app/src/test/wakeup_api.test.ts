@@ -17,7 +17,7 @@ import {
 import { AppApiError } from '../features/chat/api';
 import { installFetch, jsonResponse } from './helpers';
 
-describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
+describe('Wakeup typed read client & normalizers (Plan §3.1)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -226,7 +226,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
             launch_source: 'user',
             domain: 'system',
             status: 'succeeded',
-            content: 'Heartbeat completed normally',
+            content: 'Wakeup completed normally',
             started_at: '2026-09-29T10:00:00Z',
             completed_at: '2026-09-29T10:01:00Z',
           },
@@ -246,7 +246,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
         launchSource: 'user',
         domain: 'system',
         status: 'succeeded',
-        content: 'Heartbeat completed normally',
+        content: 'Wakeup completed normally',
         startedAt: '2026-09-29T10:00:00Z',
         completedAt: '2026-09-29T10:01:00Z',
       });
@@ -610,7 +610,7 @@ describe('Heartbeat typed read client & normalizers (Plan §3.1)', () => {
     });
   });
 
-  describe('Heartbeat write operations (CP-B)', () => {
+  describe('Wakeup write operations (CP-B)', () => {
     it('createWakeupNote sends POST with preset_id and message', async () => {
       const { calls } = installFetch([
         {

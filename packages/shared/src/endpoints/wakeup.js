@@ -1,7 +1,7 @@
 import { apiFetch } from '../api';
 
 /**
- * 第九篇 Wakeup (心跳会话) API (§9.1 - §9.4)
+ * 第九篇 Wakeup (唤醒会话) API (§9.1 - §9.4)
  */
 
 /**

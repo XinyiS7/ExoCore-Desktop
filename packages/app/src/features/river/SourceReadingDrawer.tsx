@@ -40,7 +40,7 @@ export function SourceReadingDrawer({ item, onClose, presetById }: { item: Readi
   const wakeupAgent = item.source_type === 'wakeup' ? (presetById?.get(item.preset_id ?? 0) ?? `Taxon ${item.preset_id}`) : '';
   const title = item.source_type === 'diary'
     ? `${diaryAgent} 的日记 · ${item.target.day}`
-    : `${wakeupAgent} 的心跳总结`;
+    : `${wakeupAgent} 的唤醒总结`;
 
   return createPortal(
     <div ref={overlayRef} className="river-reading-overlay" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>

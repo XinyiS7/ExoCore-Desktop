@@ -293,10 +293,10 @@ function AgentProfileDetail({ presetId }: { presetId: number }) {
                       <Link
                         to={`/agents/${preset.id}/wakeup`}
                         className="app-btn app-btn--subtle agent-wakeup-link"
-                        aria-label="Heartbeat Ledger"
+                        aria-label="Wakeup Ledger"
                       >
                         <Activity size={16} aria-hidden="true" />
-                        Heartbeat Ledger
+                        Wakeup Ledger
                       </Link>
                       <Link
                         to={`/agents/${preset.id}/maintenance`}

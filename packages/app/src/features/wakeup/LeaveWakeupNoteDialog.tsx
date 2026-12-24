@@ -133,7 +133,7 @@ export function LeaveWakeupNoteDialog({
       >
         <div className="app-dialog-head">
           <h3 id="leave-note-dialog-title" className="app-dialog-title">
-            给下一次心跳留言
+            给下一次唤醒留言
           </h3>
           <button
             type="button"
@@ -148,7 +148,7 @@ export function LeaveWakeupNoteDialog({
 
         <form onSubmit={handleSubmit} className="app-dialog-body">
           <p className="app-dialog-hint">
-            小纸条会暂存在心跳信箱中，并在下一次心跳触发时作为上下文一并送达。
+            小纸条会暂存在唤醒信箱中，并在下一次唤醒触发时作为上下文一并送达。
           </p>
 
           {errorMessage ? (
@@ -165,7 +165,7 @@ export function LeaveWakeupNoteDialog({
               id="wakeup-note-input"
               className="app-input wakeup-dialog-textarea"
               rows={4}
-              placeholder="留给下一次心跳的便签或提醒事项…"
+              placeholder="留给下一次唤醒的便签或提醒事项…"
               value={message}
               onChange={(e) => {
                 setMessage(e.target.value);

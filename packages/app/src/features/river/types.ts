@@ -1,7 +1,7 @@
 export const RIVER_SOURCES = ['memo', 'wakeup', 'diary', 'task', 'chronicle'] as const;
 export type RiverSource = typeof RIVER_SOURCES[number];
 export const SOURCE_LABELS: Record<RiverSource, string> = {
-  memo: 'Memo', wakeup: 'Heartbeat', diary: 'Diary', task: 'Task', chronicle: '历史纪事',
+  memo: 'Memo', wakeup: 'Wakeup', diary: 'Diary', task: 'Task', chronicle: '历史纪事',
 };
 interface RiverBase {
   source_id: string;
