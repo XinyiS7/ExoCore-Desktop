@@ -117,6 +117,9 @@ export function installFetch(routes: MockRoute[], fallback?: RouteHandler) {
     if (url.pathname === '/api/core/ui-prefs/' && (init?.method ?? 'GET') === 'GET') {
       return jsonResponse({ composer_placeholder: '' });
     }
+    if (url.pathname === '/api/agents/maintenance/events/' && (init?.method ?? 'GET') === 'GET') {
+      return jsonResponse({ events: [], total_count: 0, has_more: false });
+    }
     const handler = fallback ?? (() => jsonResponse({ error: 'unmocked request' }, 404));
     return handler(url, init);
   });
