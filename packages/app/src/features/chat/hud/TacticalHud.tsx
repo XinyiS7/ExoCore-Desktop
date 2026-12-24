@@ -25,11 +25,6 @@ import { THINKING_LEVELS, type ThinkingLevel } from '../control/types';
 import { useDialogA11y } from '../dialogA11y';
 import { AuraPicker } from '../aura/AuraPicker';
 import type { UseAuraResult } from '../aura/useAura';
-import {
-  COMPOSER_PLACEHOLDER_MAX_LEN,
-  DEFAULT_COMPOSER_PLACEHOLDER,
-  useComposerPlaceholder,
-} from '../composerPlaceholder';
 import { useThemePack } from '../../../themes/useThemePack';
 
 const THINKING_LABELS: Record<ThinkingLevel, string> = {
@@ -120,8 +115,6 @@ export function TacticalHud({
   const activePack = useThemePack();
   const sheetPresentation = activePack.decor?.sheetPresentation ?? 'top-drop';
   const catalogQuery = useModelCatalogQuery();
-  const { customPlaceholder, setPlaceholder, commitPlaceholder, resetPlaceholder } =
-    useComposerPlaceholder({ hydrate: open });
   const [localWarnings, setLocalWarnings] = useState<string[]>([]);
 
   const catalogForModels = catalogQuery.data ?? null;
@@ -572,39 +565,6 @@ export function TacticalHud({
                 ) : (
                   <p className="app-muted">氛围状态正在初始化。</p>
                 )}
-              </div>
-            </div>
-
-            <div className="v4-hud-toy-row">
-              <label className="v4-hud-toy-label" htmlFor="v4-hud-composer-placeholder">
-                占位符
-              </label>
-              <div className="v4-hud-toy-control v4-hud-placeholder-row">
-                <input
-                  id="v4-hud-composer-placeholder"
-                  type="text"
-                  className="app-input v4-hud-placeholder-input"
-                  value={customPlaceholder}
-                  maxLength={COMPOSER_PLACEHOLDER_MAX_LEN}
-                  placeholder={DEFAULT_COMPOSER_PLACEHOLDER}
-                  onChange={(e) => setPlaceholder(e.target.value)}
-                  onBlur={(e) => commitPlaceholder(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      commitPlaceholder(e.currentTarget.value);
-                    }
-                  }}
-                />
-                {customPlaceholder.trim() ? (
-                  <button
-                    type="button"
-                    className="app-btn app-btn-ghost app-btn-xs"
-                    onClick={resetPlaceholder}
-                  >
-                    重置
-                  </button>
-                ) : null}
               </div>
             </div>
           </section>

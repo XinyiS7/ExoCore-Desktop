@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { buildHeaderTelemetry } from '../features/chat/headerTelemetry';
 import { normalizeRuntimeTelemetry } from '../features/chat/runtime/events';
@@ -12,12 +13,14 @@ import { DEFAULT_THEME_PACK, getThemePack } from '../themes/registry';
 import { ThemeSlotIcon } from '../themes/ThemeSlotIcon';
 import { TagInput } from '../features/tags/TagInput';
 import {
+  DEFAULT_COMPOSER_PLACEHOLDER,
   fetchComposerPlaceholder,
   readComposerPlaceholder,
-  saveComposerPlaceholder,
+  useComposerPlaceholder,
   writeComposerPlaceholder,
 } from '../features/chat/composerPlaceholder';
-import { installFetch, jsonResponse } from './helpers';
+import { NotificationRuntime } from '../features/notifications/NotificationRuntime';
+import { installFetch, jsonResponse, unmockFetch } from './helpers';
 
 function wrapQuery(ui: ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -305,35 +308,66 @@ describe('REQ_20261213 neutral skeleton & theme slot fallback', () => {
     expect(onChange).toHaveBeenLastCalledWith(['雨夜', 'theater']);
   });
 
-  it('preserves internal spaces and syncs composer_placeholder with /api/core/ui-prefs/', async () => {
+  it('preserves internal spaces and refreshes composer_placeholder alongside message-check polling', async () => {
     window.localStorage.clear();
     writeComposerPlaceholder('hello world ');
     expect(readComposerPlaceholder()).toBe('hello world ');
 
-    const { calls } = installFetch([
+    let serverPlaceholder = '今天 想聊什么？';
+    installFetch([
       {
         test: '/api/core/ui-prefs/',
         method: 'GET',
-        handler: () => jsonResponse({ composer_placeholder: '今天 想聊什么？' }),
-      },
-      {
-        test: '/api/core/ui-prefs/',
-        method: 'PATCH',
-        handler: (_url, init) => {
-          const body = JSON.parse(String(init?.body ?? '{}')) as {
-            composer_placeholder?: string;
-          };
-          return jsonResponse({ composer_placeholder: body.composer_placeholder ?? '' });
-        },
+        handler: () => jsonResponse({ composer_placeholder: serverPlaceholder }),
       },
     ]);
 
     expect(await fetchComposerPlaceholder()).toBe('今天 想聊什么？');
-    expect(await saveComposerPlaceholder('  hello world  ')).toBe('hello world');
-    expect(await saveComposerPlaceholder('')).toBe('');
-    expect(
-      calls.some((c) => c.url.pathname === '/api/core/ui-prefs/' && c.init?.method === 'PATCH'),
-    ).toBe(true);
-    window.localStorage.clear();
+
+    vi.useFakeTimers();
+    try {
+      function Probe() {
+        const { effectivePlaceholder } = useComposerPlaceholder({ hydrate: true });
+        return <input aria-label="composer-probe" placeholder={effectivePlaceholder} readOnly />;
+      }
+
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={['/chat/1']}>
+            <NotificationRuntime>
+              <Probe />
+            </NotificationRuntime>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByLabelText('composer-probe')).toHaveAttribute('placeholder', '今天 想聊什么？');
+
+      // Backend updates placeholder via CLI; next 15s message-check poll refreshes it
+      serverPlaceholder = '今晚想听什么故事？';
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15000);
+      });
+      expect(screen.getByLabelText('composer-probe')).toHaveAttribute('placeholder', '今晚想听什么故事？');
+
+      // Backend clears placeholder; next 15s poll falls back to default
+      serverPlaceholder = '';
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15000);
+      });
+      expect(screen.getByLabelText('composer-probe')).toHaveAttribute(
+        'placeholder',
+        DEFAULT_COMPOSER_PLACEHOLDER,
+      );
+    } finally {
+      vi.useRealTimers();
+      unmockFetch();
+      window.localStorage.clear();
+    }
   });
 });

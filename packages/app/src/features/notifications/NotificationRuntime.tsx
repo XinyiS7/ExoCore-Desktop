@@ -28,7 +28,11 @@ import {
 import {
   ignoreAssistantArrival,
 } from './subscription';
-import { NotificationContext, NotificationContextValue } from './notificationContext';
+import {
+  NOTIFICATION_POLL_EVENT,
+  NotificationContext,
+  NotificationContextValue,
+} from './notificationContext';
 
 const POLL_INTERVAL_MS = 15000;
 
@@ -215,6 +219,7 @@ export function NotificationRuntime({ children }: { children: ReactNode }) {
       return;
     }
     isPollingRef.current = true;
+    window.dispatchEvent(new CustomEvent(NOTIFICATION_POLL_EVENT));
 
     try {
       const loadOutcome = loadInstallationStorage();

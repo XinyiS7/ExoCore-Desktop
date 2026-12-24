@@ -3493,23 +3493,6 @@ a.app-att-filecard {
   min-width: 0;
 }
 
-.v4-hud-placeholder-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-}
-
-.v4-hud-placeholder-input {
-  flex: 1 1 0;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 5px 8px;
-  font-size: calc(12.5px * var(--exo-font-scale, 1));
-}
-
 .v4-hud-telemetry-foot {
   flex-shrink: 0;
   display: flex;

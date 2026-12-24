@@ -395,4 +395,14 @@ describe('P1D Tactical HUD (Plan Task 3 / D2, §8.6)', () => {
     fireEvent.click(screen.getByRole('button', { name: '释放上下文缓存' }));
     expect(release).toHaveBeenCalledTimes(1);
   });
+
+  it('does not render a composer placeholder input in Session Setting', async () => {
+    const { calls } = installFetch([
+      { test: '/api/core/model-catalog/', handler: () => jsonResponse(catalog) },
+    ]);
+    wrap(<TacticalHud {...baseProps} open onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByLabelText('选择模型')).toBeTruthy());
+    expect(screen.queryByLabelText('占位符')).toBeNull();
+    expect(calls.some((c) => c.url.pathname === '/api/core/ui-prefs/')).toBe(false);
+  });
 });

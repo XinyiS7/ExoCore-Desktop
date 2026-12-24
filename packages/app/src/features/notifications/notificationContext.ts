@@ -1,6 +1,9 @@
 import { createContext, useContext } from 'react';
 import { AssistantMessageArrivedV1 } from './contract';
 
+/** Dispatched on `window` whenever NotificationRuntime starts a message-check poll cycle. */
+export const NOTIFICATION_POLL_EVENT = 'exo:notification-poll';
+
 export interface NotificationContextValue {
   unreadCount: number;
   unreadByConversation: Record<number, number>;

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch } from 'exo-shared/api';
+import { NOTIFICATION_POLL_EVENT } from '../notifications/notificationContext';
 
 export const COMPOSER_PLACEHOLDER_STORAGE_KEY = 'exo_composer_placeholder';
-export const COMPOSER_PLACEHOLDER_MAX_LEN = 120;
 export const DEFAULT_COMPOSER_PLACEHOLDER = '输入消息… (Enter 换行, Shift+Enter 发送)';
 const UI_PREFS_URL = '/api/core/ui-prefs/';
 const CHANGE_EVENT = 'exo:composer-placeholder-change';
@@ -10,6 +10,8 @@ const CHANGE_EVENT = 'exo:composer-placeholder-change';
 interface UiPrefsEnvelope {
   composer_placeholder?: string | null;
 }
+
+let inflightFetch: Promise<string | null> | null = null;
 
 export function readComposerPlaceholder(): string {
   try {
@@ -33,52 +35,38 @@ export function writeComposerPlaceholder(value: string): void {
 }
 
 export async function fetchComposerPlaceholder(): Promise<string | null> {
-  try {
-    const res = (await apiFetch(UI_PREFS_URL)) as UiPrefsEnvelope | null;
-    if (res && typeof res === 'object' && typeof res.composer_placeholder === 'string') {
-      return res.composer_placeholder;
-    }
-    return null;
-  } catch {
-    return null;
+  if (inflightFetch) {
+    return inflightFetch;
   }
-}
-
-export async function saveComposerPlaceholder(value: string): Promise<string | null> {
-  const normalized = value.trim().slice(0, COMPOSER_PLACEHOLDER_MAX_LEN);
-  try {
-    const res = (await apiFetch(UI_PREFS_URL, {
-      method: 'PATCH',
-      body: JSON.stringify({ composer_placeholder: normalized }),
-    })) as UiPrefsEnvelope | null;
-    if (res && typeof res === 'object' && typeof res.composer_placeholder === 'string') {
-      return res.composer_placeholder;
+  const req = (async (): Promise<string | null> => {
+    try {
+      const res = (await apiFetch(UI_PREFS_URL)) as UiPrefsEnvelope | null;
+      if (res && typeof res === 'object' && typeof res.composer_placeholder === 'string') {
+        return res.composer_placeholder;
+      }
+      return null;
+    } catch {
+      return null;
     }
-    return normalized;
-  } catch {
-    return null;
+  })();
+  inflightFetch = req;
+  try {
+    return await req;
+  } finally {
+    if (inflightFetch === req) {
+      inflightFetch = null;
+    }
   }
 }
 
 export interface UseComposerPlaceholderOptions {
-  /** Hydrate from GET /api/core/ui-prefs/ when true (e.g. composer mount or HUD open). */
+  /** Hydrate and poll-refresh from GET /api/core/ui-prefs/ when true (e.g. composer mount). */
   hydrate?: boolean;
 }
 
 export function useComposerPlaceholder(options: UseComposerPlaceholderOptions = {}) {
   const { hydrate = false } = options;
   const [customPlaceholder, setCustomPlaceholder] = useState<string>(() => readComposerPlaceholder());
-  const saveTimerRef = useRef<number | null>(null);
-  const dirtyRef = useRef(false);
-
-  const clearSaveTimer = useCallback(() => {
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => clearSaveTimer, [clearSaveTimer]);
 
   useEffect(() => {
     const onCustom = (event: Event) => {
@@ -103,7 +91,7 @@ export function useComposerPlaceholder(options: UseComposerPlaceholderOptions = 
     let cancelled = false;
     const syncFromServer = () => {
       void fetchComposerPlaceholder().then((remote) => {
-        if (cancelled || remote === null || dirtyRef.current) return;
+        if (cancelled || remote === null) return;
         if (remote !== readComposerPlaceholder()) {
           writeComposerPlaceholder(remote);
         } else {
@@ -117,51 +105,20 @@ export function useComposerPlaceholder(options: UseComposerPlaceholderOptions = 
         syncFromServer();
       }
     };
+    const onNotificationPoll = () => {
+      syncFromServer();
+    };
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener(NOTIFICATION_POLL_EVENT, onNotificationPoll);
     return () => {
       cancelled = true;
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener(NOTIFICATION_POLL_EVENT, onNotificationPoll);
     };
   }, [hydrate]);
-
-  const commitToServer = useCallback(
-    (value: string) => {
-      clearSaveTimer();
-      dirtyRef.current = false;
-      void saveComposerPlaceholder(value);
-    },
-    [clearSaveTimer],
-  );
-
-  const setPlaceholder = useCallback(
-    (value: string) => {
-      const capped = value.slice(0, COMPOSER_PLACEHOLDER_MAX_LEN);
-      dirtyRef.current = true;
-      setCustomPlaceholder(capped);
-      writeComposerPlaceholder(capped);
-      clearSaveTimer();
-      saveTimerRef.current = window.setTimeout(() => {
-        saveTimerRef.current = null;
-        dirtyRef.current = false;
-        void saveComposerPlaceholder(capped);
-      }, 450);
-    },
-    [clearSaveTimer],
-  );
-
-  const resetPlaceholder = useCallback(() => {
-    clearSaveTimer();
-    dirtyRef.current = false;
-    setCustomPlaceholder('');
-    writeComposerPlaceholder('');
-    void saveComposerPlaceholder('');
-  }, [clearSaveTimer]);
 
   return {
     customPlaceholder,
     effectivePlaceholder: customPlaceholder.trim() || DEFAULT_COMPOSER_PLACEHOLDER,
-    setPlaceholder,
-    commitPlaceholder: commitToServer,
-    resetPlaceholder,
   };
 }
