@@ -30,7 +30,7 @@ export function getHistoryChunk(chunkId) {
   return apiFetch(`/api/memory/history_chunks/${chunkId}/`, { method: 'GET' });
 }
 export function updateHistoryChunk(chunkId, data) {
-  // PATCH allowed fields: topic_label, keywords, unresolved
+  // PATCH allowed field: keywords (string[])
   return apiFetch(`/api/memory/history_chunks/${chunkId}/`, { method: 'PATCH', body: data });
 }
 
