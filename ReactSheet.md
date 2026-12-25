@@ -61,13 +61,9 @@
 - 便签由消息正文中的有效 `<pin>…</pin>` 创建、由 `<unpin id=N>` 取消（user 与 assistant 均可）；消息正文原样保留标签，前端不再把 pin/unpin 渲染为卡片。
 
 **行内标签状态（#130 CP4）**
-- 同一 `inline_state` additive 增加 `block: { unblock_at: string /* ISO-8601 */ } | null` 与 `staged: StagedMessage[]`。`block` 只在禁言生效中（`unblock_at` 未到）时非空；`StagedMessage = { id: number; content: string; clicked_at: string /* ISO-8601 */; failed: boolean }`，只含尚未送达模型的暂存消息，按发送顺序。
-- `failed: true`：该批 flush 以非 busy 原因失败（模型/预检错误或崩溃）。这是终态：后端不再自动重发（包括重启），只展示给用户，由用户丢弃或手动重新发送。
-- 前端在 composer 上方显示禁言倒计时与暂存气泡（不进消息流）。`block` 非空或存在 `failed: false` 的暂存时 composer 只能发文字：附件、录音、发送/重试已有录音、带藏品与编辑/重新生成均禁用，已有的录音与附件保留到解锁后再发。期间 detail 每 2s 重新读取一次，直到 `block` 为空且没有未失败的暂存为止。
-
-**DELETE /api/agents/conversations/<pk>/staged/<staged_id>/** — 丢弃发送失败的暂存消息（#130 CP4）
-- `204 No Content`：删除该行（之后不再出现在 `inline_state.staged`）。
-- `404`：`{"code": "not_found", "error": "暂存消息不存在或不是发送失败状态"}`（不属于该会话、不存在，或不是 `failed` 状态）。
+- 同一 `inline_state` additive 增加 `block: { unblock_at: string /* ISO-8601 */ } | null` 与 `staged: StagedMessage[]`。`block` 只在禁言生效中（`unblock_at` 未到）时非空；`StagedMessage = { id: number; content: string; clicked_at: string /* ISO-8601 */ }`，只含尚未进入消息记录的暂存消息，按发送顺序。
+- 暂存没有失败状态：解禁后每条都会进入消息记录（回合失败也一样），随即从 `staged` 消失。
+- 前端把暂存气泡排在消息流末尾，composer 上方只显示禁言倒计时。`block` 非空或 `staged` 非空时 composer 只能发文字：附件、录音、发送/重试已有录音、带藏品与编辑/重新生成均禁用，已有的录音与附件保留到解锁后再发。期间 detail 每 2s 重新读取一次；有暂存行消失时重新读取最新消息窗口。
 
 **DELETE /api/agents/conversations/<pk>/pins/<pin_id>/** — 便利贴 × 关闭
 - `204 No Content`：软删除（之后不再出现在 `inline_state.pins` 与模型侧注入中）。
@@ -212,7 +208,7 @@ Content-Type: application/json
 {"status": "staged", "unblock_at": "2026-11-13T16:00:00+00:00"}
 ```
 
-`unblock_at` 只在禁言时出现；后端回合期间的暂存没有该字段。SSE 与 `?mode=async` 两种 transport 都返回这个 JSON（不是事件流 / async acknowledgement），客户端应视为已受理：清空草稿、不进入运行态、重新读取会话 detail。暂存消息对模型不可见；禁言到期（或 `<block=0s>`）/ 后端回合结束后，后端把全部暂存按发送顺序拼成一条 user 消息、沿用上次请求状态自动发出。拼接格式（禁言与后端回合两种暂存相同；`at` 为点击发送的本地时间 `HH:MM`；标签不成对，正文到下一个 `<staged>` 或消息末尾为止，两条之间空一行）：
+`unblock_at` 只在禁言时出现；后端回合期间的暂存没有该字段。SSE 与 `?mode=async` 两种 transport 都返回这个 JSON（不是事件流 / async acknowledgement），客户端应视为已受理：清空草稿、不进入运行态、重新读取会话 detail。暂存消息对模型不可见；禁言到期（或 `<block=0s>`）/ 后端回合结束后，后端把每条暂存按发送顺序写成一行 user 消息，再沿用上次请求状态自动触发一次回复；回合失败时这些消息仍留在记录中。Runtime（AGY 等）路径把整批合并为一条 user 消息发送，旧记录也有这种合并行，所以客户端要能渲染含多个标签的消息。格式（`at` 为点击发送的本地时间 `HH:MM`；标签不成对，正文到下一个 `<staged>` 或消息末尾为止，两条之间空一行）：
 
 ```
 <staged at="01:57">

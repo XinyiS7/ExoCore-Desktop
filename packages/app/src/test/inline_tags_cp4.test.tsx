@@ -28,14 +28,12 @@ describe('inline_state block / staged normalization', () => {
       normalizeStaged({
         staged: [
           { id: 1, content: '在吗', clicked_at: '2026-11-13T15:59:00Z' },
-          { id: 3, content: '没发出', clicked_at: '2026-11-13T15:59:00Z', failed: true },
           { id: 'x', content: '坏的', clicked_at: '2026-11-13T15:59:00Z' },
           { id: 2, content: null, clicked_at: '2026-11-13T15:59:00Z' },
         ],
       }),
     ).toEqual([
-      { id: 1, content: '在吗', clickedAt: '2026-11-13T15:59:00Z', failed: false },
-      { id: 3, content: '没发出', clickedAt: '2026-11-13T15:59:00Z', failed: true },
+      { id: 1, content: '在吗', clickedAt: '2026-11-13T15:59:00Z' },
     ]);
     expect(normalizeStaged({ pins: [] })).toEqual([]);
   });
@@ -87,7 +85,7 @@ afterEach(() => {
 });
 
 describe('staging area and text-only composer', () => {
-  it('a block shows the countdown and staged bubbles outside the timeline; uploads and recording are disabled', async () => {
+  it('a block shows only the countdown above the composer, staged bubbles scroll with the stream; uploads and recording are disabled', async () => {
     installRuntimeFetch([
       { test: '/api/agents/presets/', handler: () => jsonResponse([PRESET]) },
       {
@@ -104,10 +102,14 @@ describe('staging area and text-only composer', () => {
     ]);
     renderApp(['/chat/60']);
 
-    const area = await screen.findByRole('region', { name: '暂存区' });
-    expect(within(area).getByRole('status').textContent).toMatch(/禁言中 · 剩余 (2:5\d|3:00)/);
+    const area = await screen.findByRole('region', { name: '暂存消息' });
     expect(within(area).getByText('在吗')).toBeInTheDocument();
-    expect(area.closest('.app-scroll')).toBeNull();
+    expect(within(area).getByText(/^暂存 · /)).toBeInTheDocument();
+    expect(area.closest('.app-scroll')).not.toBeNull();
+    const countdown = screen.getByText(/禁言中 · 剩余/);
+    expect(countdown.textContent).toMatch(/禁言中 · 剩余 (2:5\d|3:00)/);
+    expect(countdown.closest('.app-scroll')).toBeNull();
+    expect(screen.queryByText('还没有消息')).toBeNull();
     expect(screen.getByRole('button', { name: '选择图片附件' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '展开更多附件与游乐抽屉' }));
     expect(screen.getByRole('menuitem', { name: '选择文件附件' })).toBeDisabled();
@@ -124,7 +126,7 @@ describe('staging area and text-only composer', () => {
     ]);
     renderApp(['/chat/60']);
     await screen.findByText('还没有消息');
-    expect(screen.queryByRole('region', { name: '暂存区' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '暂存消息' })).toBeNull();
     expect(screen.getByRole('button', { name: '选择图片附件' })).toBeEnabled();
   });
 
@@ -153,11 +155,11 @@ describe('staging area and text-only composer', () => {
     fireEvent.change(textbox, { target: { value: '在吗' } });
     fireEvent.keyDown(textbox, { key: 'Enter', shiftKey: true });
 
-    const area = await screen.findByRole('region', { name: '暂存区' });
+    const area = await screen.findByRole('region', { name: '暂存消息' });
     await waitFor(() => expect(within(area).getByText('在吗')).toBeInTheDocument());
     expect(textbox).toHaveValue('');
-    // Not an optimistic timeline bubble and no turn is running.
-    expect(document.querySelector('.app-scroll')?.textContent ?? '').not.toContain('在吗');
+    // One staged bubble, no optimistic copy, and no turn is running.
+    expect(screen.getAllByText('在吗')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: '停止生成' })).toBeNull();
     const posts = calls.filter((c) => c.init?.method === 'POST' && c.url.pathname === '/api/agents/chat/60/');
     expect(posts.map((c) => c.url.search)).toEqual([transport === 'async' ? '?mode=async' : '']);
@@ -180,10 +182,10 @@ describe('staging area and text-only composer', () => {
       { test: '/api/agents/chat/60/', handler: () => jsonResponse(EMPTY_PAGE) },
     ]);
     renderApp(['/chat/60']);
-    await screen.findByRole('region', { name: '暂存区' });
+    await screen.findByText(/禁言中/);
     expect(screen.getByRole('button', { name: '选择图片附件' })).toBeDisabled();
     block = null;
-    await waitFor(() => expect(screen.queryByRole('region', { name: '暂存区' })).toBeNull(), { timeout: 4000 });
+    await waitFor(() => expect(screen.queryByText(/禁言中/)).toBeNull(), { timeout: 4000 });
     expect(screen.getByRole('button', { name: '选择图片附件' })).toBeEnabled();
   });
 });
@@ -203,7 +205,7 @@ describe('staging detail refresh cadence (CP4-F04)', () => {
       { test: '/api/agents/chat/60/', handler: () => jsonResponse(EMPTY_PAGE) },
     ]);
     renderApp(['/chat/60']);
-    await screen.findByRole('region', { name: '暂存区' });
+    await screen.findByRole('region', { name: '暂存消息' });
     // Block over, flush not committed yet: the reread still has the staged row.
     state = { block: null, staged: state.staged };
     await waitFor(() => expect(screen.queryByText(/禁言中/)).toBeNull(), { timeout: 3000 });
@@ -212,7 +214,7 @@ describe('staging detail refresh cadence (CP4-F04)', () => {
     expect(screen.getByRole('button', { name: '选择图片附件' })).toBeDisabled();
 
     state = { block: null, staged: [] };
-    await waitFor(() => expect(screen.queryByRole('region', { name: '暂存区' })).toBeNull(), { timeout: STAGING_REFRESH_MS * 2 });
+    await waitFor(() => expect(screen.queryByRole('region', { name: '暂存消息' })).toBeNull(), { timeout: STAGING_REFRESH_MS * 2 });
     expect(screen.getByRole('button', { name: '选择图片附件' })).toBeEnabled();
     const settled = detailReads(calls);
     await act(() => new Promise((resolve) => setTimeout(resolve, STAGING_REFRESH_MS * 1.5)));
@@ -229,45 +231,52 @@ describe('staging detail refresh cadence (CP4-F04)', () => {
       { test: '/api/agents/chat/60/', handler: () => jsonResponse(EMPTY_PAGE) },
     ]);
     renderApp(['/chat/60']);
-    const area = await screen.findByRole('region', { name: '暂存区' });
+    const area = await screen.findByRole('region', { name: '暂存消息' });
     expect(within(area).queryByText(/禁言中/)).toBeNull();
     const first = detailReads(calls);
     await waitFor(() => expect(detailReads(calls)).toBeGreaterThan(first), { timeout: STAGING_REFRESH_MS * 2 });
     state = { staged: [] };
-    await waitFor(() => expect(screen.queryByRole('region', { name: '暂存区' })).toBeNull(), { timeout: STAGING_REFRESH_MS * 2 });
+    await waitFor(() => expect(screen.queryByRole('region', { name: '暂存消息' })).toBeNull(), { timeout: STAGING_REFRESH_MS * 2 });
     expect(screen.getByRole('button', { name: '选择图片附件' })).toBeEnabled();
   }, 15000);
 });
 
-describe('failed staged sends (CP4-F02)', () => {
-  it('a failed row is shown as failed, does not lock the composer or poll, and can be discarded', async () => {
-    let staged: unknown[] = [{ id: 5, content: '没发出', clicked_at: '2026-11-13T15:59:00Z', failed: true }];
-    const { calls } = installRuntimeFetch([
+describe('staged sends entering the history', () => {
+  it('rows that left the staged list are read into the timeline without waiting for a reply', async () => {
+    let staged: unknown[] = [
+      { id: 5, content: '第一条', clicked_at: '2026-11-13T15:58:00Z' },
+      { id: 6, content: '第二条', clicked_at: '2026-11-13T15:59:00Z' },
+    ];
+    let page: Record<string, unknown> = EMPTY_PAGE;
+    installRuntimeFetch([
       { test: '/api/agents/presets/', handler: () => jsonResponse([PRESET]) },
-      {
-        test: '/api/agents/conversations/60/staged/5/',
-        method: 'DELETE',
-        handler: () => {
-          staged = [];
-          return jsonResponse(null, 204);
-        },
-      },
       { test: '/api/agents/conversations/60/', handler: () => jsonResponse(conversation({ staged })) },
-      { test: '/api/agents/chat/60/', handler: () => jsonResponse(EMPTY_PAGE) },
+      { test: '/api/agents/chat/60/', handler: () => jsonResponse(page) },
     ]);
     renderApp(['/chat/60']);
-    const area = await screen.findByRole('region', { name: '暂存区' });
-    expect(within(area).getByRole('alert').textContent).toMatch(/发送失败.*不会自动重发/);
-    expect(within(area).getByText('没发出')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '选择图片附件' })).toBeEnabled();
-    const reads = detailReads(calls);
-    await act(() => new Promise((resolve) => setTimeout(resolve, STAGING_REFRESH_MS * 1.5)));
-    expect(detailReads(calls)).toBe(reads);
+    await screen.findByRole('region', { name: '暂存消息' });
 
-    fireEvent.click(within(area).getByRole('button', { name: '丢弃发送失败的暂存消息：没发出' }));
-    await waitFor(() => expect(screen.queryByRole('region', { name: '暂存区' })).toBeNull());
-    expect(calls.some((c) => c.init?.method === 'DELETE' && c.url.pathname.endsWith('/staged/5/'))).toBe(true);
-  }, 10000);
+    const row = (id: number, index: number, content: string) => ({
+      id,
+      role: 'user',
+      content,
+      created_at: '2026-11-13T16:00:00Z',
+      index_in_session: index,
+    });
+    page = {
+      messages: [row(101, 0, '<staged at="16:58">\n第一条'), row(102, 1, '<staged at="16:59">\n第二条')],
+      total_count: 2,
+      has_more: false,
+    };
+    staged = [];
+    await waitFor(() => expect(document.querySelectorAll('[data-message-id]')).toHaveLength(2), {
+      timeout: STAGING_REFRESH_MS * 3,
+    });
+    expect(screen.queryByRole('region', { name: '暂存消息' })).toBeNull();
+    expect(screen.getAllByText('第一条')).toHaveLength(1);
+    expect(screen.getByText('暂存 · 16:58')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /丢弃/ })).toBeNull();
+  }, 15000);
 });
 
 describe('text-only composer with a kept clip / attachment / recovery (CP4-F03)', () => {

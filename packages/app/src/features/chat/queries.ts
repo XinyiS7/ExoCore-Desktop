@@ -14,7 +14,6 @@ import {
   cancelSessionReload,
   createConversation,
   deleteConversationPin,
-  deleteStagedMessage,
   deleteTheaterDocument,
   editAssistantMessage,
   fetchMessagePage,
@@ -107,7 +106,7 @@ export function useConversationQuery(id: number) {
     // #122: returning from external CLI/terminal refreshes session_prompt,
     // revision metadata and pending reload state without global polling.
     refetchOnWindowFocus: true,
-    // Until the flush settles (block over, staged rows sent or failed) the
+    // Until the flush settles (block over, staged rows in the history) the
     // detail is re-read on a fixed cadence; it stops once nothing is owed.
     refetchInterval: (query) => (stagingUnsettled(query.state.data) ? STAGING_REFRESH_MS : false),
   });
@@ -203,15 +202,6 @@ export function findPersistedMessage(
     }
   }
   return null;
-}
-
-/** Discard a failed staged send (#130 CP4); re-reads detail either way. */
-export function useDiscardStagedMutation(conversationId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (stagedId: number) => deleteStagedMessage(conversationId, stagedId),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.conversation(conversationId) }),
-  });
 }
 
 /** Sticky-note × (#130 CP2): the board re-reads detail whether it worked or was already gone. */

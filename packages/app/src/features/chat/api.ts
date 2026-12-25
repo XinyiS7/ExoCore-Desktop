@@ -242,7 +242,7 @@ export function normalizeStaged(state: unknown): StagedMessageView[] {
   if (!isRecord(state) || !Array.isArray(state.staged)) return [];
   return state.staged.flatMap((row: unknown) =>
     isRecord(row) && isInt(row.id) && typeof row.content === 'string' && typeof row.clicked_at === 'string'
-      ? [{ id: row.id, content: row.content, clickedAt: row.clicked_at, failed: row.failed === true }]
+      ? [{ id: row.id, content: row.content, clickedAt: row.clicked_at }]
       : [],
   );
 }
@@ -617,15 +617,10 @@ export async function deleteConversationPin(id: number, pinId: number): Promise<
   await apiFetch(`/api/agents/conversations/${id}/pins/${pinId}/`, { method: 'DELETE' });
 }
 
-/** DELETE /api/agents/conversations/<pk>/staged/<id>/ — discard a failed staged send (#130 CP4). */
-export async function deleteStagedMessage(id: number, stagedId: number): Promise<void> {
-  await apiFetch(`/api/agents/conversations/${id}/staged/${stagedId}/`, { method: 'DELETE' });
-}
-
 /** True while the backend still owes a flush: a block holds or a staged send is pending. */
 export function stagingUnsettled(conversation: ConversationSummary | undefined): boolean {
   if (!conversation) return false;
-  return Boolean(conversation.block) || (conversation.staged ?? []).some((row) => !row.failed);
+  return Boolean(conversation.block) || (conversation.staged ?? []).length > 0;
 }
 
 /** DELETE .../theater-documents/<docId>/ */

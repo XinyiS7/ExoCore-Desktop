@@ -23,7 +23,7 @@ import {
 import { MessageTimeline } from './MessageTimeline';
 import { PinBoard } from './inlineTags/PinBoard';
 import { FloatingTimerBoard } from './inlineTags/FloatingTimerBoard';
-import { StagingArea } from './inlineTags/StagingArea';
+import { BlockCountdown, StagedMessages } from './inlineTags/StagingArea';
 import { DiceRollOverlay } from './inlineTags/DiceRollOverlay';
 import { RollReplayContext } from './inlineTags/rollReplay';
 import { useComposerToys } from './inlineTags/useComposerToys';
@@ -31,7 +31,7 @@ import type { ReconcileOutcome } from './runtime/types';
 import { readBackTarget } from './backTarget';
 import { MessageMinimap } from './minimap/MessageMinimap';
 import { useMessageJump } from './useMessageJump';
-import type { MessageView } from './types';
+import type { MessageView, StagedMessageView } from './types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '../../shared/useDocumentTitle';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/AsyncState';
@@ -58,6 +58,8 @@ import { SessionSettingTag } from './SessionSettingTag';
 import { buildHeaderTelemetry, resolveHeaderLastTurn } from './headerTelemetry';
 import { ThemeSlotIcon } from '../../themes/ThemeSlotIcon';
 import { useEffectiveTheme, useThemePack } from '../../themes/useThemePack';
+
+const NO_STAGED: readonly StagedMessageView[] = [];
 
 /** Distinct invalid-URL state — no request is issued for bad route params. */
 function InvalidConversationState() {
@@ -507,6 +509,26 @@ export function ConversationPage() {
     }
   }, [id, queryClient]);
 
+  // #130: a staged send that left the list is a history row now; read it in.
+  // (Its reply, when there is one, still comes with the arrival refresh.)
+  const stagedMessages = conversationQuery.data?.staged ?? NO_STAGED;
+  const shownStaged = useRef({ id, staged: stagedMessages });
+  useEffect(() => {
+    const previous = shownStaged.current;
+    shownStaged.current = { id, staged: stagedMessages };
+    if (previous.id !== id) return;
+    if (previous.staged.some((row) => !stagedMessages.some((current) => current.id === row.id))) {
+      void performFreshReconciliation();
+    }
+  }, [id, stagedMessages, performFreshReconciliation]);
+
+  // A newly staged send is the user's own message: keep it in view.
+  useEffect(() => {
+    if (stagedMessages.length > 0 && isNearBottomRef.current && scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [stagedMessages.length]);
+
   // Reader near-bottom + runtime idle: automatically fetch newest window
   useEffect(() => {
     if (hasPendingArrivals && isNearBottomRef.current && !busy && !controlsPending) {
@@ -945,7 +967,8 @@ export function ConversationPage() {
               ) : null}
 
               {merged !== undefined && !pagesQuery.isError ? (
-                merged.rows.length === 0 && !merged.hasOlder && !optimisticUser && !runtimeAssistant ? (
+                merged.rows.length === 0 && !merged.hasOlder && !optimisticUser && !runtimeAssistant &&
+                stagedMessages.length === 0 ? (
                   <EmptyState
                     title="还没有消息"
                     hint="这个会话还没有内容。在下方输入消息开始对话。"
@@ -995,6 +1018,7 @@ export function ConversationPage() {
                   assistantPresetId={conversation?.agentPresetId ?? null}
                 />
               ) : null}
+              <StagedMessages staged={stagedMessages} />
             </div>
           </RollReplayContext.Provider>
 
@@ -1065,8 +1089,12 @@ export function ConversationPage() {
         onDismissTransient={dismissTransient}
       />
 
-      {conversation !== undefined ? (
-        <StagingArea conversationId={id} block={conversation.block ?? null} staged={conversation.staged ?? []} />
+      {conversation?.block ? (
+        <BlockCountdown
+          key={conversation.block.unblockAt}
+          conversationId={id}
+          unblockAt={conversation.block.unblockAt}
+        />
       ) : null}
 
       {/* Composer (Always accessible at bottom of conversation view) */}
