@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Edit2, GitBranch, RotateCw } from 'lucide-react';
 import type { AssistantRunTraceProjection, MessageRole, MessageView } from './types';
 import type { OptimisticUserRow, RuntimeAssistantRow } from './runtime/types';
@@ -6,6 +6,7 @@ import { MessageContent } from './MessageContent';
 import { SpoilerUnlockContext } from './inlineTags/spoilerUnlock';
 import { TimerTimelineContext, findLaterTimerResolution } from './inlineTags/timerContext';
 import { hasVisibleBody } from './inlineTags/placeholders';
+import { splitStagedSections, withoutStagedMarkers, type StagedSection } from './inlineTags/staged';
 import { hasVisibleContent, inlineTagRole, isHiddenTimelineRow, messageArtifacts } from './timelineVisibility';
 import { AssistantMessageEditor } from './AssistantMessageEditor';
 import { formatTimeOfDay } from './time';
@@ -135,6 +136,12 @@ function MessageRowItem({
   // Body as shown after inline-tag projection (a pure <pin> shows nothing, #130 D-F).
   const hasContentText = hasVisibleContent(message);
   const hasUserCards = isUser && presentations.some((item) => item.card !== null);
+  // One bubble per staged send (#130); every other message is a single bubble.
+  const bubbles = useMemo<StagedSection[]>(() => {
+    const sections = isUser ? splitStagedSections(message.content ?? '') : null;
+    const shown = sections?.filter((section) => hasVisibleBody(section.content, 'user')) ?? [];
+    return shown.length > 0 ? shown : [{ at: null, content: message.content }];
+  }, [isUser, message.content]);
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const copyTimeoutRef = useRef<number | null>(null);
@@ -148,7 +155,7 @@ function MessageRowItem({
   const handleCopyContent = async () => {
     if (!message.content) return;
     try {
-      await navigator.clipboard.writeText(message.content);
+      await navigator.clipboard.writeText(isUser ? withoutStagedMarkers(message.content) : message.content);
       setCopied(true);
       if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
       copyTimeoutRef.current = window.setTimeout(() => setCopied(false), 1500);
@@ -181,66 +188,75 @@ function MessageRowItem({
         ) : null}
       </header>
 
-      <div
-        className={
-          hasUserCards
-            ? `app-msg-body app-msg-body--with-cards${hasContentText ? '' : ' app-msg-body--cards-only'}`
-            : 'app-msg-body'
-        }
-      >
-        {userCornerTL ? (
-          <img src={userCornerTL} alt="" aria-hidden="true" className="app-msg-corner app-msg-corner--tl" />
-        ) : null}
-        {userCornerBR ? (
-          <img src={userCornerBR} alt="" aria-hidden="true" className="app-msg-corner app-msg-corner--br" />
-        ) : null}
-        {isAssistant && (message.assistantRunTrace || hasReasoning) ? (
-          <AssistantRunTrace
-            reasoning={message.reasoningContent}
-            projection={message.assistantRunTrace}
-            legacyToolDetailsUnavailable={
-              message.assistantRunTrace?.availability === 'legacy_unavailable' ||
-              (!message.assistantRunTrace && hasReasoning)
-            }
-          />
-        ) : null}
-        {editing && onSaveAssistantMessage ? (
-          <AssistantMessageEditor
-            initialContent={message.content}
-            saveDisabled={isRunActive}
-            assistantName={assistantName}
-            onSave={(content) => onSaveAssistantMessage(message.id, content)}
-            onClose={() => setEditing(false)}
-          />
-        ) : hasContentText ? (
-          <MessageContent
-            content={message.content}
-            conversationId={isAssistant ? conversationId : undefined}
-            messageId={isAssistant ? message.id : undefined}
-            inlineTags={inlineTagRole(message.role)}
-            inlineRolls={message.inlineRolls}
-            inlineVoices={inlineVoices}
-            assistantName={assistantName}
-          />
-        ) : hasAttachments || hasVoiceToolErrors || hasPresentations || message.content?.trim() ? null : (
-          <span className="app-muted">（空消息）</span>
-        )}
-        {hasAttachments ? (
-          <MessageAttachments
-            attachments={attachments}
-            meta={attachmentsMeta}
-            conversationId={conversationId}
-          />
-        ) : null}
-        {hasPresentations ? (
-          <MessagePresentations
-            presentations={presentations}
-            role={isUser ? 'user' : 'assistant'}
-            conversationId={conversationId}
-          />
-        ) : null}
-        {hasVoiceToolErrors ? <VoiceToolErrors errors={voiceToolErrors} /> : null}
-      </div>
+      {bubbles.map((bubble, index) => {
+        // Attachments and cards belong to the message, so they close its last bubble.
+        const isLast = index === bubbles.length - 1;
+        return (
+          <Fragment key={index}>
+            {bubble.at !== null ? <p className="app-msg-staged-meta">暂存 · {bubble.at}</p> : null}
+            <div
+              className={
+                hasUserCards
+                  ? `app-msg-body app-msg-body--with-cards${hasContentText ? '' : ' app-msg-body--cards-only'}`
+                  : 'app-msg-body'
+              }
+            >
+              {userCornerTL ? (
+                <img src={userCornerTL} alt="" aria-hidden="true" className="app-msg-corner app-msg-corner--tl" />
+              ) : null}
+              {userCornerBR ? (
+                <img src={userCornerBR} alt="" aria-hidden="true" className="app-msg-corner app-msg-corner--br" />
+              ) : null}
+              {isAssistant && (message.assistantRunTrace || hasReasoning) ? (
+                <AssistantRunTrace
+                  reasoning={message.reasoningContent}
+                  projection={message.assistantRunTrace}
+                  legacyToolDetailsUnavailable={
+                    message.assistantRunTrace?.availability === 'legacy_unavailable' ||
+                    (!message.assistantRunTrace && hasReasoning)
+                  }
+                />
+              ) : null}
+              {editing && onSaveAssistantMessage ? (
+                <AssistantMessageEditor
+                  initialContent={message.content}
+                  saveDisabled={isRunActive}
+                  assistantName={assistantName}
+                  onSave={(content) => onSaveAssistantMessage(message.id, content)}
+                  onClose={() => setEditing(false)}
+                />
+              ) : hasContentText ? (
+                <MessageContent
+                  content={bubble.content}
+                  conversationId={isAssistant ? conversationId : undefined}
+                  messageId={isAssistant ? message.id : undefined}
+                  inlineTags={inlineTagRole(message.role)}
+                  inlineRolls={message.inlineRolls}
+                  inlineVoices={inlineVoices}
+                  assistantName={assistantName}
+                />
+              ) : hasAttachments || hasVoiceToolErrors || hasPresentations || message.content?.trim() ? null : (
+                <span className="app-muted">（空消息）</span>
+              )}
+              {isLast && hasAttachments ? (
+                <MessageAttachments
+                  attachments={attachments}
+                  meta={attachmentsMeta}
+                  conversationId={conversationId}
+                />
+              ) : null}
+              {isLast && hasPresentations ? (
+                <MessagePresentations
+                  presentations={presentations}
+                  role={isUser ? 'user' : 'assistant'}
+                  conversationId={conversationId}
+                />
+              ) : null}
+              {isLast && hasVoiceToolErrors ? <VoiceToolErrors errors={voiceToolErrors} /> : null}
+            </div>
+          </Fragment>
+        );
+      })}
 
       {/* Unified action bar below the message (#72 U3). Edit / regenerate /
           branch stay run-locked (§7.1, §7.4, §7.5); the P2T voice control

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { MessageView } from '../types';
 import { headExcerpt, matchExcerpt, type MatchExcerpt } from './excerpt';
+import { withoutStagedMarkers } from '../inlineTags/staged';
 import { hasVisibleContent, isHiddenTimelineRow } from '../timelineVisibility';
 import {
   clearFlashState,
@@ -38,10 +39,10 @@ export function useMessageMinimap(
 
   const entries = useMemo<MinimapEntry[]>(() => {
     const trimmed = query.trim();
-    if (!trimmed) return userRows.map((m) => ({ id: m.id, head: headExcerpt(m.content), hit: null }));
     return userRows.flatMap((m) => {
-      const hit = matchExcerpt(m.content, trimmed);
-      return hit ? [{ id: m.id, head: headExcerpt(m.content), hit }] : [];
+      const text = withoutStagedMarkers(m.content);
+      const hit = trimmed ? matchExcerpt(text, trimmed) : null;
+      return hit || !trimmed ? [{ id: m.id, head: headExcerpt(text), hit }] : [];
     });
   }, [userRows, query]);
 

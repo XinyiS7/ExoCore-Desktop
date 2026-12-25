@@ -34,6 +34,7 @@ export type InlineTag =
   | { kind: 'timer'; seconds: number; title: string | null }
   | { kind: 'timer_cancel'; title: string }
   | { kind: 'timer_fired'; title: string; fireAt: string }
+  | { kind: 'staged'; at: string }
   | { kind: 'roll'; expr: string }
   | { kind: 'roll_result'; expr: string; by: string; dice: number[]; total: number };
 
@@ -51,7 +52,7 @@ export interface ParseOptions {
 }
 
 const PAIRED = new Set(['speak', 'spoiler', 'pin']);
-const TAG_NAMES = ['speak', 'spoiler', 'pin', 'unpin', 'block', 'timer_fired', 'timer', 'roll_result', 'roll'];
+const TAG_NAMES = ['speak', 'spoiler', 'pin', 'unpin', 'block', 'timer_fired', 'timer', 'staged', 'roll_result', 'roll'];
 
 // Name must be followed by `=`, whitespace, `/` or `>` so `<timerx>` / `<rolling>` are not tags.
 const OPEN_RE = new RegExp(
@@ -206,6 +207,9 @@ function parseHead(text: string, pos: number): HeadResult | null {
       if (value === undefined && has('title') && has('fire_at')) {
         tag = { kind: 'timer_fired', title: attrs.title, fireAt: attrs.fire_at };
       }
+      break;
+    case 'staged':
+      if (value === undefined && has('at')) tag = { kind: 'staged', at: attrs.at };
       break;
     case 'roll':
       if (value !== undefined && isValidDiceExpr(value)) tag = { kind: 'roll', expr: value };

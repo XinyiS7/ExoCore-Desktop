@@ -19,13 +19,16 @@ import { protectUnknownTags } from '../rawHtmlText';
 export type InlineTagRole = 'assistant' | 'user';
 
 /** Kinds a user message may carry (REQ: spoiler/speak/block/timer are assistant-only). */
-const USER_KINDS = new Set<InlineTag['kind']>(['pin', 'unpin', 'roll', 'roll_result', 'timer_fired']);
+const USER_KINDS = new Set<InlineTag['kind']>(['pin', 'unpin', 'roll', 'roll_result', 'timer_fired', 'staged']);
+/** Written by the backend into user messages only; elsewhere it is plain text. */
+const USER_ONLY_KINDS = new Set<InlineTag['kind']>(['staged']);
 const BLOCK_KINDS = new Set<InlineTag['kind']>(['speak', 'spoiler']);
 /**
  * D-F: pins live only in the conversation-level sticky-note area (CP2); the
  * message body shows neither the tag nor its content. Canonical text is untouched.
+ * Staged markers are drawn by the timeline as captions outside the bubbles.
  */
-const HIDDEN_KINDS = new Set<InlineTag['kind']>(['pin', 'unpin']);
+const HIDDEN_KINDS = new Set<InlineTag['kind']>(['pin', 'unpin', 'staged']);
 
 /**
  * One parse, projected for an author role: what the message body actually
@@ -64,7 +67,7 @@ function projectInlineTags(content: string, role: InlineTagRole, streaming: bool
     if (isRolledInPlace(segment, segments[i + 1])) continue;
     if (segment.type === 'text') {
       parts.push({ kind: 'text', text: segment.text, start: segment.start });
-    } else if (role === 'user' && !USER_KINDS.has(segment.tag.kind)) {
+    } else if (role === 'user' ? !USER_KINDS.has(segment.tag.kind) : USER_ONLY_KINDS.has(segment.tag.kind)) {
       parts.push({ kind: 'text', text: segment.raw, start: segment.start });
     } else if (!HIDDEN_KINDS.has(segment.tag.kind)) {
       parts.push({ kind: 'tag', tag: segment.tag, index: segment.index });

@@ -353,5 +353,38 @@
         "closed": true
       }
     ]
+  },
+  {
+    "name": "staged markers leave the message text and its pin top-level",
+    "input": "<staged at=\"01:57\">\n在吗 <pin>买牛奶</pin>\n\n<staged at=\"02:03\">\n回我",
+    "tags": [
+      {
+        "kind": "staged",
+        "index": 0,
+        "start": 0,
+        "raw": "<staged at=\"01:57\">",
+        "at": "01:57"
+      },
+      {
+        "kind": "pin",
+        "index": 1,
+        "start": 23,
+        "raw": "<pin>买牛奶</pin>",
+        "body": "买牛奶",
+        "closed": true
+      },
+      {
+        "kind": "staged",
+        "index": 2,
+        "start": 39,
+        "raw": "<staged at=\"02:03\">",
+        "at": "02:03"
+      }
+    ]
+  },
+  {
+    "name": "staged without at is text",
+    "input": "<staged> <staged=01:57>",
+    "tags": []
   }
 ]

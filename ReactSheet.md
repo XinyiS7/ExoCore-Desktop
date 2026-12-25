@@ -212,7 +212,17 @@ Content-Type: application/json
 {"status": "staged", "unblock_at": "2026-11-13T16:00:00+00:00"}
 ```
 
-`unblock_at` 只在禁言时出现；后端回合期间的暂存没有该字段。SSE 与 `?mode=async` 两种 transport 都返回这个 JSON（不是事件流 / async acknowledgement），客户端应视为已受理：清空草稿、不进入运行态、重新读取会话 detail。暂存消息对模型不可见；禁言到期（或 `<block=0s>`）/ 后端回合结束后，后端把全部暂存按发送顺序拼成一条 user 消息、沿用上次请求状态自动发出。
+`unblock_at` 只在禁言时出现；后端回合期间的暂存没有该字段。SSE 与 `?mode=async` 两种 transport 都返回这个 JSON（不是事件流 / async acknowledgement），客户端应视为已受理：清空草稿、不进入运行态、重新读取会话 detail。暂存消息对模型不可见；禁言到期（或 `<block=0s>`）/ 后端回合结束后，后端把全部暂存按发送顺序拼成一条 user 消息、沿用上次请求状态自动发出。拼接格式（禁言与后端回合两种暂存相同；`at` 为点击发送的本地时间 `HH:MM`；标签不成对，正文到下一个 `<staged>` 或消息末尾为止，两条之间空一行）：
+
+```
+<staged at="01:57">
+第一条原文
+
+<staged at="02:03">
+第二条原文
+```
+
+该标签只由后端写入，正文入库时保留。
 
 暂存期间请求带上传文件、`pending_attachments` 或 `collection_items` 时（含 edit），返回 `400 {"code": "blocked_no_attachments", "error": "暂存期间只能发送文字，附件、录音与藏品无法发送"}`。纯文本的 edit / regenerate（带 `edit_message_id`）返回 `400 {"code": "blocked_edit_unavailable", "error": "禁言或后台回复期间无法编辑或重新生成消息"}`。两者都不预留回合、不写偏好、不写暂存，客户端保留输入。
 

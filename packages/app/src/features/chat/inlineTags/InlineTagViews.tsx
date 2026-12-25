@@ -161,8 +161,9 @@ export function InlineTagView({ tag, streaming, renderBody, roll, voice, assista
       return <SpoilerBlock tag={tag} renderBody={renderBody} />;
     case 'pin':
     case 'unpin':
-      // D-F: never shown in a message body (placeholders drops them; the
-      // sticky-note area renders pins from `inline_state.pins`).
+    case 'staged':
+      // Never shown in a message body (placeholders drops them): pins live in
+      // the sticky-note area (D-F), staged markers caption their bubbles.
       return null;
     case 'block':
       return (

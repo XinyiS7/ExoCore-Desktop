@@ -1124,6 +1124,18 @@
   padding: 8px 12px;
 }
 
+/* Staged sends (#130): caption outside each bubble of one user message. */
+.app-msg-staged-meta {
+  margin: 0 2px 4px;
+  text-align: right;
+  font-size: calc(11px * var(--exo-font-scale, 1));
+  color: var(--v4-text-mute);
+}
+
+.app-msg-body + .app-msg-staged-meta {
+  margin-top: 12px;
+}
+
 .app-msg-corner {
   position: absolute;
   pointer-events: none;
