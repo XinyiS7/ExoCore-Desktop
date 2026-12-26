@@ -1124,7 +1124,13 @@
   padding: 8px 12px;
 }
 
-/* Staged sends (#130): caption outside each bubble of one user message. */
+/* A queued send (#176) has not reached the Taxon yet. */
+.app-msg--queued .app-msg-body {
+  border-style: dashed;
+  opacity: 0.78;
+}
+
+/* Held-back sends (#130 / #176): caption outside each bubble. */
 .app-msg-staged-meta {
   margin: 0 2px 4px;
   text-align: right;

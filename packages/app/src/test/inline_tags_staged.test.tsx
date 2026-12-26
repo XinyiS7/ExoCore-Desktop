@@ -41,7 +41,7 @@ describe('staged sends', () => {
   it('draws one bubble per send with its caption outside the bubble', () => {
     const container = renderUser(STAGED);
     expect(container.querySelectorAll('article')).toHaveLength(1);
-    expect(texts(container, '.app-msg-staged-meta')).toEqual(['暂存 · 01:55', '暂存 · 01:57']);
+    expect(texts(container, '.app-msg-staged-meta')).toEqual(['暂存于 01:55', '暂存于 01:57']);
     const bodies = texts(container, '.app-msg-body');
     expect(bodies).toHaveLength(2);
     expect(bodies[0]).toBe('第一条');
@@ -52,7 +52,7 @@ describe('staged sends', () => {
 
   it('skips the bubble of a send that shows nothing', () => {
     const container = renderUser('<staged at="01:55">\n<pin>牛奶</pin>\n\n<staged at="01:57">\n在吗');
-    expect(texts(container, '.app-msg-staged-meta')).toEqual(['暂存 · 01:57']);
+    expect(texts(container, '.app-msg-staged-meta')).toEqual(['暂存于 01:57']);
     expect(texts(container, '.app-msg-body')).toEqual(['在吗']);
   });
 

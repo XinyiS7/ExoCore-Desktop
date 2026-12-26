@@ -63,6 +63,14 @@ function hasExactCanonicalUser(
   );
 }
 
+/** Caption of a held-back send (#176); an embedded marker carries the more exact time. */
+function deliveryCaption(message: MessageView, markerTime: string | null): string | null {
+  if (markerTime !== null) return `暂存于 ${markerTime}`;
+  if (message.deliveryState === 'queued') return '等待发送';
+  if (message.deliveryState === 'admitted') return `暂存于 ${formatTimeOfDay(message.createdAt)}`;
+  return null;
+}
+
 export interface MessageTimelineProps {
   messages: MessageView[];
   /**
@@ -76,6 +84,8 @@ export interface MessageTimelineProps {
   optimisticUser?: OptimisticUserRow | null;
   runtimeAssistant?: RuntimeAssistantRow | null;
   isRunActive?: boolean;
+  /** Edit and regenerate of user rows are closed (#176); branch and body edits only follow the run. */
+  rewriteLocked?: boolean;
   onEditMessage?: (id: number, content: string, isLatestUser: boolean) => void;
   onRegenerateMessage?: (id: number, isLatestUser: boolean) => void;
   onBranchMessage?: (id: number, snippet: string) => void;
@@ -93,6 +103,7 @@ function MessageRowItem({
   conversationId,
   isLatestUser,
   isRunActive,
+  rewriteLocked,
   onEditMessage,
   onRegenerateMessage,
   onBranchMessage,
@@ -105,6 +116,7 @@ function MessageRowItem({
   conversationId?: number;
   isLatestUser: boolean;
   isRunActive?: boolean;
+  rewriteLocked?: boolean;
   onEditMessage?: (id: number, content: string, isLatestUser: boolean) => void;
   onRegenerateMessage?: (id: number, isLatestUser: boolean) => void;
   onBranchMessage?: (id: number, snippet: string) => void;
@@ -170,7 +182,7 @@ function MessageRowItem({
 
   return (
     <article
-      className={`app-msg app-msg--${message.role}`}
+      className={`app-msg app-msg--${message.role}${message.deliveryState === 'queued' ? ' app-msg--queued' : ''}`}
       data-role={message.role}
       data-message-id={message.id}
     >
@@ -191,9 +203,10 @@ function MessageRowItem({
       {bubbles.map((bubble, index) => {
         // Attachments and cards belong to the message, so they close its last bubble.
         const isLast = index === bubbles.length - 1;
+        const caption = deliveryCaption(message, bubble.at);
         return (
           <Fragment key={index}>
-            {bubble.at !== null ? <p className="app-msg-staged-meta">暂存 · {bubble.at}</p> : null}
+            {caption !== null ? <p className="app-msg-staged-meta">{caption}</p> : null}
             <div
               className={
                 hasUserCards
@@ -319,7 +332,7 @@ function MessageRowItem({
             <button
               type="button"
               className="app-msg-action-btn"
-              disabled={isRunActive}
+              disabled={isRunActive || rewriteLocked}
               onClick={() => onEditMessage(message.id, message.content, isLatestUser)}
               title="编辑此条消息"
               aria-label="编辑此条消息"
@@ -332,7 +345,7 @@ function MessageRowItem({
             <button
               type="button"
               className="app-msg-action-btn"
-              disabled={isRunActive}
+              disabled={isRunActive || rewriteLocked}
               onClick={() => onRegenerateMessage(message.id, isLatestUser)}
               title="重新生成回答"
               aria-label="重新生成回答"
@@ -357,6 +370,7 @@ export function MessageTimeline({
   optimisticUser,
   runtimeAssistant,
   isRunActive,
+  rewriteLocked,
   onEditMessage,
   onRegenerateMessage,
   onBranchMessage,
@@ -440,6 +454,7 @@ export function MessageTimeline({
                 conversationId={conversationId}
                 isLatestUser={message.id === latestUserMessageId}
                 isRunActive={isRunActive}
+                rewriteLocked={rewriteLocked}
                 onEditMessage={onEditMessage}
                 onRegenerateMessage={onRegenerateMessage}
                 onBranchMessage={onBranchMessage}
