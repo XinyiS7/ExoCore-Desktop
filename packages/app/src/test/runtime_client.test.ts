@@ -10,6 +10,7 @@ import {
 } from '../features/chat/runtime/client';
 import { AppApiError } from '../features/chat/api';
 import type { AsyncAckResponse } from '../features/chat/runtime/types';
+import contract from './fixtures/inline_tags_contract_v1.json';
 import { installFetch, jsonResponse, unmockFetch } from './helpers';
 
 afterEach(() => unmockFetch());
@@ -408,22 +409,34 @@ describe('#130 CP4 staged chat POST', () => {
     installFetch([
       {
         test: /^\/api\/agents\/chat\/10\/(\?mode=async)?$/,
-        handler: () => jsonResponse({ status: 'staged', unblock_at: '2026-11-13T16:30:00+00:00' }),
+        handler: () => jsonResponse(contract.chat_responses.staged.body),
       },
     ]);
     const sse = await fetchChatSSEStream({ conversationId: 10, content: '在吗' });
     expect(isStagedAck(sse)).toBe(true);
-    expect(sse).toEqual({ kind: 'staged', unblockAt: '2026-11-13T16:30:00+00:00' });
+    expect(sse).toEqual({ kind: 'staged', messageId: 501, unblockAt: '2026-12-25T19:00:00+00:00' });
     const ack = await postChatAsync({ conversationId: 10, content: '在吗' });
-    expect(ack).toEqual({ kind: 'staged', unblockAt: '2026-11-13T16:30:00+00:00' });
+    expect(ack).toEqual({ kind: 'staged', messageId: 501, unblockAt: '2026-12-25T19:00:00+00:00' });
   });
 
-  it('a backend-turn staging has no unblock time', async () => {
-    installFetch([{ test: /^\/api\/agents\/chat\/10\/$/, handler: () => jsonResponse({ status: 'staged' }) }]);
-    expect(await fetchChatSSEStream({ conversationId: 10, content: '插一句' })).toEqual({
-      kind: 'staged',
-      unblockAt: null,
-    });
+  it.each([
+    ['no message_id', { message_id: undefined }],
+    ['message_id 0', { message_id: 0 }],
+    ['a negative message_id', { message_id: -1 }],
+    ['a fractional message_id', { message_id: 1.5 }],
+    ['a string message_id', { message_id: '501' }],
+    ['no unblock_at', { unblock_at: undefined }],
+    ['a null unblock_at', { unblock_at: null }],
+    ['an empty unblock_at', { unblock_at: '' }],
+    ['an unreadable unblock_at', { unblock_at: 'soon' }],
+    ['a non-ISO unblock_at', { unblock_at: '1' }],
+    ['an impossible unblock_at', { unblock_at: '2026-13-45T99:00:00Z' }],
+  ])('a staged answer with %s is an ambiguous write, not a success', async (_label, over) => {
+    const body = { ...contract.chat_responses.staged.body, ...over };
+    installFetch([{ test: '/api/agents/chat/10/', handler: () => jsonResponse(body) }]);
+    const failure = { code: 'CONTRACT', ambiguousWrite: true };
+    await expect(fetchChatSSEStream({ conversationId: 10, content: '在吗' })).rejects.toMatchObject(failure);
+    await expect(postChatAsync({ conversationId: 10, content: '在吗' })).rejects.toMatchObject(failure);
   });
 
   it('a non-staged JSON 200 on the SSE route is still a protocol error', async () => {

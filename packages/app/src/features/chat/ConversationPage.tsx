@@ -32,6 +32,7 @@ import type { ReconcileOutcome } from './runtime/types';
 import { readBackTarget } from './backTarget';
 import { MessageMinimap } from './minimap/MessageMinimap';
 import { useMessageJump } from './useMessageJump';
+import { useTimelineSync } from './useTimelineSync';
 import type { MessageView } from './types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '../../shared/useDocumentTitle';
@@ -385,6 +386,17 @@ export function ConversationPage() {
     operationPendingRef: cacheOperationPendingRef,
   });
   const controlsPending = thinkingPending || cacheControl.isOperationPending();
+  const localPending = busy || controlsPending;
+  // An errored read keeps its old `data`; the old state must not decide anything.
+  const inlineState = conversationQuery.isError ? null : (conv?.inlineState ?? null);
+  const { syncFailed } = useTimelineSync({
+    conversationId: id,
+    inlineState,
+    rows: merged?.rows,
+    localPending,
+    isOperationPending,
+    atBottom: !isAwayFromBottom && !hasActiveMessageJump,
+  });
   controlLockRef.current = busy || audioRecovery.isUploading();
 
   const handleRetryAudio = () => {
@@ -555,7 +567,6 @@ export function ConversationPage() {
   if (invalid) return <InvalidConversationState />;
 
   const conversation = conversationQuery.data;
-  const inlineState = conversationQuery.isError ? null : (conversation?.inlineState ?? null);
   const gate = resolveSendGate(inlineState);
   // #130 CP4 (D-E): while sends are staged only text can go out.
   const stagingTextOnly = gate.send === 'text';
@@ -1067,6 +1078,12 @@ export function ConversationPage() {
         onAcknowledgeUncertain={acknowledgeUncertain}
         onDismissTransient={dismissTransient}
       />
+
+      {syncFailed ? (
+        <p className="app-itag-block" role="status">
+          消息记录同步失败，正在自动重试
+        </p>
+      ) : null}
 
       {conversation?.inlineState.block ? (
         <BlockCountdown

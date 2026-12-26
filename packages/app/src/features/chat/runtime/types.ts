@@ -356,7 +356,9 @@ export type ReconcileOutcome =
   | 'error'
   | 'interrupted'
   | 'not_found'
-  | 'ack_refresh';
+  | 'ack_refresh'
+  /** #176: the send was queued, no turn ran. */
+  | 'staged';
 
 export interface ReconcileContext {
   outcome: ReconcileOutcome;

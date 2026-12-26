@@ -1,9 +1,25 @@
-import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { Link, Route, Routes } from 'react-router-dom';
+import { ConversationPage } from '../features/chat/ConversationPage';
 import { MessageTimeline, type MessageTimelineProps } from '../features/chat/MessageTimeline';
 import { formatTimeOfDay } from '../features/chat/time';
+import { IDLE_STATE_REFRESH_MS, queryKeys, STAGING_REFRESH_MS } from '../features/chat/queries';
+import { readRuntimeMarker, saveTransportPreference } from '../features/chat/runtime/storage';
 import type { MessageView } from '../features/chat/types';
-import { renderV4 } from './helpers';
+import contract from './fixtures/inline_tags_contract_v1.json';
+import { detailItem } from './collection_fixtures';
+import {
+  installRuntimeFetch,
+  jsonResponse,
+  renderApp,
+  renderV4,
+  runtimeTestPreset,
+  unmockFetch,
+  type MockRoute,
+} from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 /** #176 — queued / admitted sends, their convergence and the send gate on the page. */
 
@@ -81,4 +97,540 @@ describe('delivery captions', () => {
     expect(screen.getByRole('button', { name: '从该回答派生新会话' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '编辑此条回复' })).toBeEnabled();
   });
+});
+
+// ── A small stateful backend for the page-level groups ─────────────────────
+
+const ID = 60;
+const DETAIL = `/api/agents/conversations/${ID}/`;
+const CHAT = `/api/agents/chat/${ID}/`;
+const UNBLOCK_AT = () => new Date(Date.now() + 10 * 60_000).toISOString();
+
+interface WireRow {
+  id: number;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
+  index_in_session: number;
+  delivery_state?: string;
+  client_turn_id?: string | null;
+  inline_rolls?: unknown[];
+}
+
+type Answer = () => Response | Promise<Response>;
+
+const detailRow = (id: number, state: Record<string, unknown>, agentType = 'standard') => ({
+  id,
+  name: `conv ${id}`,
+  created_at: '2026-09-01T10:00:00Z',
+  frozen_project_ids: [],
+  project: 0,
+  project_name: null,
+  agent_type: agentType,
+  agent_preset_id: 5,
+  last_message_at: null,
+  thinking_level: 'auto',
+  memory_injection_enabled: null,
+  is_prime: false,
+  inline_state: inlineState(state),
+});
+
+function startBackend(
+  initial: { state?: Record<string, unknown>; rows?: WireRow[]; agentType?: string; routes?: MockRoute[] } = {},
+) {
+  const server = {
+    state: initial.state ?? {},
+    rows: initial.rows ?? [],
+    /** Overrides for a while; `null` = the normal answer. */
+    detail: null as Answer | null,
+    window: null as Answer | null,
+    chat: null as ((body: Record<string, unknown>) => Response | Promise<Response>) | null,
+    stop: null as Answer | null,
+    add(role: WireRow['role'], content: string, over: Partial<WireRow> = {}) {
+      const index = server.rows.length;
+      const row = { id: 501 + index, role, content, created_at: CREATED_AT, index_in_session: index, ...over };
+      server.rows = [...server.rows, row];
+      return row;
+    },
+    page: () => jsonResponse({ messages: server.rows, total_count: server.rows.length, has_more: false }),
+  };
+  const { calls } = installRuntimeFetch([
+    ...(initial.routes ?? []),
+    { test: '/api/agents/presets/', handler: () => jsonResponse([runtimeTestPreset(5)]) },
+    {
+      test: DETAIL,
+      method: 'GET',
+      handler: () =>
+        server.detail?.() ?? jsonResponse(detailRow(ID, server.state, initial.agentType)),
+    },
+    { test: CHAT, method: 'GET', handler: () => server.window?.() ?? server.page() },
+    {
+      test: CHAT,
+      method: 'POST',
+      handler: (_url, init) =>
+        server.chat?.(JSON.parse(String(init?.body)) as Record<string, unknown>) ??
+        jsonResponse({ error: 'no chat answer' }, 500),
+    },
+    { test: `${CHAT}stop/`, method: 'POST', handler: () => server.stop?.() ?? jsonResponse({ error: 'x' }, 500) },
+  ]);
+  const count = (path: string, method: string) =>
+    calls.filter((c) => c.url.pathname === path && (c.init?.method ?? 'GET') === method).length;
+  return {
+    server,
+    calls,
+    detailReads: () => count(DETAIL, 'GET'),
+    windowReads: () => count(CHAT, 'GET'),
+    posts: () => count(CHAT, 'POST'),
+    stops: () => calls.filter((c) => c.url.pathname === `${CHAT}stop/`),
+  };
+}
+
+type Backend = ReturnType<typeof startBackend>;
+
+/** The backend queues every send behind a block, as contract v1 §4.1. */
+function queueSends({ server }: Backend, unblockAt: string) {
+  server.chat = (body) => {
+    const row = server.add('user', String(body.content), {
+      delivery_state: 'queued',
+      client_turn_id: String(body.client_turn_id),
+    });
+    server.state = { ...server.state, pending_queue_count: Number(server.state.pending_queue_count ?? 0) + 1 };
+    return jsonResponse({ ...contract.chat_responses.staged.body, message_id: row.id, unblock_at: unblockAt });
+  };
+}
+
+const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+const composer = () => screen.findByRole('textbox', { name: /消息输入框/ });
+const bubbles = () => [...document.querySelectorAll('.app-msg--user')].map((el) => el.querySelector('.app-msg-body')?.textContent);
+
+async function typeAndSend(text: string) {
+  const textbox = await composer();
+  fireEvent.change(textbox, { target: { value: text } });
+  await waitFor(() => expect(screen.getByRole('button', { name: '发送消息' })).toBeEnabled());
+  fireEvent.keyDown(textbox, { key: 'Enter', shiftKey: true });
+  return textbox;
+}
+
+/** jsdom has no layout: give the timeline a height and move the reader. */
+function scrollReader(position: 'up' | 'bottom') {
+  const el = document.querySelector('.app-scroll') as HTMLElement;
+  Object.defineProperty(el, 'scrollHeight', { value: 2000, configurable: true });
+  Object.defineProperty(el, 'clientHeight', { value: 500, configurable: true });
+  el.scrollTop = position === 'up' ? 100 : 1500;
+  fireEvent.scroll(el);
+}
+
+const SYNC_FAILED = '消息记录同步失败，正在自动重试';
+const SLOW = 20_000;
+
+beforeEach(() => window.localStorage.clear());
+afterEach(() => {
+  unmockFetch();
+  vi.restoreAllMocks();
+  window.localStorage.clear();
+});
+
+describe.each(['sse', 'async'] as const)('queued sends over %s', (transport) => {
+  beforeEach(() => saveTransportPreference(transport));
+
+  it('shows the text exactly once from the send to the canonical row, and starts no turn', async () => {
+    const unblockAt = UNBLOCK_AT();
+    const backend = startBackend({ state: { block: { unblock_at: unblockAt } } });
+    queueSends(backend, unblockAt);
+    renderApp([`/chat/${ID}`]);
+    await composer();
+
+    // A window that takes a moment: a gap before the canonical row would be seen.
+    backend.server.window = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return backend.server.page();
+    };
+    const counts: number[] = [];
+    const observer = new MutationObserver(() => counts.push(bubbles().filter((text) => text === '在吗').length));
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const textbox = await typeAndSend('在吗');
+    await screen.findByText('等待发送');
+    observer.disconnect();
+
+    const shown = counts.slice(counts.indexOf(1)); // once up, it neither doubles nor blinks
+    expect(new Set(shown)).toEqual(new Set([1]));
+    expect(bubbles()).toEqual(['在吗']);
+    expect(textbox).toHaveValue('');
+    expect(screen.queryByRole('button', { name: '停止生成' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(readRuntimeMarker(ID)).toBeNull();
+    expect(backend.calls.some((c) => c.url.pathname.includes('/status/'))).toBe(false);
+  });
+
+  it('settles no toy: an assistant roll read in with the queued row plays no reveal', async () => {
+    const unblockAt = UNBLOCK_AT();
+    const backend = startBackend({ state: { block: { unblock_at: unblockAt } } });
+    queueSends(backend, unblockAt);
+    renderApp([`/chat/${ID}`]);
+    await composer();
+    backend.server.add('assistant', '检定 <roll=1d20>', {
+      inline_rolls: [{ tag_index: 0, expression: '1d20', dice: [1], total: 1 }],
+    });
+    await typeAndSend('在吗');
+    await screen.findByText('等待发送');
+    expect(document.querySelector('.app-msg--assistant')).not.toBeNull();
+    await wait(200);
+    expect(document.querySelector('.app-toy-roll-overlay')).toBeNull();
+  });
+
+  it('keeps two sends in a row, in order', async () => {
+    const unblockAt = UNBLOCK_AT();
+    const backend = startBackend({ state: { block: { unblock_at: unblockAt } } });
+    queueSends(backend, unblockAt);
+    renderApp([`/chat/${ID}`]);
+    await typeAndSend('第一句');
+    await waitFor(() => expect(screen.getAllByText('等待发送')).toHaveLength(1));
+    await typeAndSend('第二句');
+    await waitFor(() => expect(screen.getAllByText('等待发送')).toHaveLength(2));
+    expect(bubbles()).toEqual(['第一句', '第二句']);
+    expect(backend.posts()).toBe(2);
+  });
+
+  it.each(['conversation_turn_in_progress', 'deferred_queue_flushing', 'runtime_recovery_required'] as const)(
+    '409 %s keeps the draft, is no error and re-reads the state',
+    async (code) => {
+      const backend = startBackend();
+      backend.server.chat = () =>
+        jsonResponse({ ...contract.chat_responses[code].body, error: '后端说明' }, contract.chat_responses[code].status);
+      renderApp([`/chat/${ID}`]);
+      await composer();
+      const before = backend.detailReads();
+      const textbox = await typeAndSend('别丢了');
+      expect(await screen.findByText('未发送，内容已保留：后端说明')).toBeInTheDocument();
+      expect(textbox).toHaveValue('别丢了');
+      expect(screen.queryByRole('alert')).toBeNull();
+      await waitFor(() => expect(backend.detailReads()).toBeGreaterThan(before), { timeout: 1000 });
+      expect(backend.posts()).toBe(1);
+      expect(readRuntimeMarker(ID)).toBeNull();
+    },
+  );
+
+  it.each(['conversation_turn_in_progress', 'deferred_queue_flushing', 'runtime_recovery_required'] as const)(
+    '409 %s keeps text, uploaded attachment, collection card and toys for the next send',
+    async (code) => {
+      const uploads = vi.fn(() =>
+        jsonResponse(
+          {
+            attachments: [],
+            failures: [],
+            results: [
+              {
+                input_index: 0,
+                status: 'ok',
+                attachment: { id: 77, display_name: 'a.txt', original_filename: 'a.txt', mime_type: 'text/plain', file_size: 1 },
+                diagnostics: [],
+              },
+            ],
+          },
+          201,
+        ),
+      );
+      const backend = startBackend({
+        agentType: 'g045',
+        routes: [
+          { test: `${DETAIL}attachments/`, method: 'POST', handler: uploads },
+          { test: `${DETAIL}attachments/`, method: 'GET', handler: () => jsonResponse([]) },
+          { test: '/api/collection/items/3/', handler: () => jsonResponse(detailItem(3)) },
+        ],
+      });
+      const bodies: Record<string, unknown>[] = [];
+      backend.server.chat = (body) => {
+        bodies.push(body);
+        return jsonResponse(contract.chat_responses[code].body, contract.chat_responses[code].status);
+      };
+      renderV4(
+        <>
+          <Link to={`/chat/${ID}`} state={{ collectionCards: [3] }}>
+            带卡进入
+          </Link>
+          <Routes>
+            <Route path="/chat/:conversationId" element={<ConversationPage />} />
+          </Routes>
+        </>,
+      );
+      fireEvent.click(screen.getByText('带卡进入'));
+      const textbox = await composer();
+      await screen.findByLabelText('待发藏品卡');
+      fireEvent.change(document.querySelectorAll('input[type="file"]')[1], {
+        target: { files: [new File(['x'], 'a.txt', { type: 'text/plain' })] },
+      });
+      fireEvent.click(screen.getByRole('button', { name: '展开更多附件与游乐抽屉' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: '游乐小抽屉' }));
+      fireEvent.click(screen.getByRole('button', { name: /d20/i }));
+      fireEvent.click(screen.getByRole('tab', { name: /便利贴/ }));
+      fireEvent.change(screen.getByPlaceholderText(/直接写在便利贴上/), { target: { value: '带伞' } });
+      fireEvent.pointerDown(document.body);
+      fireEvent.change(textbox, { target: { value: '别丢了' } });
+
+      const kept = () => {
+        expect(textbox).toHaveValue('别丢了');
+        expect(screen.getByText('a.txt')).toBeInTheDocument();
+        expect(within(screen.getByLabelText('待发藏品卡')).getAllByTestId('compose-collection-card')).toHaveLength(1);
+        expect(document.querySelector('.app-itag-note--draft')?.textContent).toContain('带伞');
+      };
+      const sendAndGetRejected = async (nth: number) => {
+        await waitFor(() => expect(screen.getByRole('button', { name: '发送消息' })).toBeEnabled());
+        fireEvent.click(screen.getByRole('button', { name: '发送消息' }));
+        await waitFor(() => expect(bodies).toHaveLength(nth));
+        await screen.findByText(/^未发送，内容已保留：/);
+        kept();
+      };
+      kept();
+      await sendAndGetRejected(1);
+      await sendAndGetRejected(2);
+
+      const payload = ({ content, pending_attachments, collection_items }: Record<string, unknown>) => ({
+        content,
+        pending_attachments,
+        collection_items,
+      });
+      expect(payload(bodies[0])).toEqual({
+        content: '别丢了\n\n<roll=1d20>\n\n<pin>带伞</pin>',
+        pending_attachments: [77],
+        collection_items: [3],
+      });
+      expect(payload(bodies[1])).toEqual(payload(bodies[0]));
+      expect(uploads).toHaveBeenCalledTimes(1);
+    },
+  );
+});
+
+describe('convergence with the backend', () => {
+  it.each(['blocked_no_attachments', 'blocked_edit_unavailable'] as const)(
+    '400 %s keeps the draft in an error banner and re-reads the state',
+    async (code) => {
+      const backend = startBackend();
+      const answer = contract.chat_responses[code];
+      backend.server.chat = () => jsonResponse({ ...answer.body, error: '禁言期间不行' }, answer.status);
+      renderApp([`/chat/${ID}`]);
+      await composer();
+      const before = backend.detailReads();
+      const textbox = await typeAndSend('别丢了');
+      expect((await screen.findByRole('alert')).textContent).toContain('禁言期间不行');
+      expect(textbox).toHaveValue('别丢了');
+      await waitFor(() => expect(backend.detailReads()).toBeGreaterThan(before), { timeout: 1000 });
+    },
+  );
+
+  it('queueing while reading older messages frees the composer and shows the row at the bottom', async () => {
+    const unblockAt = UNBLOCK_AT();
+    const backend = startBackend({ state: { block: { unblock_at: unblockAt } } });
+    backend.server.add('user', '旧消息');
+    queueSends(backend, unblockAt);
+    renderApp([`/chat/${ID}`]);
+    await screen.findByText('旧消息');
+    scrollReader('up');
+    const windows = backend.windowReads();
+    await typeAndSend('第一句');
+    await waitFor(() => expect(backend.posts()).toBe(1));
+    await typeAndSend('第二句');
+    await waitFor(() => expect(backend.posts()).toBe(2));
+    await wait(200);
+    expect(backend.windowReads()).toBe(windows);
+    scrollReader('bottom');
+    await waitFor(() => expect(bubbles()).toEqual(['旧消息', '第一句', '第二句']), { timeout: 1000 });
+  });
+
+  it('a release that waits for recovery shows the rows, no reply, and lets the next send out', async () => {
+    const backend = startBackend({
+      state: { block: { unblock_at: UNBLOCK_AT() }, runtime_recovery_pending: true, pending_queue_count: 1 },
+    });
+    backend.server.add('user', '第一句', { delivery_state: 'queued' });
+    renderApp([`/chat/${ID}`]);
+    await screen.findByText('等待发送');
+    backend.server.rows = backend.server.rows.map((row) => ({ ...row, delivery_state: 'admitted' }));
+    backend.server.state = { runtime_recovery_pending: true };
+    await screen.findByText(/^暂存于 /, {}, { timeout: STAGING_REFRESH_MS * 2 });
+    expect(document.querySelector('.app-msg--assistant')).toBeNull();
+
+    fireEvent.change(await composer(), { target: { value: '继续' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '发送消息' })).toBeEnabled());
+    await wait(300);
+    const windows = backend.windowReads();
+    const details = backend.detailReads();
+    await wait(IDLE_STATE_REFRESH_MS * 0.8);
+    expect(backend.detailReads()).toBe(details);
+    expect(backend.windowReads()).toBe(windows);
+  }, SLOW);
+
+  it('a first window read that fails after queueing offers the existing history retry', async () => {
+    const unblockAt = UNBLOCK_AT();
+    const backend = startBackend({ state: { block: { unblock_at: unblockAt } } });
+    queueSends(backend, unblockAt);
+    renderApp([`/chat/${ID}`]);
+    await composer();
+    backend.server.window = () => jsonResponse({ error: 'x' }, 502);
+    await typeAndSend('在吗');
+    const retry = await screen.findByRole('button', { name: '重试同步历史' });
+    expect(bubbles()).toEqual(['在吗']);
+    backend.server.window = null;
+    fireEvent.click(retry);
+    await screen.findByText('等待发送');
+    expect(bubbles()).toEqual(['在吗']);
+    expect(screen.queryByRole('button', { name: '重试同步历史' })).toBeNull();
+  });
+
+  it('a released queue turns into admitted rows and the reply, then polling slows down', async () => {
+    const backend = startBackend({ state: { pending_queue_count: 2 } });
+    backend.server.add('user', '第一句', { delivery_state: 'queued' });
+    backend.server.add('user', '第二句', { delivery_state: 'queued' });
+    renderApp([`/chat/${ID}`]);
+    await waitFor(() => expect(screen.getAllByText('等待发送')).toHaveLength(2));
+
+    backend.server.rows = backend.server.rows.map((row) => ({ ...row, delivery_state: 'admitted' }));
+    backend.server.add('assistant', '都收到了');
+    backend.server.state = {};
+    expect(await screen.findByText('都收到了', {}, { timeout: STAGING_REFRESH_MS * 2 })).toBeInTheDocument();
+    expect(bubbles()).toEqual(['第一句', '第二句']);
+    expect(screen.getAllByText(/^暂存于 /)).toHaveLength(2);
+
+    await wait(300); // the detail re-read that follows an applied window
+    const windows = backend.windowReads();
+    const details = backend.detailReads();
+    await wait(IDLE_STATE_REFRESH_MS * 0.8);
+    expect(backend.detailReads()).toBe(details);
+    await wait(IDLE_STATE_REFRESH_MS * 0.4);
+    expect(backend.detailReads()).toBe(details + 1);
+    expect(backend.windowReads()).toBe(windows);
+  }, SLOW);
+
+  it('a background turn that ends brings its reply without an arrival', async () => {
+    const backend = startBackend({ state: { backend_turn_running: true } });
+    renderApp([`/chat/${ID}`]);
+    await composer();
+    backend.server.add('assistant', '后台写好了');
+    backend.server.state = {};
+    expect(await screen.findByText('后台写好了', {}, { timeout: STAGING_REFRESH_MS * 2 })).toBeInTheDocument();
+  }, SLOW);
+
+  it('a failed read between running and idle does not lose the reply', async () => {
+    const backend = startBackend({ state: { backend_turn_running: true } });
+    renderApp([`/chat/${ID}`]);
+    await composer();
+    backend.server.detail = () => jsonResponse({ error: 'x' }, 502);
+    const before = backend.detailReads();
+    await waitFor(() => expect(backend.detailReads()).toBeGreaterThan(before), { timeout: STAGING_REFRESH_MS * 2 });
+    await wait(100);
+    backend.server.add('assistant', '半截回复');
+    backend.server.state = {};
+    backend.server.detail = null;
+    expect(await screen.findByText('半截回复', {}, { timeout: STAGING_REFRESH_MS * 2 })).toBeInTheDocument();
+  }, SLOW);
+
+  it('a failed timeline sync says so without a button and heals by itself', async () => {
+    const backend = startBackend({ state: { backend_turn_running: true } });
+    renderApp([`/chat/${ID}`]);
+    await composer();
+    backend.server.add('assistant', '后台写好了');
+    backend.server.window = () => jsonResponse({ error: 'x' }, 502);
+    backend.server.state = {};
+    const notice = await screen.findByText(SYNC_FAILED, {}, { timeout: STAGING_REFRESH_MS * 2 });
+    expect(notice.querySelector('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: '重试同步历史' })).toBeNull();
+    backend.server.window = null;
+    expect(await screen.findByText('后台写好了', {}, { timeout: STAGING_REFRESH_MS * 2 })).toBeInTheDocument();
+    expect(screen.queryByText(SYNC_FAILED)).toBeNull();
+  }, SLOW);
+
+  it('a reader further up is left alone; the debt is paid at the bottom', async () => {
+    const backend = startBackend({ state: { backend_turn_running: true } });
+    backend.server.add('user', '旧消息');
+    renderApp([`/chat/${ID}`]);
+    await screen.findByText('旧消息');
+    scrollReader('up');
+    backend.server.add('assistant', '后台写好了');
+    backend.server.state = {};
+    const windows = backend.windowReads();
+    const details = backend.detailReads();
+    await wait(STAGING_REFRESH_MS * 1.5);
+    expect(backend.detailReads()).toBeGreaterThan(details);
+    expect(backend.windowReads()).toBe(windows);
+    scrollReader('bottom');
+    expect(await screen.findByText('后台写好了', {}, { timeout: 1000 })).toBeInTheDocument();
+    expect(backend.windowReads()).toBe(windows + 1);
+  }, SLOW);
+
+  it('a window that lands after a local send started is not applied', async () => {
+    const backend = startBackend({ state: { backend_turn_running: true } });
+    renderApp([`/chat/${ID}`]);
+    await composer();
+    backend.server.add('assistant', '后台写好了');
+    let land: (response: Response) => void = () => {};
+    backend.server.window = () => new Promise<Response>((resolve) => (land = resolve));
+    const windows = backend.windowReads();
+    backend.server.state = {};
+    await waitFor(() => expect(backend.windowReads()).toBe(windows + 1), { timeout: STAGING_REFRESH_MS * 2 });
+    backend.server.chat = () => new Promise<Response>(() => {});
+    await typeAndSend('我先说');
+    await waitFor(() => expect(backend.posts()).toBe(1));
+    await act(async () => land(backend.server.page()));
+    await wait(100);
+    expect(screen.queryByText('后台写好了')).toBeNull();
+    expect(bubbles()).toEqual(['我先说']);
+  }, SLOW);
+
+  it.each([
+    ['the window', (page: Response) => page],
+    ['a failure', () => jsonResponse({ error: 'x' }, 502)],
+  ])('%s that lands after leaving for another conversation touches neither of them', async (_label, answer) => {
+    const other = 61;
+    const otherWindow = vi.fn(() =>
+      jsonResponse({
+        messages: [{ id: 900, role: 'user', content: 'B 的消息', created_at: CREATED_AT, index_in_session: 0 }],
+        total_count: 1,
+        has_more: false,
+      }),
+    );
+    const backend = startBackend({
+      state: { backend_turn_running: true },
+      routes: [
+        { test: `/api/agents/conversations/${other}/`, handler: () => jsonResponse(detailRow(other, {})) },
+        { test: `/api/agents/chat/${other}/`, handler: otherWindow },
+      ],
+    });
+    backend.server.add('user', 'A 的消息');
+    let queryClient!: QueryClient;
+    const Grab = () => {
+      queryClient = useQueryClient();
+      return null;
+    };
+    renderV4(
+      <>
+        <Grab />
+        <Link to={`/chat/${other}`}>去 B</Link>
+        <Routes>
+          <Route path="/chat/:conversationId" element={<ConversationPage />} />
+        </Routes>
+      </>,
+      [`/chat/${ID}`],
+    );
+    await screen.findByText('A 的消息');
+
+    let land: (response: Response) => void = () => {};
+    backend.server.window = () => new Promise<Response>((resolve) => (land = resolve));
+    const windows = backend.windowReads();
+    backend.server.add('assistant', 'A 的回复');
+    backend.server.state = {};
+    await waitFor(() => expect(backend.windowReads()).toBe(windows + 1), { timeout: STAGING_REFRESH_MS * 2 });
+
+    fireEvent.click(screen.getByText('去 B'));
+    await screen.findByText('B 的消息');
+    await wait(100);
+    const cachedA = queryClient.getQueryData(queryKeys.messages(ID));
+    const cachedB = queryClient.getQueryData(queryKeys.messages(other));
+    const readsOfB = otherWindow.mock.calls.length;
+    await act(async () => land(answer(backend.server.page())));
+    await wait(200);
+
+    expect(queryClient.getQueryData(queryKeys.messages(ID))).toBe(cachedA);
+    expect(queryClient.getQueryData(queryKeys.messages(other))).toBe(cachedB);
+    expect(otherWindow).toHaveBeenCalledTimes(readsOfB); // A's debt did not move to B
+    expect(bubbles()).toEqual(['B 的消息']);
+    expect(screen.queryByText(SYNC_FAILED)).toBeNull();
+  }, SLOW);
 });

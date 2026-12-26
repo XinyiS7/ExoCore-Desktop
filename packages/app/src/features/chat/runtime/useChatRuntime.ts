@@ -143,6 +143,15 @@ function blockedCode(reason: BlockedReason): string {
   }
 }
 
+/** 409s of the send gate (#176): the state on screen was out of date; nothing failed. */
+const GATE_CONFLICT_CODES: ReadonlySet<string> = new Set([
+  'conversation_turn_in_progress',
+  'deferred_queue_flushing',
+  'runtime_recovery_required',
+]);
+/** 400s of an active block: the request itself cannot go out while blocked. */
+const BLOCK_REJECTION_CODES: ReadonlySet<string> = new Set(['blocked_no_attachments', 'blocked_edit_unavailable']);
+
 /** A+ capability gate: the canonical UUID source must exist before a send. */
 function hasRandomUuidCapability(): boolean {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function';
@@ -510,7 +519,7 @@ export function useChatRuntime({
       }
       if (isCurrent && opStateRef.current.phase !== 'reconciling') return;
 
-      if (ctx.outcome !== 'done') {
+      if (ctx.outcome !== 'done' && ctx.outcome !== 'staged') {
         const terminal: RuntimeAttemptOutcome['terminal'] =
           ctx.outcome === 'stopped'
             ? 'stopped'
@@ -596,7 +605,8 @@ export function useChatRuntime({
           inFlightTurnRef.current = null;
         }
       }
-      if (isCurrent) {
+      // A queued send ended no turn: toys must not settle on it.
+      if (isCurrent && ctx.outcome !== 'staged') {
         onTurnReconciledRef.current?.(page.messages, {
           conversationId: convId,
           clientTurnId: inFlight?.clientTurnId ?? null,
@@ -1077,7 +1087,17 @@ export function useChatRuntime({
         // Proved-safe rejection: nothing was written; draft/action preserved.
         clearRuntimeMarker(identity.stableOwner.conversationId, identity.stableOwner.startedAt);
         releaseUi(identity);
-        setTransientError(classified);
+        const isGateConflict = GATE_CONFLICT_CODES.has(classified.code);
+        if (isGateConflict) {
+          setRuntimeNotice(`未发送，内容已保留：${classified.message}`);
+        } else {
+          setTransientError(classified);
+        }
+        if (isGateConflict || BLOCK_REJECTION_CODES.has(classified.code)) {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.conversation(identity.stableOwner.conversationId),
+          });
+        }
         return 'rejected';
       }
       // Uncertain outcome (network/malformed/contract): the marker stays and
@@ -1095,13 +1115,14 @@ export function useChatRuntime({
       });
       return 'rejected';
     },
-    [releaseUi, transition, emitAttemptOutcome, persistenceAfterNoWrite],
+    [releaseUi, transition, emitAttemptOutcome, persistenceAfterNoWrite, queryClient],
   );
 
   /**
-   * #130 CP4: the backend staged the send (block / backend turn). Nothing ran
-   * and no user Message exists: the draft is consumed, the route goes idle and
-   * the staged bubble comes from the re-read `inline_state.staged`.
+   * #176: the backend queued the send behind a block. No turn runs; the draft
+   * is consumed and the optimistic row stays until the canonical `queued` row
+   * is read. A reader further up keeps the position: the route goes idle and
+   * `useTimelineSync` reads the row in at the bottom.
    */
   const acceptStaged = useCallback(
     (identity: CallbackIdentity): TurnAcceptance => {
@@ -1115,11 +1136,18 @@ export function useChatRuntime({
       inFlightTurnsRef.current.delete(convId);
       clearRuntimeMarker(convId, identity.stableOwner.startedAt);
       onTurnStagedRef.current?.({ conversationId: convId, clientTurnId: stagedClientTurnId });
-      releaseUi(identity);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.conversation(convId) });
+      if (isNearBottomRefLocal?.current ?? true) {
+        const ctx: ReconcileContext = { outcome: 'staged', waitForLatest: false, stage: 'idle' };
+        setRuntimeAssistant(null);
+        transition({ phase: 'reconciling', identity, reconcile: ctx });
+        void runReconcileStagesRef.current(identity, ctx);
+      } else {
+        releaseUi(identity);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.conversation(convId) });
+      }
       return 'accepted';
     },
-    [releaseUi, queryClient],
+    [releaseUi, transition, queryClient, isNearBottomRefLocal],
   );
 
   // ── Core dispatch (send / edit / regenerate) ─────────────────────────────

@@ -274,24 +274,37 @@ export function classifyRuntimeError(
 }
 
 /**
- * #130 CP4: the chat POST held the send back (block / backend turn in
- * progress) instead of starting a turn. No user Message exists; the send now
- * lives in `inline_state.staged`.
+ * The chat POST queued the send behind a block instead of starting a turn
+ * (#176, contract v1 §4). The user Message exists already, as a `queued` row.
  */
 export interface StagedAck {
   kind: 'staged';
-  /** Block end; null when held for a backend turn. */
-  unblockAt: string | null;
+  /** Persisted Message id of the queued row. */
+  messageId: number;
+  /** Block end. */
+  unblockAt: string;
 }
 
 export function isStagedAck(value: unknown): value is StagedAck {
   return typeof value === 'object' && value !== null && (value as { kind?: unknown }).kind === 'staged';
 }
 
+const isIsoTimestamp = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && !Number.isNaN(Date.parse(value));
+
+/** A `staged` answer missing its facts is an accepted write of unknown outcome, never a success. */
 function stagedAckOf(body: unknown): StagedAck | null {
   if (typeof body !== 'object' || body === null || (body as { status?: unknown }).status !== 'staged') return null;
-  const unblockAt = (body as { unblock_at?: unknown }).unblock_at;
-  return { kind: 'staged', unblockAt: typeof unblockAt === 'string' ? unblockAt : null };
+  const { message_id: messageId, unblock_at: unblockAt } = body as { message_id?: unknown; unblock_at?: unknown };
+  if (typeof messageId !== 'number' || !Number.isInteger(messageId) || messageId <= 0 || !isIsoTimestamp(unblockAt)) {
+    throw new AppApiError('消息已提交，但入队结果无法识别', {
+      status: 200,
+      body,
+      code: 'CONTRACT',
+      ambiguousWrite: true,
+    });
+  }
+  return { kind: 'staged', messageId, unblockAt };
 }
 
 /**

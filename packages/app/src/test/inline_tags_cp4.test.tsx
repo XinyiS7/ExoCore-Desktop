@@ -117,10 +117,25 @@ const detailReads = (calls: { url: URL; init?: RequestInit }[]) =>
 describe('detail refresh cadence', () => {
   it('polls every 2s while a queue is pending and slows to 5s once the state is idle', async () => {
     let state: Record<string, unknown> = { pending_queue_count: 1 };
+    // The queued row and the count are one fact: the release changes both.
+    const page = () => ({
+      messages: [
+        {
+          id: 501,
+          role: 'user',
+          content: '在吗',
+          created_at: '2026-12-25T18:58:00+00:00',
+          index_in_session: 0,
+          delivery_state: state.pending_queue_count ? 'queued' : 'admitted',
+        },
+      ],
+      total_count: 1,
+      has_more: false,
+    });
     const { calls } = installRuntimeFetch([
       { test: '/api/agents/presets/', handler: () => jsonResponse([PRESET]) },
       { test: '/api/agents/conversations/60/', handler: () => jsonResponse(conversation(state)) },
-      { test: '/api/agents/chat/60/', handler: () => jsonResponse(EMPTY_PAGE) },
+      { test: '/api/agents/chat/60/', handler: () => jsonResponse(page()) },
     ]);
     renderApp(['/chat/60']);
     await screen.findByRole('textbox', { name: /消息输入框/ });
