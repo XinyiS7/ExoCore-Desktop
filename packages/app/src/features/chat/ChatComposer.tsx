@@ -30,8 +30,9 @@ import { AudioComposeBar } from './audio/AudioComposeBar';
 import type { AudioRecorderApi } from './audio/useAudioRecorder';
 import type { AudioTargetGate } from './audio/audioTarget';
 import { audioTargetUnsupportedText } from './audio/audioTarget';
-import { AudioRecoveryBar } from './audio/AudioRecoveryBar';
-import type { AudioRecoveryApi } from './audio/audioRecoveryMachine';
+import type { RecordingSubmitLock } from './audio/useRecordingSubmitLock';
+import { MAX_AUDIO_BYTES } from './audio/types';
+import { audioUploadErrorMessage } from './attachments/api';
 import { useProjectTree } from './control/queries';
 import type { ProjectTreeEntry } from './control/types';
 import {
@@ -75,9 +76,10 @@ export interface ChatComposerProps {
   recorder: AudioRecorderApi;
   /** P1C automatic audio target gate (Task 3.2). */
   audioGate: AudioTargetGate;
-  /** Conversation-bound uploaded-audio recovery owner. */
-  audioRecovery: AudioRecoveryApi;
-  onRetryAudio: () => void;
+  /** #176: taken here for one recording submission; the page only reads it. */
+  recordingLock: RecordingSubmitLock;
+  /** Re-reads the conversation state right before an uploaded recording is sent. */
+  onConfirmRecordingDispatch: () => Promise<'open' | 'closed' | 'stale'>;
   /** Unpersisted failure recovery payload dispatched by useChatRuntime. */
   restoredTurn?: {
     token: number;
@@ -91,8 +93,8 @@ export interface ChatComposerProps {
   collection?: ComposeCollectionApi;
   /**
    * #130 CP4 (D-E): sends are being staged (block / held-back rows), and a
-   * staged send can only be text — uploads, recording, sending or retrying a
-   * recording and edits are disabled; an existing clip or attachment is kept
+   * staged send can only be text — uploads, recording, sending a recording
+   * and edits are disabled; an existing clip or attachment is kept
    * for after the staging ends.
    */
   textOnly?: boolean;
@@ -130,8 +132,8 @@ export function ChatComposer({
   attachmentManager,
   recorder,
   audioGate,
-  audioRecovery,
-  onRetryAudio,
+  recordingLock,
+  onConfirmRecordingDispatch,
   restoredTurn,
   collection,
   textOnly = false,
@@ -155,6 +157,8 @@ export function ChatComposer({
     pendingDice: PendingDiceState | null;
     draftPins: DraftPin[];
   } | null>(null);
+  /** Why `clip` could not be sent; gone with the clip. */
+  const [clipError, setClipError] = useState<{ clip: Blob; message: string } | null>(null);
   const appliedRestoredTokenRef = useRef<number | null>(null);
   const composeRef = useRef(compose);
   composeRef.current = compose;
@@ -164,7 +168,7 @@ export function ChatComposer({
   toysRef.current = toys;
   const collectionCards = collection?.cards ?? [];
   const hasRejectedCollectionCard = collectionCards.some((card) => card.status === 'rejected');
-  // An uploaded-audio turn has its own recovery owner and carries no cards.
+  // A recording and brought-back cards never share a turn.
   const collectionBlockedByAudio = collectionCards.length > 0 && recorder.status === 'recorded';
 
   const atQuery =
@@ -194,8 +198,7 @@ export function ChatComposer({
   // Sendable-attachment fact shared by the ordinary-send gate, the Force
   // Cache entry and the Ctrl+Shift+Enter shortcut. Same round, same fact:
   // validated positive compose IDs + a recorded audio clip. Recorded audio
-  // is transferred to the recovery snapshot on dispatch, so the entry and
-  // handleSubmit read exactly the same values.
+  // becomes one of those IDs on dispatch.
   const hasRecordedAudio = recorder.status === 'recorded' && recorder.blob !== null;
   const hasSendableAttachments = compose.getSuccessfulIds().length > 0 || hasRecordedAudio;
   const hasPendingDice = Boolean(toys?.pendingDice);
@@ -206,7 +209,7 @@ export function ChatComposer({
     busy ||
     runActive ||
     textOnly ||
-    audioRecovery.uploading ||
+    recordingLock.pending ||
     attachmentManager.deletePending ||
     Boolean(editingTarget);
   // #130 CP4: while staging only plain text can go out (D-E).
@@ -316,7 +319,8 @@ export function ChatComposer({
   };
 
   useEffect(() => {
-    if (!pendingProjectInsert) return;
+    // Frozen while a recording is on its way; inserted when that is over.
+    if (!pendingProjectInsert || recordingLock.pending) return;
     if (
       pendingProjectInsert.conversationId !== conversationId ||
       pendingProjectInsert.projectId !== projectId ||
@@ -337,10 +341,31 @@ export function ChatComposer({
     onProjectInsertConsumed();
     // A keyed drawer command is consumed exactly once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingProjectInsert?.key]);
+  }, [pendingProjectInsert?.key, recordingLock.pending]);
+
+  /**
+   * Uploads the clip into the attachment strip, where it stays as an ordinary
+   * attachment whatever happens next. `null` = it did not get there.
+   */
+  const uploadRecording = async (clip: Blob, mimeType: string): Promise<ComposeAttachmentEntry | null> => {
+    const batch = await compose.addFiles([new File([clip], `recording-${Date.now()}.webm`, { type: mimeType })]);
+    if (batch.kind === 'stale') return null;
+    const [voice] = batch.succeeded;
+    if (voice) {
+      recorder.cancel();
+      return voice;
+    }
+    for (const { clientId } of batch.failed) compose.removeEntry(clientId);
+    const diagnostics = batch.failed[0]?.diagnostics ?? [];
+    setClipError({
+      clip,
+      message: audioUploadErrorMessage({ body: { results: [{ diagnostics }] }, message: diagnostics[0]?.message ?? '语音上传失败' }),
+    });
+    return null;
+  };
 
   const handleSubmit = async (forceRequested = false) => {
-    if (busy || runActive || audioRecovery.isUploading() || dispatchSettings === null) return;
+    if (busy || runActive || recordingLock.isPending() || dispatchSettings === null) return;
     if (stagingBlocksSend) return;
     // The ref-backed delete guard closes the same-tick Delete → Send race;
     // state-backed disabling remains the presentation projection.
@@ -390,55 +415,61 @@ export function ChatComposer({
     const forceCacheRebuild = forceRequested && hasSendableAttachments;
     const stagedBeforeCount = toys?.getStagedCounter() ?? 0;
 
-    let outcome: TurnAcceptance;
-    if (hasRecordedAudio) {
-      if (audioGate.state !== 'supported' || !recorder.mimeType) {
-        // A recorded Blob is target-neutral until upload starts. An
-        // unsupported target blocks upload without deleting the recording.
-        return;
-      }
-      outcome = await audioRecovery.sendRecorded({
-        blob: recorder.blob as Blob,
-        mimeType: recorder.mimeType,
-        target: audioGate.target,
-        dispatchSettings,
+    const dispatch = (entries: ComposeAttachmentEntry[]) => {
+      const attachmentIds = entries.map((entry) => entry.attachmentId as number);
+      return onSend({
         content: finalContent,
-        attachmentIds: currentAttachmentIds,
-        forceCacheRebuild: forceCacheRebuild || undefined,
-        dispatch: onSend,
-      });
-    } else {
-      outcome = await onSend({
-        content: finalContent,
-        pendingAttachments: currentAttachmentIds.length > 0 ? currentAttachmentIds : undefined,
+        pendingAttachments: attachmentIds.length > 0 ? attachmentIds : undefined,
         collectionItems: collectionItemIds.length > 0 ? collectionItemIds : undefined,
         forceCacheRebuild: forceCacheRebuild || undefined,
         dispatchSettings,
       });
+    };
+
+    let sentEntries = compose.getSuccessfulEntries();
+    let outcome: TurnAcceptance;
+    if (hasRecordedAudio) {
+      const clip = recorder.blob as Blob;
+      // An unsupported target blocks the upload without deleting the recording.
+      if (audioGate.state !== 'supported' || !recorder.mimeType) return;
+      if (clip.size === 0 || clip.size > MAX_AUDIO_BYTES) {
+        setClipError({ clip, message: clip.size === 0 ? '录音内容为空，请重试' : '语音超过 10 MiB 上限' });
+        return;
+      }
+      const token = recordingLock.acquire();
+      if (token === null) return;
+      setClipError(null);
+      try {
+        const voice = await uploadRecording(clip, recorder.mimeType);
+        if (voice === null || (await onConfirmRecordingDispatch()) !== 'open') return;
+        sentEntries = [
+          ...compose.getSuccessfulEntries().filter((entry) => entry.clientId !== voice.clientId),
+          voice,
+        ];
+        // The runtime refuses a send while the lock is held and takes its own
+        // lock synchronously: nothing may come between these two lines.
+        recordingLock.release(token);
+        outcome = await dispatch(sentEntries);
+      } finally {
+        recordingLock.release(token);
+      }
+    } else {
+      outcome = await dispatch(sentEntries);
     }
 
-    // Once an uploaded-audio snapshot exists it becomes the sole retry owner,
-    // even if C1B safely rejected before POST. Retaining the Blob/compose IDs
-    // here would permit an accidental second audio upload or partial replay.
-    const transferredToRecovery = hasRecordedAudio && audioRecovery.hasSnapshot();
-    if (outcome === 'accepted' || transferredToRecovery) {
-      if (!transferredToRecovery && !hasRecordedAudio) {
-        stashedSubmissionRef.current = {
-          conversationId,
-          text: trimmed,
-          entries: [...compose.entries.filter((e) => (e.status === 'ok' || e.status === 'ok_degraded') && e.attachmentId != null)],
-          pendingDice: toySnapshot?.pendingDice ?? null,
-          draftPins: toySnapshot?.draftPins ?? [],
-        };
-      }
-      if (outcome === 'accepted' && toySnapshot) {
-        toys?.completeAcceptedSubmission(toySnapshot, stagedBeforeCount);
-      }
+    if (outcome === 'accepted') {
+      stashedSubmissionRef.current = {
+        conversationId,
+        text: trimmed,
+        entries: sentEntries,
+        pendingDice: toySnapshot?.pendingDice ?? null,
+        draftPins: toySnapshot?.draftPins ?? [],
+      };
+      if (toySnapshot) toys?.completeAcceptedSubmission(toySnapshot, stagedBeforeCount);
       setText('');
       saveConversationDraft(conversationId, '');
       compose.clearCompose();
       collection?.clear();
-      if (hasRecordedAudio) recorder.cancel();
       void attachmentManager.refresh();
     }
   };
@@ -507,7 +538,7 @@ export function ChatComposer({
   };
 
   const attachmentInputDisabled =
-    busy || runActive || textOnly || audioRecovery.uploading || attachmentManager.deletePending;
+    busy || runActive || textOnly || recordingLock.pending || attachmentManager.deletePending;
 
   const pickFiles = (input: HTMLInputElement | null, files: FileList | null) => {
     // FileList is live in real browsers: copy it before resetting the input,
@@ -626,7 +657,7 @@ export function ChatComposer({
       {/* P1C: narrow user-uploaded attachment manager */}
       <UserAttachmentManager
         manager={attachmentManager}
-        busy={busy || runActive || audioRecovery.uploading}
+        busy={busy || runActive || recordingLock.pending}
         hideWhenEmpty
       />
 
@@ -660,7 +691,7 @@ export function ChatComposer({
             cards={collectionCards}
             overflowed={collection?.overflowed}
             editing={Boolean(editingTarget)}
-            disabled={busy || runActive}
+            disabled={busy || runActive || recordingLock.pending}
             onRemove={(itemId) => collection?.removeCard(itemId)}
           />
 
@@ -668,17 +699,17 @@ export function ChatComposer({
         <ComposeAttachmentList
           entries={compose.entries}
           onRemove={compose.removeEntry}
-          disabled={busy || runActive || audioRecovery.uploading}
+          disabled={busy || runActive || recordingLock.pending}
         />
 
-        {/* P1C: recorder + complete uploaded-audio recovery states */}
+        {/* P1C: recorder states */}
         <AudioComposeBar
           recorder={recorder}
           busy={
             busy ||
             runActive ||
             !audioSupported ||
-            audioRecovery.uploading ||
+            recordingLock.pending ||
             attachmentManager.deletePending
           }
           onSend={recorder.status === 'recorded' ? () => void handleSubmit() : undefined}
@@ -690,13 +721,11 @@ export function ChatComposer({
                 : null
           }
         />
-        <AudioRecoveryBar
-          recovery={audioRecovery}
-          runtimeBusy={busy}
-          deletePending={attachmentManager.deletePending}
-          retryBlockedReason={textOnly ? '暂存期间只能发送文字：语音会保留，等暂存发出后再重试' : null}
-          onRetry={onRetryAudio}
-        />
+        {clipError !== null && clipError.clip === recorder.blob ? (
+          <div className="app-audio-target-note" role="alert">
+            {clipError.message}
+          </div>
+        ) : null}
 
         {audioGate.state === 'unsupported' && recorder.status !== 'error' ? (
           <div className="app-audio-target-note" role="status">
@@ -713,7 +742,7 @@ export function ChatComposer({
                 <button
                   type="button"
                   onClick={() => removeProjectRef(path)}
-                  disabled={busy || runActive}
+                  disabled={busy || runActive || recordingLock.pending}
                   aria-label={`移除文件引用 ${path}`}
                 >
                   <X size={11} aria-hidden="true" />
@@ -744,7 +773,7 @@ export function ChatComposer({
               className="app-toy-pending-clear"
               aria-label="清空待发骰子"
               title="清空待发骰子"
-              disabled={busy || runActive}
+              disabled={busy || runActive || recordingLock.pending}
               onClick={() => toys.clearDice()}
             >
               <X size={12} aria-hidden="true" />
@@ -865,7 +894,7 @@ export function ChatComposer({
               }}
               placeholder={editingTarget ? '修改消息内容…' : effectivePlaceholder}
               rows={1}
-              disabled={status === 'stopping'}
+              disabled={status === 'stopping' || recordingLock.pending}
               aria-label="消息输入框"
               aria-autocomplete="list"
               aria-controls={atQuery !== null ? 'app-project-ref-options' : undefined}
@@ -930,7 +959,7 @@ export function ChatComposer({
                 ? (stagingBlockedReason ?? undefined)
                 : dispatchSettings === null
                   ? (targetNotice ?? '请先选择可用的模型与端点')
-                  : compose.anyUploading || audioRecovery.uploading
+                  : compose.anyUploading || recordingLock.pending
                     ? '附件上传中，请稍候'
                     : attachmentManager.deletePending
                       ? '附件删除进行中，请稍候'
@@ -948,7 +977,7 @@ export function ChatComposer({
               dispatchSettings === null ||
               compose.anyUploading ||
               attachmentManager.deletePending ||
-              audioRecovery.uploading ||
+              recordingLock.pending ||
               (editingTarget
                 ? text.trim().length === 0
                 : hasRejectedCollectionCard ||
@@ -989,7 +1018,7 @@ export function ChatComposer({
                 active: recorder.status === 'recording',
                 disabled:
                   micDisabled ||
-                  audioRecovery.uploading ||
+                  recordingLock.pending ||
                   attachmentManager.deletePending,
                 onSelect: recordToggle,
               },
@@ -1012,7 +1041,7 @@ export function ChatComposer({
                   dispatchSettings === null ||
                   compose.anyUploading ||
                   attachmentManager.deletePending ||
-                  audioRecovery.uploading,
+                  recordingLock.pending,
                 onSelect: () => void handleSubmit(true),
               },
             ]}

@@ -5,7 +5,7 @@ import { ChatComposer } from '../features/chat/ChatComposer';
 import type { ComposeAttachmentApi } from '../features/chat/attachments/useComposeAttachments';
 import type { UserAttachmentManagerApi } from '../features/chat/attachments/useUserAttachmentManager';
 import type { AudioRecorderApi } from '../features/chat/audio/useAudioRecorder';
-import type { AudioRecoveryApi } from '../features/chat/audio/audioRecoveryMachine';
+import { recordingLockStub } from './recordingStubs';
 import { inlineState } from './inlineStateFixture';
 
 afterEach(() => {
@@ -352,6 +352,7 @@ describe('ChatComposer clipboard image paste', () => {
       anyUploading: false,
       successfulIds: [],
       getSuccessfulIds: () => [],
+      getSuccessfulEntries: () => [],
       uploadingCount: 0,
       addFiles,
       removeEntry: vi.fn(),
@@ -383,21 +384,6 @@ describe('ChatComposer clipboard image paste', () => {
       cancel: vi.fn(),
       fail: vi.fn(),
     };
-    const audioRecovery: AudioRecoveryApi = {
-      state: null,
-      uploading: false,
-      uploadError: null,
-      retryDecision: { enabled: false, reason: 'none' },
-      onRuntimeOutcome: vi.fn(),
-      sendRecorded: vi.fn().mockResolvedValue('accepted'),
-      retry: vi.fn(),
-      purgeAttachmentId: vi.fn(),
-      abandon: vi.fn(),
-      dismissUploadError: vi.fn(),
-      isUploading: () => false,
-      hasSnapshot: () => false,
-    };
-
     renderV4(
       <ChatComposer
         conversationId={101}
@@ -417,8 +403,8 @@ describe('ChatComposer clipboard image paste', () => {
         attachmentManager={attachmentManager}
         recorder={recorder}
         audioGate={{ state: 'supported', target: { model: 'gemini-4-argon', endpoint: 1 } }}
-        audioRecovery={audioRecovery}
-        onRetryAudio={vi.fn()}
+        recordingLock={recordingLockStub()}
+        onConfirmRecordingDispatch={async () => 'open'}
       />,
     );
 

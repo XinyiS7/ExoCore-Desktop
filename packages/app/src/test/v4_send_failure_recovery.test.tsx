@@ -8,6 +8,7 @@ import { ChatComposer } from '../features/chat/ChatComposer';
 import { loadConversationDraft } from '../features/chat/runtime/storage';
 import type { ConversationDispatchSettings } from '../features/chat/runtime/types';
 import { installFetch, jsonResponse, unmockFetch } from './helpers';
+import { recordingLockStub } from './recordingStubs';
 
 function createWrapper(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return ({ children }: { children?: ReactNode }) => (
@@ -435,21 +436,8 @@ describe('V4 Send Failure Recovery & Draft Protection (Plan R1)', () => {
                 fail: () => {},
               }}
               audioGate={{ state: 'supported', target: { model: 'gemini-3.8-flash', endpoint: 7 } }}
-              audioRecovery={{
-                state: null,
-                uploading: false,
-                uploadError: null,
-                dismissUploadError: () => {},
-                retryDecision: { enabled: false, reason: '' },
-                onRuntimeOutcome: () => {},
-                retry: async () => 'rejected',
-                abandon: () => {},
-                sendRecorded: async () => 'rejected',
-                isUploading: () => false,
-                hasSnapshot: () => false,
-                purgeAttachmentId: () => {},
-              }}
-              onRetryAudio={() => {}}
+              recordingLock={recordingLockStub()}
+              onConfirmRecordingDispatch={async () => 'open'}
               restoredTurn={runtime.restoredTurn}
             />
           </div>
@@ -599,21 +587,8 @@ describe('V4 Send Failure Recovery & Draft Protection (Plan R1)', () => {
                 fail: () => {},
               }}
               audioGate={{ state: 'supported', target: { model: 'gemini-3.8-flash', endpoint: 7 } }}
-              audioRecovery={{
-                state: null,
-                uploading: false,
-                uploadError: null,
-                dismissUploadError: () => {},
-                retryDecision: { enabled: false, reason: '' },
-                onRuntimeOutcome: () => {},
-                retry: async () => 'rejected',
-                abandon: () => {},
-                sendRecorded: async () => 'rejected',
-                isUploading: () => false,
-                hasSnapshot: () => false,
-                purgeAttachmentId: () => {},
-              }}
-              onRetryAudio={() => {}}
+              recordingLock={recordingLockStub()}
+              onConfirmRecordingDispatch={async () => 'open'}
               restoredTurn={runtime.restoredTurn}
             />
           </div>
@@ -710,69 +685,6 @@ describe('V4 Send Failure Recovery & Draft Protection (Plan R1)', () => {
       expect(loadConversationDraft(42)).toBe('');
       // #51 E3: uncertain outcomes never get the deterministic dismiss-only banner.
       expect(result.current.runtimeError?.retryClass).not.toBe('safe');
-    });
-  });
-
-  describe('7. Exclusion of Audio Turns (Target C7)', () => {
-    it('skips ordinary recovery when turn carried an audio attemptKey', async () => {
-      installFetch([
-        {
-          test: '/api/agents/chat/42/',
-          method: 'POST',
-          handler: () => jsonResponse({ message_id: 'token-audio-1', status: 'processing' }),
-        },
-        {
-          test: '/api/agents/chat/42/status/',
-          method: 'GET',
-          handler: () =>
-            jsonResponse({
-              status: 'error',
-              cursor: 0,
-              error_message: { code: 'audio_failed', message: '语音处理失败' },
-              events: [],
-            }),
-        },
-        {
-          test: '/api/agents/chat/42/',
-          method: 'GET',
-          handler: () => jsonResponse({ messages: [], total_count: 0, has_more: false }),
-        },
-        {
-          test: '/api/agents/conversations/42/control/cache/',
-          method: 'GET',
-          handler: () => jsonResponse({ conversation_id: 42, cache_enabled: true }),
-        },
-      ]);
-
-      const attemptOutcomeSpy = vi.fn();
-      const { result } = renderHook(
-        () =>
-          useChatRuntime({
-            conversationId: 42,
-            dispatchSettings: SETTINGS,
-            onAttemptOutcome: attemptOutcomeSpy,
-          }),
-        { wrapper: createWrapper() },
-      );
-
-      await act(async () => {
-        void result.current.sendMessage({
-          content: '带录音的消息',
-          attemptKey: 'audio:rec-snapshot-1',
-        });
-      });
-
-      await waitFor(() => {
-        expect(attemptOutcomeSpy).toHaveBeenCalledWith(
-          expect.objectContaining({
-            attemptKey: 'audio:rec-snapshot-1',
-            terminal: 'error',
-          }),
-        );
-      });
-
-      // Ordinary restoredTurn must stay null (audio recovery takes ownership)
-      expect(result.current.restoredTurn).toBeNull();
     });
   });
 

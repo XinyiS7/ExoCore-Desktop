@@ -49,7 +49,7 @@ import { collectionItemRejectionOf } from './attachments/collectionRejection';
 import { useUserAttachmentManager } from './attachments/useUserAttachmentManager';
 import { useAudioRecorder } from './audio/useAudioRecorder';
 import { useAudioTargetGate, useModelCatalogQuery } from './audio/audioTarget';
-import { useAudioRecovery } from './audio/audioRecoveryMachine';
+import { useRecordingSubmitLock } from './audio/useRecordingSubmitLock';
 import { useConversationControls } from './controls/useConversationControls';
 import { ProjectFilesDrawer } from './project/ProjectFilesDrawer';
 import { TacticalHud } from './hud/TacticalHud';
@@ -181,15 +181,13 @@ export function ConversationPage() {
     location.pathname,
     location.search,
   ]);
-  const audioRecovery = useAudioRecovery(id, merged?.rows ?? []);
-  // P1C: the manager's 204 callback synchronously purges both sendable owners
-  // before history/list refresh. This closes the Phase A cross-owner seam.
+  // #176: held while a recording is uploaded and its dispatch confirmed.
+  const recordingLock = useRecordingSubmitLock(id);
+  // P1C: the manager's 204 callback synchronously purges the sendable entry
+  // before history/list refresh.
   const attachmentManager = useUserAttachmentManager(id, {
-    onDeleted: (attachmentId) => {
-      compose.purgeAttachmentId(attachmentId);
-      audioRecovery.purgeAttachmentId(attachmentId);
-    },
-    isDeleteBlocked: audioRecovery.isUploading,
+    onDeleted: compose.purgeAttachmentId,
+    isDeleteBlocked: recordingLock.isPending,
   });
   // P1C: recorder lifecycle (AUD-F, Task 3).
   const recorder = useAudioRecorder();
@@ -313,7 +311,6 @@ export function ConversationPage() {
     hasPendingReconcile,
     restoredTurn,
     sendMessage,
-    retryRecoveredTurn,
     stopGeneration,
     editingTarget,
     startEdit,
@@ -333,13 +330,12 @@ export function ConversationPage() {
     isNearBottomRef,
     dispatchSettings: controls.dispatchSettings,
     persistedRowsRef,
-    onAttemptOutcome: audioRecovery.onRuntimeOutcome,
     onTurnReconciled: (messages, info) => onTurnReconciledBridgeRef.current?.(messages, info),
     onTurnStaged: (info) => onTurnStagedBridgeRef.current?.(info),
     isExternalOperationPending: () =>
       cacheOperationPendingRef.current ||
       thinkingOperationPendingRef.current ||
-      audioRecovery.isUploading(),
+      recordingLock.isPending(),
   });
 
   const latestPersistedAssistantId = useMemo(() => {
@@ -379,9 +375,9 @@ export function ConversationPage() {
   }, [busy, refreshAttachments]);
   const thinkingPending = thinkingOperationPendingRef.current;
   const cacheControl = useCacheControl(id, {
-    runtimeUncertain: busy || audioRecovery.isUploading() || thinkingPending,
+    runtimeUncertain: busy || recordingLock.pending || thinkingPending,
     isRuntimeUncertain: () =>
-      isOperationPending() || audioRecovery.isUploading() || thinkingOperationPendingRef.current,
+      isOperationPending() || recordingLock.isPending() || thinkingOperationPendingRef.current,
     operationPendingRef: cacheOperationPendingRef,
   });
   const controlsPending = thinkingPending || cacheControl.isOperationPending();
@@ -400,15 +396,29 @@ export function ConversationPage() {
     toys.noteStagedTurn();
     if (windowOwed) oweSync();
   };
-  controlLockRef.current = busy || audioRecovery.isUploading();
+  controlLockRef.current = busy || recordingLock.pending;
 
-  const handleRetryAudio = () => {
-    void audioRecovery.retry({
-      dispatchOrdinary: sendMessage,
-      dispatchReplacement: retryRecoveredTurn,
-      runtimeBusy: busy || controlsPending,
-      deletePending: attachmentManager.isDeletePending(),
-    });
+  /**
+   * #176: the upload of a recording takes time, so the state is read again
+   * right before the send. The detail Query stays the only observer: replacing
+   * its read also discards a poll that started earlier.
+   */
+  const confirmRecordingDispatch = async (): Promise<'open' | 'closed' | 'stale'> => {
+    const callerEpoch = pageEpochRef.current;
+    const read = await conversationQuery.refetch({ cancelRefetch: true });
+    if (
+      callerEpoch !== pageEpochRef.current ||
+      pageConversationIdRef.current !== id ||
+      !recordingLock.isPending() || // dropped on unmount as well
+      (read.data !== undefined && read.data.id !== id)
+    ) {
+      return 'stale';
+    }
+    // Before `data`: a failed read still carries the previous one.
+    if (read.isError || read.data === undefined) return 'closed';
+    const siblingPending =
+      isOperationPending() || cacheOperationPendingRef.current || thinkingOperationPendingRef.current;
+    return !siblingPending && resolveSendGate(read.data.inlineState).send === 'all' ? 'open' : 'closed';
   };
 
   // Modal states
@@ -655,7 +665,7 @@ export function ConversationPage() {
     editAssistantMessage.mutateAsync({ messageId, content });
 
   const handleEditMessage = (msgId: number, content: string, isLatestUser: boolean) => {
-    if (busy || controlsPending) return;
+    if (localPending || recordingLock.isPending()) return;
     if (!findPersistedMessage(merged?.rows, msgId, 'user')) return;
     if (isLatestUser) {
       startEdit(msgId, content);
@@ -670,7 +680,7 @@ export function ConversationPage() {
   };
 
   const handleRegenerateMessage = (msgId: number, isLatestUser: boolean) => {
-    if (busy || controlsPending) return;
+    if (localPending || recordingLock.isPending()) return;
     if (!findPersistedMessage(merged?.rows, msgId, 'user')) return;
     if (isLatestUser) {
       void regenerate(msgId);
@@ -685,7 +695,7 @@ export function ConversationPage() {
   };
 
   const handleConfirmTruncate = () => {
-    if (busy || controlsPending) return;
+    if (localPending || recordingLock.isPending()) return;
     if (!findPersistedMessage(merged?.rows, truncateModal.targetId, 'user')) return;
     if (truncateModal.actionType === 'edit') {
       startEdit(truncateModal.targetId, truncateModal.targetContent);
@@ -695,7 +705,7 @@ export function ConversationPage() {
   };
 
   const handleBranchMessage = (msgId: number, snippet: string) => {
-    if (busy || controlsPending) return;
+    if (localPending || recordingLock.isPending()) return;
     if (!findPersistedMessage(merged?.rows, msgId, 'assistant')) return;
     // R5-A2: opening a new invocation revokes any still-pending one.
     if (branchCallerTokenRef.current) branchCallerTokenRef.current.revoked = true;
@@ -976,7 +986,7 @@ export function ConversationPage() {
                     onLoadMore={handleLoadMore}
                     optimisticUser={optimisticUser}
                     runtimeAssistant={runtimeAssistant}
-                    isRunActive={busy || controlsPending}
+                    isRunActive={localPending || recordingLock.pending}
                     onEditMessage={handleEditMessage}
                     onRegenerateMessage={handleRegenerateMessage}
                     onBranchMessage={handleBranchMessage}
@@ -1004,7 +1014,7 @@ export function ConversationPage() {
                   onLoadMore={handleLoadMore}
                   optimisticUser={optimisticUser}
                   runtimeAssistant={runtimeAssistant}
-                  isRunActive={busy || controlsPending}
+                  isRunActive={localPending || recordingLock.pending}
                   onEditMessage={handleEditMessage}
                   onRegenerateMessage={handleRegenerateMessage}
                   onBranchMessage={handleBranchMessage}
@@ -1101,7 +1111,7 @@ export function ConversationPage() {
         <ChatComposer
           conversationId={id}
           status={status}
-          busy={busy || controlsPending}
+          busy={localPending || inlineState === null}
           dispatchSettings={controls.dispatchSettings}
           targetNotice={controls.targetNotice}
           projectId={conversation.projectId}
@@ -1116,8 +1126,8 @@ export function ConversationPage() {
           attachmentManager={attachmentManager}
           recorder={recorder}
           audioGate={audioGate}
-          audioRecovery={audioRecovery}
-          onRetryAudio={handleRetryAudio}
+          recordingLock={recordingLock}
+          onConfirmRecordingDispatch={confirmRecordingDispatch}
           restoredTurn={restoredTurn}
           collection={collectionCapable && !stagingTextOnly ? collection : undefined}
           textOnly={stagingTextOnly}
@@ -1129,7 +1139,7 @@ export function ConversationPage() {
         key={id}
         open={hudOpen}
         onClose={handleCloseHud}
-        runtimeUncertain={busy || audioRecovery.isUploading() || controlsPending}
+        runtimeUncertain={localPending || recordingLock.pending}
         target={controls.target}
         onTargetChange={controls.setTarget}
         transport={transport}
@@ -1180,7 +1190,7 @@ export function ConversationPage() {
       <BranchConfirmModal
         isOpen={branchModal.isOpen}
         targetMessage={branchModal.targetMessage}
-        locked={busy || controlsPending}
+        locked={localPending || recordingLock.pending}
         onConfirm={handleConfirmBranch}
         onClose={() => {
           // R5-A2: explicit modal close revokes the per-invocation caller — a

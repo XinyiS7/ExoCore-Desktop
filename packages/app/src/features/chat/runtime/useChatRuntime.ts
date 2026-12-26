@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   type ActiveTurnCorrelation,
   type AssistantTraceEvent,
-  type AttemptPersistence,
   type BlockedReason,
   type CallbackIdentity,
   type ChatRuntimeError,
@@ -20,7 +19,6 @@ import {
   type ReconcileOutcome,
   type RuntimeAssistantRow,
   type RuntimeAssistantTrace,
-  type RuntimeAttemptOutcome,
   type RuntimeMarker,
   type RuntimeStatus,
   type RuntimeTelemetry,
@@ -52,7 +50,6 @@ import {
 import { applyFreshWindow, fetchFreshWindow, findPersistedMessage, queryKeys } from '../queries';
 import { AppApiError } from '../api';
 import type { MessagePage, MessageView } from '../types';
-import { classifyAudioAttemptPage } from './attemptPersistence';
 
 export interface UseChatRuntimeOptions {
   conversationId: number;
@@ -65,9 +62,6 @@ export interface UseChatRuntimeOptions {
   isExternalOperationPending?: () => boolean;
   /** Live canonical persisted rows (page-level), used for request-side target validation. */
   persistedRowsRef?: RefObject<ReadonlyArray<{ id: number; role: string; indexInSession?: number }>>;
-  /** Narrow, attempt-keyed P1C bridge. It reports no parser internals and
-   * never owns or relaxes the C1B operation lock. */
-  onAttemptOutcome?: (outcome: RuntimeAttemptOutcome) => void;
   /** Read-only hook invoked once canonical window messages are applied on turn reconciliation. */
   onTurnReconciled?: (
     messages: readonly MessageView[],
@@ -179,7 +173,6 @@ export function useChatRuntime({
   dispatchSettings,
   isExternalOperationPending,
   persistedRowsRef,
-  onAttemptOutcome,
   onTurnReconciled,
   onTurnStaged,
 }: UseChatRuntimeOptions) {
@@ -220,7 +213,6 @@ export function useChatRuntime({
     content: string;
     pendingAttachments: number[];
     collectionItems: number[];
-    isAudioTurn: boolean;
   } | null>(null);
   const inFlightTurnsRef = useRef<Map<number, {
     epoch: number;
@@ -229,7 +221,6 @@ export function useChatRuntime({
     content: string;
     pendingAttachments: number[];
     collectionItems: number[];
-    isAudioTurn: boolean;
   }>>(new Map());
   const lastTerminalErrorRef = useRef<ChatRuntimeError | null>(null);
 
@@ -241,37 +232,11 @@ export function useChatRuntime({
   const pollingTimeoutRef = useRef<number | null>(null);
   const pollCursorRef = useRef(0);
   const foregroundEventRef = useRef(0);
-  const onAttemptOutcomeRef = useRef(onAttemptOutcome);
-  onAttemptOutcomeRef.current = onAttemptOutcome;
   const onTurnReconciledRef = useRef(onTurnReconciled);
   onTurnReconciledRef.current = onTurnReconciled;
   const onTurnStagedRef = useRef(onTurnStaged);
   onTurnStagedRef.current = onTurnStaged;
   const [activeTurnCorrelation, setActiveTurnCorrelation] = useState<ActiveTurnCorrelation | null>(null);
-  const activeAttemptRef = useRef<{
-    epoch: number;
-    attemptKey: string;
-    attachmentIds: number[];
-    /** Persistence known before this dispatch. Exact replacements must retain
-     * their original binding when the replacement itself writes nothing. */
-    predispatchPersistence: AttemptPersistence;
-  } | null>(null);
-
-  const emitAttemptOutcome = useCallback(
-    (identity: CallbackIdentity, terminal: RuntimeAttemptOutcome['terminal'], persistence: AttemptPersistence) => {
-      const attempt = activeAttemptRef.current;
-      if (!attempt || attempt.epoch !== identity.epoch) return;
-      onAttemptOutcomeRef.current?.({ attemptKey: attempt.attemptKey, terminal, persistence });
-      if (terminal === 'done') activeAttemptRef.current = null;
-    },
-    [],
-  );
-
-  const persistenceAfterNoWrite = useCallback((identity: CallbackIdentity): AttemptPersistence => {
-    const attempt = activeAttemptRef.current;
-    if (!attempt || attempt.epoch !== identity.epoch) return { kind: 'proven_absent' };
-    return attempt.predispatchPersistence;
-  }, []);
 
   const isNearBottomRefLocal = isNearBottomRef;
   const persistedRows = persistedRowsRef;
@@ -509,10 +474,6 @@ export function useChatRuntime({
       } catch {
         if (!isCurrent) return;
         if (opStateRef.current.phase !== 'reconciling') return;
-        emitAttemptOutcome(identity, 'reconcile_failed', {
-          kind: 'unknown',
-          reason: '消息历史对齐失败，无法确认语音消息是否已保存。',
-        });
         transition({
           phase: 'blocked',
           identity,
@@ -523,16 +484,6 @@ export function useChatRuntime({
         return;
       }
       if (isCurrent && opStateRef.current.phase !== 'reconciling') return;
-
-      if (ctx.outcome !== 'done' && ctx.outcome !== 'staged') {
-        const terminal: RuntimeAttemptOutcome['terminal'] =
-          ctx.outcome === 'stopped'
-            ? 'stopped'
-            : ctx.outcome === 'error'
-              ? 'error'
-              : 'interrupted';
-        emitAttemptOutcome(identity, terminal, classifyAudioAttemptPage(page, activeAttemptRef.current?.attachmentIds ?? []));
-      }
 
       // 2) APPLY — the single append/destructive Query owner.
       if (isCurrent) {
@@ -588,7 +539,6 @@ export function useChatRuntime({
       const shouldRestoreFailedTurn = Boolean(
         isDeterministicError &&
           inFlight &&
-          !inFlight.isAudioTurn &&
           !wasUserPersisted,
       );
 
@@ -647,7 +597,7 @@ export function useChatRuntime({
         });
       }
     },
-    [isCurrentIdentity, transition, queryClient, releaseUi, emitAttemptOutcome],
+    [isCurrentIdentity, transition, queryClient, releaseUi],
   );
 
   /** Terminal → ordered reconciliation, deferred while the reader is scrolled up. */
@@ -659,12 +609,6 @@ export function useChatRuntime({
       lastTerminalErrorRef.current = kind === 'error' ? (errorPayload ?? null) : null;
       cancelLocalReaders();
       const { identity } = cur;
-      if (kind === 'done') {
-        emitAttemptOutcome(identity, 'done', {
-          kind: 'unknown',
-          reason: '成功终态无需恢复绑定。',
-        });
-      }
       if (kind === 'error') {
         setRuntimeAssistant((prev) =>
           prev ? { ...prev, isStreaming: false, terminalKind: 'error', error: errorPayload } : prev,
@@ -687,7 +631,7 @@ export function useChatRuntime({
       void queryClient.invalidateQueries({ queryKey: ['control', 'cache', identity.stableOwner.conversationId] });
       if (!ctx.waitForLatest) void runReconcileStagesRef.current(identity, ctx);
     },
-    [cancelLocalReaders, isCurrentIdentity, transition, isNearBottomRefLocal, emitAttemptOutcome, queryClient],
+    [cancelLocalReaders, isCurrentIdentity, transition, isNearBottomRefLocal, queryClient],
   );
 
   /** Async `not_found`: reconcile canonical FIRST, then ask for acknowledgement (§5.3). */
@@ -1085,10 +1029,6 @@ export function useChatRuntime({
     (dispatchErr: unknown, identity: CallbackIdentity): TurnAcceptance => {
       const classified = classifyRuntimeError(dispatchErr, 'uncertain');
       if (classified.retryClass === 'safe') {
-        // A rejected replacement wrote nothing new, but its original user
-        // Message still exists. Preserve that exact binding; only an initial
-        // ordinary send can become proven-absent here.
-        emitAttemptOutcome(identity, 'rejected', persistenceAfterNoWrite(identity));
         // Proved-safe rejection: nothing was written; draft/action preserved.
         clearRuntimeMarker(identity.stableOwner.conversationId, identity.stableOwner.startedAt);
         releaseUi(identity);
@@ -1107,10 +1047,6 @@ export function useChatRuntime({
       }
       // Uncertain outcome (network/malformed/contract): the marker stays and
       // explicit acknowledgement is the only unlock.
-      emitAttemptOutcome(identity, 'rejected', {
-        kind: 'unknown',
-        reason: '发送结果不确定，需先完成消息历史对齐。',
-      });
       transition({
         phase: 'blocked',
         identity,
@@ -1120,7 +1056,7 @@ export function useChatRuntime({
       });
       return 'rejected';
     },
-    [releaseUi, transition, emitAttemptOutcome, persistenceAfterNoWrite, queryClient],
+    [releaseUi, transition, queryClient],
   );
 
   /**
@@ -1184,7 +1120,7 @@ export function useChatRuntime({
       // dispatch the target the user has since switched away from — an AGY
       // selection would otherwise replay as the old direct endpoint and reach
       // the wire as a plain disconnect. `null` still fails closed; the
-      // snapshot only covers a null current selection (audio retry/recovery),
+      // snapshot only covers a null current selection,
       // and the legacy `undefined` harness keeps its old behavior.
       const currentSettings = dispatchSettings;
       const replayedSettings = turn.dispatchSettings;
@@ -1227,7 +1163,6 @@ export function useChatRuntime({
       const destructive = operation === 'edit' || operation === 'regenerate';
       // #61: brought-back cards ride ordinary sends only (never edit/regenerate).
       if (collectionItems.length > 0 && operation !== 'send') return 'rejected';
-      let predispatchPersistence: AttemptPersistence = { kind: 'proven_absent' };
 
       if (destructive) {
         if (!editMessageId || !Number.isInteger(editMessageId) || editMessageId <= 0) {
@@ -1243,20 +1178,6 @@ export function useChatRuntime({
           });
           return 'rejected';
         }
-        if (turn.attemptKey) {
-          const canonicalTarget = persistedRows?.current?.find((row) => row.id === target.id);
-          predispatchPersistence =
-            typeof canonicalTarget?.indexInSession === 'number'
-              ? {
-                  kind: 'exact_persisted',
-                  messageId: target.id,
-                  indexInSession: canonicalTarget.indexInSession,
-                }
-              : {
-                  kind: 'unknown',
-                  reason: '无法保留原始消息的精确位置，请先重新加载历史。',
-                };
-        }
       }
       if (
         operation !== 'regenerate' &&
@@ -1267,9 +1188,8 @@ export function useChatRuntime({
         return 'rejected';
       }
       // Historical edit/regenerate never receives or consumes newly composed
-      // IDs. Recovery replacement is the sole explicit exception because it
-      // replays the exact already-bound snapshot.
-      if (destructive && pendingAttachments.length > 0 && !turn.attemptKey) return 'rejected';
+      // IDs.
+      if (destructive && pendingAttachments.length > 0) return 'rejected';
 
       // A+ closure: an ordinary-send correlation id requires the platform's
       // canonical UUID source. Without it the send fails closed here — before
@@ -1299,19 +1219,10 @@ export function useChatRuntime({
         pendingAttachments: [...pendingAttachments],
         collectionItems: [...collectionItems],
         forceCacheRebuild,
-        attemptKey: turn.attemptKey,
       };
 
       // idle → predispatch is synchronous; double click/Enter cannot pass.
       transition({ phase: 'predispatch', identity, intent });
-      activeAttemptRef.current = turn.attemptKey
-        ? {
-            epoch,
-            attemptKey: turn.attemptKey,
-            attachmentIds: [...pendingAttachments],
-            predispatchPersistence,
-          }
-        : null;
 
       // A+ closure: each ordinary send attempt mints exactly one correlation
       // id here — shared by the optimistic row and this attempt's POST — so
@@ -1326,7 +1237,6 @@ export function useChatRuntime({
           content: trimmedContent,
           pendingAttachments: [...pendingAttachments],
           collectionItems: [...collectionItems],
-          isAudioTurn: Boolean(turn.attemptKey),
         };
         inFlightTurnRef.current = inFlightData;
         inFlightTurnsRef.current.set(convId, inFlightData);
@@ -1500,12 +1410,6 @@ export function useChatRuntime({
 
   const regenerate = useCallback(
     (messageId: number): Promise<TurnAcceptance> => executeTurn({ content: '' }, 'regenerate', messageId),
-    [executeTurn],
-  );
-
-  const retryRecoveredTurn = useCallback(
-    (turn: ChatTurnInput, editMessageId: number): Promise<TurnAcceptance> =>
-      executeTurn(turn, 'edit', editMessageId),
     [executeTurn],
   );
 
@@ -1697,7 +1601,6 @@ export function useChatRuntime({
     setEditingTarget(null);
     setRestoredTurn(null);
     stashedDraftRef.current = '';
-    activeAttemptRef.current = null;
     pollCursorRef.current = 0;
 
     // 2) Interpret an unsettled marker from an earlier visit/reload.
@@ -1769,7 +1672,6 @@ export function useChatRuntime({
     hasPendingReconcile,
     restoredTurn,
     sendMessage,
-    retryRecoveredTurn,
     stopGeneration,
     editingTarget,
     startEdit,

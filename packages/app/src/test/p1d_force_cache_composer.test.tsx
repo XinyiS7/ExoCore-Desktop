@@ -1,10 +1,10 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ChatComposer, type ChatComposerProps } from '../features/chat/ChatComposer';
 import type { ComposeAttachmentApi } from '../features/chat/attachments/useComposeAttachments';
 import type { UserAttachmentManagerApi } from '../features/chat/attachments/useUserAttachmentManager';
 import type { AudioRecorderApi } from '../features/chat/audio/useAudioRecorder';
-import type { AudioRecoveryApi } from '../features/chat/audio/audioRecoveryMachine';
+import { recordingLockStub, uploadedEntry, uploadStub } from './recordingStubs';
 import type { AudioTargetGate } from '../features/chat/audio/audioTarget';
 import type {
   ChatTurnInput,
@@ -31,6 +31,7 @@ function composeStub(overrides: Partial<ComposeAttachmentApi> = {}): ComposeAtta
     anyUploading: false,
     successfulIds: [],
     getSuccessfulIds: () => [],
+    getSuccessfulEntries: () => [],
     uploadingCount: 0,
     addFiles: vi.fn(),
     removeEntry: vi.fn(),
@@ -72,24 +73,6 @@ function recorderStub(overrides: Partial<AudioRecorderApi> = {}): AudioRecorderA
   };
 }
 
-function recoveryStub(overrides: Partial<AudioRecoveryApi> = {}): AudioRecoveryApi {
-  return {
-    state: null,
-    uploading: false,
-    uploadError: null,
-    retryDecision: { enabled: false, reason: 'none' },
-    onRuntimeOutcome: vi.fn(),
-    sendRecorded: vi.fn().mockResolvedValue('accepted' as TurnAcceptance),
-    retry: vi.fn(),
-    purgeAttachmentId: vi.fn(),
-    abandon: vi.fn(),
-    dismissUploadError: vi.fn(),
-    isUploading: () => false,
-    hasSnapshot: () => false,
-    ...overrides,
-  };
-}
-
 const SUPPORTED_GATE: AudioTargetGate = {
   state: 'supported',
   target: { model: 'deepseek-v4-flash', endpoint: 7 },
@@ -116,15 +99,16 @@ function renderComposer(overrides: Partial<ChatComposerProps> = {}) {
     attachmentManager: managerStub(),
     recorder: recorderStub(),
     audioGate: SUPPORTED_GATE,
-    audioRecovery: recoveryStub(),
-    onRetryAudio: vi.fn(),
+    recordingLock: recordingLockStub(),
+    onConfirmRecordingDispatch: async () => 'open' as const,
     ...overrides,
   };
   renderV4(<ChatComposer {...props} />);
   return { props, onSend };
 }
 
-const attachCompose = (ids: number[]) => composeStub({ successfulIds: ids, getSuccessfulIds: () => [...ids] });
+const attachCompose = (ids: number[]) =>
+  composeStub({ successfulIds: ids, getSuccessfulIds: () => [...ids], getSuccessfulEntries: () => ids.map(uploadedEntry) });
 
 const typeText = (text: string) => {
   fireEvent.change(screen.getByRole('textbox', { name: '消息输入框' }), { target: { value: text } });
@@ -235,32 +219,17 @@ describe('P1D Force Cache Send — composer entry & guards (V3 capability recove
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it('recorded audio with force flows through sendRecorded with forceCacheRebuild=true', async () => {
-    const { props, onSend } = renderComposer({
+  it.each([true, false])('a recording is uploaded and sent with the force flag as pressed (%s)', async (force) => {
+    const addFiles = uploadStub(22);
+    const { onSend } = renderComposer({
+      compose: composeStub({ addFiles }),
       recorder: recorderStub({ status: 'recorded', blob: new Blob(['x']), mimeType: 'audio/webm' }),
     });
-    fireEvent.click(openSendMenuAndGetForce());
-    expect(props.audioRecovery.sendRecorded).toHaveBeenCalledTimes(1);
-    const input = (props.audioRecovery.sendRecorded as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
-      forceCacheRebuild?: boolean;
-      attachmentIds: number[];
-      dispatch: unknown;
-    };
-    expect(input.forceCacheRebuild).toBe(true);
-    expect(input.attachmentIds).toEqual([]);
-    expect(input.dispatch).toBe(onSend);
-    expect(onSend).not.toHaveBeenCalled(); // audio path owns the dispatch
-  });
-
-  it('recorded audio ordinary send does not force', () => {
-    const { props } = renderComposer({
-      recorder: recorderStub({ status: 'recorded', blob: new Blob(['x']), mimeType: 'audio/webm' }),
-    });
-    fireEvent.click(screen.getByRole('button', { name: '发送消息' }));
-    const input = (props.audioRecovery.sendRecorded as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
-      forceCacheRebuild?: boolean;
-    };
-    expect(input.forceCacheRebuild).toBeUndefined();
+    fireEvent.click(force ? openSendMenuAndGetForce() : screen.getByRole('button', { name: '发送消息' }));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(addFiles).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0][0].pendingAttachments).toEqual([22]);
+    expect(onSend.mock.calls[0][0].forceCacheRebuild).toBe(force ? true : undefined);
   });
 
   it('edit-mode shortcut confirms the edit only — never a force send', () => {

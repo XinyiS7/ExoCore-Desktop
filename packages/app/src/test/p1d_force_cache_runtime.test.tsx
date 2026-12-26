@@ -3,9 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useChatRuntime } from '../features/chat/runtime/useChatRuntime';
-import { useAudioRecovery } from '../features/chat/audio/audioRecoveryMachine';
 import type { MessageView } from '../features/chat/types';
-import type { ChatTurnInput } from '../features/chat/runtime/types';
 import { ensureTestLocalStorage, installFetch, jsonResponse, unmockFetch } from './helpers';
 
 ensureTestLocalStorage();
@@ -129,7 +127,7 @@ describe('P1D Force Cache Send — runtime capture (SSE + async share semantics)
     });
   });
 
-  it('historical edit/recovery replacement never serializes force even when the turn flags it', async () => {
+  it('a historical edit never serializes force or attachments', async () => {
     const persisted: MessageView[] = [{
       id: 101,
       role: 'user',
@@ -152,23 +150,15 @@ describe('P1D Force Cache Send — runtime capture (SSE + async share semantics)
       const persistedRowsRef = useRef<ReadonlyArray<MessageView>>(persisted);
       return useChatRuntime({ conversationId: 42, persistedRowsRef });
     }, { wrapper });
+    act(() => result.current.startEdit(101, 'voice text'));
     await act(async () => {
-      expect(
-        await result.current.retryRecoveredTurn(
-          {
-            content: 'voice text',
-            pendingAttachments: [11, 22],
-            forceCacheRebuild: true,
-            attemptKey: 'attempt-edit',
-          },
-          101,
-        ),
-      ).toBe('accepted');
+      expect(await result.current.confirmEdit('voice text')).toBe('accepted');
     });
     await waitFor(() => expect(result.current.busy).toBe(false));
     const bodies = postBodies(calls);
     expect(bodies).toHaveLength(1);
-    expect(bodies[0]).toMatchObject({ content: 'voice text', edit_message_id: 101, pending_attachments: [11, 22] });
+    expect(bodies[0]).toMatchObject({ content: 'voice text', edit_message_id: 101 });
+    expect('pending_attachments' in bodies[0]).toBe(false);
     expect('force_cache_rebuild' in bodies[0]).toBe(false);
   });
 
@@ -244,72 +234,5 @@ describe('P1D Force Cache Send — runtime capture (SSE + async share semantics)
     expect('force_cache_rebuild' in staleBody).toBe(false);
     const nextBody = JSON.parse(String(postCalls[1].init?.body)) as Record<string, unknown>;
     expect(nextBody).toMatchObject({ content: 'rebuild B', pending_attachments: [9], force_cache_rebuild: true });
-  });
-
-  it('recorded audio dispatch forwards explicit force to the exact turn; retry replays ordinary semantics', async () => {
-    const { calls } = installFetch([
-      {
-        test: '/api/agents/conversations/42/attachments/',
-        method: 'POST',
-        handler: () =>
-          jsonResponse(
-            {
-              results: [{ input_index: 0, status: 'ok', attachment: { id: 22, display_name: 'recording.webm', mime_type: 'audio/webm' }, diagnostics: [] }],
-              attachments: [],
-              failures: [],
-            },
-            201,
-          ),
-      },
-    ]);
-    const dispatch = vi.fn(async (_turn: ChatTurnInput) => 'accepted' as const);
-    const retryDispatch = vi.fn(async (_turn: ChatTurnInput) => 'accepted' as const);
-    const { result } = renderHook(() => useAudioRecovery(42, []));
-    await act(async () => {
-      await result.current.sendRecorded({
-        blob: new Blob(['audio'], { type: 'audio/webm' }),
-        mimeType: 'audio/webm',
-        target: { model: 'deepseek-v4-flash', endpoint: 7 },
-        dispatchSettings: DISPATCH_SETTINGS,
-        content: 'with force',
-        attachmentIds: [11],
-        forceCacheRebuild: true,
-        dispatch,
-      });
-    });
-    const attemptKey = result.current.state?.kind === 'active' ? result.current.state.snapshot.attemptKey : null;
-    expect(attemptKey).toBeTruthy();
-    expect(dispatch).toHaveBeenCalledWith({
-      content: 'with force',
-      pendingAttachments: [11, 22],
-      forceCacheRebuild: true,
-      dispatchSettings: DISPATCH_SETTINGS,
-      attemptKey,
-    });
-
-    // Safely-rejected attempt → retry (ordinary mode) replays exact content and
-    // IDs but NEVER the one-shot force flag (V3 parity: retry = ordinary send).
-    act(() => {
-      result.current.onRuntimeOutcome({
-        attemptKey: attemptKey as string,
-        terminal: 'rejected',
-        persistence: { kind: 'proven_absent' },
-      });
-    });
-    await waitFor(() => expect(result.current.retryDecision).toMatchObject({ enabled: true, mode: 'ordinary' }));
-    await act(async () => {
-      await result.current.retry({
-        dispatchOrdinary: retryDispatch,
-        dispatchReplacement: vi.fn(),
-        runtimeBusy: false,
-        deletePending: false,
-      });
-    });
-    expect(retryDispatch).toHaveBeenCalledTimes(1);
-    const retried = retryDispatch.mock.calls[0][0] as unknown as Record<string, unknown>;
-    expect(retried).toMatchObject({ content: 'with force', pendingAttachments: [11, 22], dispatchSettings: DISPATCH_SETTINGS });
-    expect('forceCacheRebuild' in retried).toBe(false);
-    // One upload, zero re-upload (snapshot replay).
-    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1);
   });
 });

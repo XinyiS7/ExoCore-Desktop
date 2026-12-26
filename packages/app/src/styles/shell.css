@@ -2272,39 +2272,6 @@
   padding: 2px 0;
 }
 
-.app-audio-recovery {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 7px 9px;
-  border: 1px solid rgba(232, 182, 76, 0.4);
-  border-radius: 7px;
-  background: var(--v4-panel-2);
-  color: var(--v4-text-dim);
-  font-size: calc(11px * var(--exo-font-scale, 1));
-}
-
-.app-audio-recovery-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.app-audio-recovery-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 5px;
-}
-
-@media (max-width: 560px) {
-  .app-audio-recovery {
-    align-items: stretch;
-    flex-direction: column;
-  }
-}
-
 /* User attachment manager */
 .app-att-manager {
   margin-bottom: 6px;

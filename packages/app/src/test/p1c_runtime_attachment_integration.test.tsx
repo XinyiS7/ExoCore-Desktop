@@ -32,22 +32,24 @@ afterEach(() => {
 });
 
 describe('P1C C1B runtime bridge', () => {
-  it('serializes the complete IDs and reports exact persistence from canonical identity', async () => {
-    const outcomes = vi.fn();
+  it('serializes the complete IDs; a failure whose user row is in history restores nothing', async () => {
+    let clientTurnId: unknown;
     const { calls } = installFetch([
       {
         test: '/api/agents/chat/42/',
         method: 'POST',
-        handler: () =>
-          new Response('event: error\ndata: {"code":"service_unavailable","message":"down"}\n\n', {
+        handler: (_url, init) => {
+          clientTurnId = JSON.parse(String(init?.body)).client_turn_id;
+          return new Response('event: error\ndata: {"code":"service_unavailable","message":"down"}\n\n', {
             status: 200,
             headers: { 'Content-Type': 'text/event-stream' },
-          }),
+          });
+        },
       },
       {
         test: '/api/agents/chat/42/',
         handler: () =>
-          jsonResponse({ messages: [canonicalUser([11, 22])], total_count: 1, has_more: false }),
+          jsonResponse({ messages: [{ ...canonicalUser([11, 22]), client_turn_id: clientTurnId }], total_count: 1, has_more: false }),
       },
     ]);
 
@@ -56,7 +58,6 @@ describe('P1C C1B runtime bridge', () => {
       return useChatRuntime({
         conversationId: 42,
         persistedRowsRef,
-        onAttemptOutcome: outcomes,
       });
     }, { wrapper });
 
@@ -65,63 +66,17 @@ describe('P1C C1B runtime bridge', () => {
         await result.current.sendMessage({
           content: 'voice text',
           pendingAttachments: [11, 22],
-          attemptKey: 'attempt-exact',
         }),
       ).toBe('accepted');
     });
 
-    await waitFor(() => {
-      expect(outcomes).toHaveBeenCalledWith({
-        attemptKey: 'attempt-exact',
-        terminal: 'error',
-        persistence: { kind: 'exact_persisted', messageId: 101, indexInSession: 2 },
-      });
-    });
+    await waitFor(() => expect(result.current.runtimeError?.message).toBe('down'));
+    expect(result.current.restoredTurn).toBeNull();
     const post = calls.find((call) => call.init?.method === 'POST');
     expect(JSON.parse(String(post?.init?.body))).toMatchObject({
       content: 'voice text',
       pending_attachments: [11, 22],
     });
-  });
-
-  it('preserves exact original binding when a recovery replacement is safely rejected', async () => {
-    const outcomes = vi.fn();
-    const persisted: MessageView[] = [{
-      id: 101,
-      role: 'user',
-      content: 'voice text',
-      reasoningContent: null,
-      platform: null,
-      modelVersion: null,
-      tokenCount: null,
-      indexInSession: 2,
-      attachmentIds: [11, 22],
-      attachmentsMeta: null,
-      createdAt: '2026-09-07T00:00:00Z',
-      clientTurnId: null,
-    }];
-    const { calls } = installFetch([
-      {
-        test: '/api/agents/chat/42/',
-        method: 'POST',
-        handler: () => jsonResponse({ error: 'request rejected' }, 400),
-      },
-    ]);
-    const { result } = renderHook(() => {
-      const persistedRowsRef = useRef<ReadonlyArray<MessageView>>(persisted);
-      return useChatRuntime({ conversationId: 42, persistedRowsRef, onAttemptOutcome: outcomes });
-    }, { wrapper });
-    const turn = { content: 'voice text', pendingAttachments: [11, 22], attemptKey: 'attempt-replace' };
-
-    await act(async () => {
-      expect(await result.current.retryRecoveredTurn(turn, 101)).toBe('rejected');
-    });
-    expect(outcomes).toHaveBeenLastCalledWith({
-      attemptKey: 'attempt-replace',
-      terminal: 'rejected',
-      persistence: { kind: 'exact_persisted', messageId: 101, indexInSession: 2 },
-    });
-    expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({ edit_message_id: 101 });
   });
 
   it('permits attachment-only ordinary send while edit remains attachment-free', async () => {

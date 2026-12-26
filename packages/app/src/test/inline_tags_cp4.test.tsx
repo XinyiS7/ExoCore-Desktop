@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { ChatComposer, type ChatComposerProps } from '../features/chat/ChatComposer';
 import type { AudioRecorderApi } from '../features/chat/audio/useAudioRecorder';
-import type { AudioRecoveryApi } from '../features/chat/audio/audioRecoveryMachine';
+import { recordingLockStub, uploadedEntry, uploadStub } from './recordingStubs';
 import type { TurnAcceptance } from '../features/chat/runtime/types';
 import { IDLE_STATE_REFRESH_MS, STAGING_REFRESH_MS } from '../features/chat/queries';
 import { formatBlockRemaining } from '../features/chat/inlineTags/blockTime';
@@ -151,22 +151,18 @@ describe('detail refresh cadence', () => {
   }, 20000);
 });
 
-describe('text-only composer with a kept clip / attachment / recovery (CP4-F03)', () => {
+describe('text-only composer with a kept clip / attachment (CP4-F03)', () => {
   function Harness({
     onSend,
-    sendRecorded,
-    onRetryAudio,
+    addFiles,
     withClip,
     withAttachment,
-    withRecovery,
     editing,
   }: {
     onSend: ChatComposerProps['onSend'];
-    sendRecorded: AudioRecoveryApi['sendRecorded'];
-    onRetryAudio: () => void;
+    addFiles: ReturnType<typeof uploadStub>;
     withClip?: boolean;
     withAttachment?: boolean;
-    withRecovery?: boolean;
     editing?: boolean;
   }) {
     const [textOnly, setTextOnly] = useState(true);
@@ -185,34 +181,6 @@ describe('text-only composer with a kept clip / attachment / recovery (CP4-F03)'
       cancel,
       fail: vi.fn(),
     };
-    const audioRecovery: AudioRecoveryApi = {
-      state: withRecovery
-        ? {
-            kind: 'active',
-            snapshot: {
-              conversationId: 42,
-              attemptKey: 'k',
-              originalText: '语音',
-              dispatchSettings: { model: 'deepseek-v4-flash', endpoint: 7, thinkingLevel: 'medium', cacheEnabled: true, sessionType: 'full' },
-              attachmentIds: [9],
-              audioAttachmentIds: [9],
-              persistence: { kind: 'unknown', reason: 'x' },
-              terminal: 'error',
-            },
-          } as unknown as AudioRecoveryApi['state']
-        : null,
-      uploading: false,
-      uploadError: null,
-      retryDecision: { enabled: true, mode: 'ordinary' },
-      onRuntimeOutcome: vi.fn(),
-      sendRecorded,
-      retry: vi.fn(),
-      purgeAttachmentId: vi.fn(),
-      abandon: vi.fn(),
-      dismissUploadError: vi.fn(),
-      isUploading: () => false,
-      hasSnapshot: () => false,
-    };
     const ids = withAttachment ? [8] : [];
     const props: ChatComposerProps = {
       conversationId: 42,
@@ -229,8 +197,9 @@ describe('text-only composer with a kept clip / attachment / recovery (CP4-F03)'
       onCancelEdit: vi.fn(),
       onConfirmEdit: vi.fn(async () => 'accepted' as TurnAcceptance),
       compose: {
-        entries: [], anyUploading: false, successfulIds: ids, getSuccessfulIds: () => ids, uploadingCount: 0,
-        addFiles: vi.fn(), removeEntry: vi.fn(), purgeAttachmentId: vi.fn(), clearCompose: vi.fn(), restoreEntries: vi.fn(),
+        entries: [], anyUploading: false, successfulIds: ids, getSuccessfulIds: () => ids,
+        getSuccessfulEntries: () => ids.map(uploadedEntry), uploadingCount: 0,
+        addFiles, removeEntry: vi.fn(), purgeAttachmentId: vi.fn(), clearCompose: vi.fn(), restoreEntries: vi.fn(),
       },
       attachmentManager: {
         rows: [], loading: false, notice: null, frozenInCache: false, deletePending: false,
@@ -238,8 +207,8 @@ describe('text-only composer with a kept clip / attachment / recovery (CP4-F03)'
       },
       recorder,
       audioGate: { state: 'supported', target: { model: 'deepseek-v4-flash', endpoint: 7 } },
-      audioRecovery,
-      onRetryAudio,
+      recordingLock: recordingLockStub(),
+      onConfirmRecordingDispatch: async () => 'open' as const,
       textOnly,
     };
     return (
@@ -251,19 +220,18 @@ describe('text-only composer with a kept clip / attachment / recovery (CP4-F03)'
     );
   }
 
-  function mount(opts: { withClip?: boolean; withAttachment?: boolean; withRecovery?: boolean; editing?: boolean }) {
+  function mount(opts: { withClip?: boolean; withAttachment?: boolean; editing?: boolean }) {
     const onSend = vi.fn(async (): Promise<TurnAcceptance> => 'accepted');
-    const sendRecorded = vi.fn().mockResolvedValue('accepted' as TurnAcceptance);
-    const onRetryAudio = vi.fn();
-    renderV4(<Harness onSend={onSend} sendRecorded={sendRecorded} onRetryAudio={onRetryAudio} {...opts} />);
+    const addFiles = uploadStub(22);
+    renderV4(<Harness onSend={onSend} addFiles={addFiles} {...opts} />);
     fireEvent.click(screen.getByRole('button', { name: 'mount-clip' }));
-    return { onSend, sendRecorded, onRetryAudio };
+    return { onSend, addFiles };
   }
 
   const btn = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 
   it('a recorded clip cannot be sent by the voice button, the main button or the shortcut; it is kept and sendable after unlock', async () => {
-    const { onSend, sendRecorded } = mount({ withClip: true });
+    const { onSend, addFiles } = mount({ withClip: true });
     expect(btn('发送语音').disabled).toBe(true);
     expect(screen.getByText(/暂存期间只能发送文字：录音与附件会保留/)).toBeInTheDocument();
     expect(btn('发送消息').disabled).toBe(true);
@@ -273,14 +241,15 @@ describe('text-only composer with a kept clip / attachment / recovery (CP4-F03)'
     fireEvent.keyDown(textbox, { key: 'Enter', shiftKey: true });
     fireEvent.keyDown(textbox, { key: 'Enter', ctrlKey: true, shiftKey: true });
     await act(() => Promise.resolve());
-    expect(sendRecorded).not.toHaveBeenCalled();
+    expect(addFiles).not.toHaveBeenCalled();
     expect(onSend).not.toHaveBeenCalled();
     expect(btn('取消录音')).toBeEnabled();
 
     fireEvent.click(btn('unlock'));
     expect(btn('发送语音').disabled).toBe(false);
     fireEvent.click(btn('发送语音'));
-    await waitFor(() => expect(sendRecorded).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(addFiles).toHaveBeenCalledTimes(1);
   });
 
   it('an uploaded compose attachment blocks the main send and the cache send while text-only', async () => {
@@ -298,16 +267,6 @@ describe('text-only composer with a kept clip / attachment / recovery (CP4-F03)'
     fireEvent.change(screen.getByRole('textbox', { name: /消息输入框/ }), { target: { value: '只是文字' } });
     fireEvent.click(btn('发送消息'));
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
-  });
-
-  it('audio recovery retry is disabled with the reason, kept, and enabled after unlock', () => {
-    const { onRetryAudio } = mount({ withRecovery: true });
-    expect(btn('重试语音发送').disabled).toBe(true);
-    expect(screen.getByText(/语音会保留，等暂存发出后再重试/)).toBeInTheDocument();
-    fireEvent.click(btn('重试语音发送'));
-    expect(onRetryAudio).not.toHaveBeenCalled();
-    fireEvent.click(btn('unlock'));
-    expect(btn('重试语音发送').disabled).toBe(false);
   });
 
   it('an edit cannot be confirmed while text-only', async () => {

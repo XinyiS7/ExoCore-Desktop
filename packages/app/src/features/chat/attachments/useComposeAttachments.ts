@@ -6,6 +6,7 @@ import type {
   AttachmentUploadOutcome,
   AudioTarget,
   ComposeAttachmentEntry,
+  UploadResultItem,
 } from './types';
 
 /**
@@ -53,6 +54,56 @@ interface ActiveBatch {
 
 let nextClientId = 1;
 
+/** What one `addFiles` call came to. */
+export type UploadBatchResult =
+  /** The conversation was left or the strip was cleared meanwhile. */
+  | { kind: 'stale' }
+  | {
+      kind: 'settled';
+      /** Still owned by the composer, in input order. */
+      succeeded: ComposeAttachmentEntry[];
+      failed: { clientId: number; diagnostics: AttachmentDiagnostic[] }[];
+    };
+
+type SettledUpload = Pick<ComposeAttachmentEntry, 'status' | 'attachmentId' | 'diagnostics'>;
+
+function failedUpload(stage: string, code: string, message: string): SettledUpload {
+  return { status: 'failed', attachmentId: null, diagnostics: [{ stage, code, level: 'error', message }] };
+}
+
+/** Maps the wire results to the inputs of the batch, by `input_index`. */
+function readUploadResults(results: UploadResultItem[] | undefined, batchSize: number): SettledUpload[] {
+  const byIndex = new Map<number, UploadResultItem>();
+  if (Array.isArray(results)) {
+    for (const item of results as (UploadResultItem | null)[]) {
+      const index = item?.input_index;
+      if (item && Number.isInteger(index) && (index as number) >= 0 && (index as number) < batchSize) {
+        byIndex.set(index as number, item);
+      }
+    }
+  }
+  // Every input must have exactly one in-range owner: a duplicate, missing,
+  // extra or malformed one invalidates the batch before anything is sendable.
+  if (byIndex.size !== batchSize || results?.length !== batchSize) {
+    return Array.from({ length: batchSize }, () =>
+      failedUpload('contract', 'results_ownership_invalid', '上传结果归属异常，请重试'),
+    );
+  }
+  return Array.from({ length: batchSize }, (_, index) => {
+    const item = byIndex.get(index) as UploadResultItem;
+    const diagnostics = Array.isArray(item.diagnostics) ? item.diagnostics : [];
+    if (item.status === 'ok' || item.status === 'ok_degraded') {
+      const id = item.attachment?.id;
+      return Number.isInteger(id) && (id as number) > 0
+        ? { status: item.status, attachmentId: id as number, diagnostics }
+        : failedUpload('contract', 'invalid_attachment_id', '上传成功但返回无效的附件编号');
+    }
+    return diagnostics.length > 0
+      ? { status: 'failed', attachmentId: null, diagnostics }
+      : failedUpload('upload', 'upload_failed', '上传失败');
+  });
+}
+
 export interface ComposeAttachmentApi {
   entries: ComposeAttachmentEntry[];
   /** True while any retained entry is still uploading (blocks turn submit). */
@@ -61,10 +112,12 @@ export interface ComposeAttachmentApi {
   successfulIds: number[];
   /** Same-tick authoritative read (filters IDs purged by a 204 callback). */
   getSuccessfulIds: () => number[];
+  /** The entries behind `getSuccessfulIds`, same rule and order. */
+  getSuccessfulEntries: () => ComposeAttachmentEntry[];
   /** Count of entries still uploading (for UI copy). */
   uploadingCount: number;
   /** Select new files (image or generic) and start one multipart upload. */
-  addFiles: (files: File[]) => Promise<void>;
+  addFiles: (files: File[]) => Promise<UploadBatchResult>;
   /** Remove from turn; late callbacks can never resurrect it. */
   removeEntry: (clientId: number) => void;
   /** Purge a backend-deleted ID before canonical refresh begins. */
@@ -87,6 +140,7 @@ export function useComposeAttachments(
   const uploadTargetRef = useRef<AudioTarget | null>(uploadTarget);
   uploadTargetRef.current = uploadTarget;
   const purgedIdsRef = useRef<Set<number>>(new Set());
+  const removedClientIdsRef = useRef<Set<number>>(new Set());
 
   const clearAll = useCallback(() => {
     epochRef.current += 1;
@@ -115,10 +169,10 @@ export function useComposeAttachments(
   }, [conversationId, clearAll]);
 
   const addFiles = useCallback(
-    async (files: File[]) => {
-      if (!files.length) return;
+    async (files: File[]): Promise<UploadBatchResult> => {
+      if (!files.length) return { kind: 'settled', succeeded: [], failed: [] };
       const convId = conversationIdRef.current;
-      if (!Number.isInteger(convId) || convId <= 0) return;
+      if (!Number.isInteger(convId) || convId <= 0) return { kind: 'stale' };
 
       // Snapshot the epoch BEFORE creating entries so a route switch that
       // lands between entry creation and response arrival invalidates us.
@@ -130,8 +184,6 @@ export function useComposeAttachments(
       const clientIds = files.map(() => nextClientId++);
       batchRef.current.clientIds = clientIds;
 
-      const now = Date.now();
-      void now; // reserved for future per-entry timestamps
       const newEntries: ComposeAttachmentEntry[] = files.map((file, i) => ({
         clientId: clientIds[i],
         file,
@@ -145,6 +197,32 @@ export function useComposeAttachments(
       }));
       setEntries((prev) => [...prev, ...newEntries]);
 
+      // One calculation feeds both the strip and the caller. An entry removed
+      // or purged meanwhile is dropped: a late result never resurrects it.
+      const settle = (outcomes: SettledUpload[]): UploadBatchResult => {
+        const purged = purgedIdsRef.current;
+        const settled = new Map<number, ComposeAttachmentEntry>();
+        newEntries.forEach((entry, i) => {
+          if (removedClientIdsRef.current.has(entry.clientId)) return;
+          const { attachmentId } = outcomes[i];
+          if (attachmentId !== null && purged.has(attachmentId)) revokePreview(entry);
+          else settled.set(entry.clientId, { ...entry, ...outcomes[i] });
+        });
+        setEntries((prev) =>
+          prev.flatMap((entry) =>
+            clientIds.includes(entry.clientId) ? (settled.get(entry.clientId) ?? []) : entry,
+          ),
+        );
+        const owned = [...settled.values()];
+        return {
+          kind: 'settled',
+          succeeded: owned.filter((entry) => entry.status !== 'failed'),
+          failed: owned
+            .filter((entry) => entry.status === 'failed')
+            .map(({ clientId, diagnostics }) => ({ clientId, diagnostics })),
+        };
+      };
+
       // Snapshot the same Conversation-local target used by the recorder.
       // A later HUD switch affects the next batch, never this in-flight one.
       const target = uploadTargetRef.current;
@@ -152,149 +230,24 @@ export function useComposeAttachments(
       try {
         outcome = await uploadAttachments(convId, files, target, controller.signal);
       } catch (cause) {
-        if (epochRef.current !== epoch || conversationIdRef.current !== convId) return;
+        if (epochRef.current !== epoch || conversationIdRef.current !== convId) return { kind: 'stale' };
         // Transport-level failure: mark every retained entry of this batch failed.
         const code = (cause as AppApiError)?.code ?? 'NETWORK_ERROR';
         const message =
           code === 'ABORTED' ? '上传已取消' : '上传失败，请检查网络后重试';
-        const diag: AttachmentDiagnostic = {
-          stage: 'transfer',
-          code,
-          level: 'error',
-          message,
-        };
-        setEntries((prev) =>
-          prev.map((entry) =>
-            clientIds.includes(entry.clientId)
-              ? { ...entry, status: 'failed' as const, attachmentId: null, diagnostics: [diag] }
-              : entry,
-          ),
-        );
-        return;
+        return settle(files.map(() => failedUpload('transfer', code, message)));
       }
 
-      if (epochRef.current !== epoch || conversationIdRef.current !== convId) return;
-
-      const results = outcome.payload.results ?? null;
-      const batchSize = files.length;
-      const ownerCounts = new Map<number, number>();
-      if (Array.isArray(results)) {
-        for (const rawItem of results as unknown[]) {
-          if (typeof rawItem !== 'object' || rawItem === null) continue;
-          const inputIndex = (rawItem as { input_index?: unknown }).input_index;
-          if (!Number.isInteger(inputIndex)) continue;
-          const index = inputIndex as number;
-          ownerCounts.set(index, (ownerCounts.get(index) ?? 0) + 1);
-        }
-      }
-      const resultOwnershipValid =
-        Array.isArray(results) &&
-        results.length === batchSize &&
-        (results as unknown[]).every((rawItem) => {
-          if (typeof rawItem !== 'object' || rawItem === null) return false;
-          const inputIndex = (rawItem as { input_index?: unknown }).input_index;
-          return (
-            Number.isInteger(inputIndex) &&
-            (inputIndex as number) >= 0 &&
-            (inputIndex as number) < batchSize &&
-            ownerCounts.get(inputIndex as number) === 1
-          );
-        });
-
-      setEntries((prev) =>
-        prev.map((entry) => {
-          const batchIdx = clientIds.indexOf(entry.clientId);
-          if (batchIdx === -1) return entry; // removed mid-flight: never resurrect
-          const inputIndex = batchIdx; // authoritative per-batch position
-
-          if (!resultOwnershipValid) {
-            // Every selected input must have exactly one in-range owner.
-            // Duplicate, missing, extra or malformed ownership invalidates
-            // the batch contract before any success can become sendable.
-            return {
-              ...entry,
-              status: 'failed' as const,
-              attachmentId: null,
-              diagnostics: [
-                {
-                  stage: 'contract',
-                  code: 'results_ownership_invalid',
-                  level: 'error' as const,
-                  message: '上传结果归属异常，请重试',
-                },
-              ],
-            };
-          }
-
-          const item = results.find((r) => r.input_index === inputIndex);
-          if (!item) {
-            return {
-              ...entry,
-              status: 'failed' as const,
-              attachmentId: null,
-              diagnostics: [
-                {
-                  stage: 'contract',
-                  code: 'result_missing',
-                  level: 'error' as const,
-                  message: '上传结果缺失，请重试',
-                },
-              ],
-            };
-          }
-
-          if (item.status === 'ok' || item.status === 'ok_degraded') {
-            const id = item.attachment?.id;
-            if (!Number.isInteger(id) || (id as number) <= 0) {
-              return {
-                ...entry,
-                status: 'failed' as const,
-                attachmentId: null,
-                diagnostics: [
-                  {
-                    stage: 'contract',
-                    code: 'invalid_attachment_id',
-                    level: 'error' as const,
-                    message: '上传成功但返回无效的附件编号',
-                  },
-                ],
-              };
-            }
-            return {
-              ...entry,
-              status: item.status,
-              attachmentId: id as number,
-              diagnostics: Array.isArray(item.diagnostics) ? item.diagnostics : [],
-            };
-          }
-
-          return {
-            ...entry,
-            status: 'failed' as const,
-            attachmentId: null,
-            diagnostics: Array.isArray(item.diagnostics) && item.diagnostics.length
-              ? item.diagnostics
-              : [
-                  {
-                    stage: 'upload',
-                    code: 'upload_failed',
-                    level: 'error' as const,
-                    message: '上传失败',
-                  },
-                ],
-          };
-        }),
-      );
-
+      if (epochRef.current !== epoch || conversationIdRef.current !== convId) return { kind: 'stale' };
+      return settle(readUploadResults(outcome.payload.results, files.length));
     },
     [],
   );
 
   const removeEntry = useCallback((clientId: number) => {
     // Do NOT bump the batch epoch here: other entries of the same in-flight
-    // batch must still be able to complete. The removed clientId simply
-    // disappears from `entries`, so a late result for it is a no-op map hit
-    // (cannot resurrect) while siblings keep their legitimate callbacks.
+    // batch must still be able to complete.
+    removedClientIdsRef.current.add(clientId);
     setEntries((prev) => {
       const target = prev.find((e) => e.clientId === clientId);
       if (target) revokePreview(target);
@@ -324,20 +277,24 @@ export function useComposeAttachments(
 
   const anyUploading = entries.some((e) => e.status === 'uploading');
   const uploadingCount = entries.reduce((n, e) => (e.status === 'uploading' ? n + 1 : n), 0);
-  const successfulIds = entries
-    .filter(
-      (e) =>
-        (e.status === 'ok' || e.status === 'ok_degraded') &&
-        e.attachmentId !== null &&
-        !purgedIdsRef.current.has(e.attachmentId),
-    )
-    .map((e) => e.attachmentId as number);
-  const successfulIdsRef = useRef<number[]>(successfulIds);
-  successfulIdsRef.current = successfulIds;
-  const getSuccessfulIds = useCallback(
-    () => successfulIdsRef.current.filter((id) => !purgedIdsRef.current.has(id)),
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  const getSuccessfulEntries = useCallback(
+    () =>
+      entriesRef.current.filter(
+        (e) =>
+          (e.status === 'ok' || e.status === 'ok_degraded') &&
+          e.attachmentId !== null &&
+          !removedClientIdsRef.current.has(e.clientId) &&
+          !purgedIdsRef.current.has(e.attachmentId),
+      ),
     [],
   );
+  const getSuccessfulIds = useCallback(
+    () => getSuccessfulEntries().map((e) => e.attachmentId as number),
+    [getSuccessfulEntries],
+  );
+  const successfulIds = getSuccessfulIds();
 
   const restoreEntries = useCallback((restored: ComposeAttachmentEntry[]) => {
     setEntries((prev) => {
@@ -365,6 +322,7 @@ export function useComposeAttachments(
     anyUploading,
     successfulIds,
     getSuccessfulIds,
+    getSuccessfulEntries,
     uploadingCount,
     addFiles,
     removeEntry,

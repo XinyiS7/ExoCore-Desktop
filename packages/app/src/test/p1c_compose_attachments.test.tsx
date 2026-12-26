@@ -232,7 +232,7 @@ describe('P1C compose coordinator (Task 2, §5.3/Gate C)', () => {
       },
     ]);
     const { result } = renderHook(() => useComposeAttachments(42));
-    let p: Promise<void>;
+    let p: Promise<unknown>;
     act(() => {
       p = result.current.addFiles([fileOf('a.png')]);
     });
@@ -302,7 +302,7 @@ describe('P1C compose coordinator (Task 2, §5.3/Gate C)', () => {
       },
     ]);
     const { result } = renderHook(() => useComposeAttachments(42));
-    let p: Promise<void>;
+    let p: Promise<unknown>;
     act(() => {
       p = result.current.addFiles([fileOf('a.png')]);
     });

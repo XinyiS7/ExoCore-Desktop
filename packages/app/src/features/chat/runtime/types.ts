@@ -281,21 +281,8 @@ export interface ChatTurnInput {
    * force_cache_rebuild=true solely for this flag.
    */
   forceCacheRebuild?: boolean;
-  /** Uploaded-audio retry supplies its original settings instead of live HUD state. */
+  /** Settings captured when the send was pressed. */
   dispatchSettings?: ConversationDispatchSettings;
-  /** Present only for an uploaded-audio recovery snapshot. */
-  attemptKey?: string;
-}
-
-export type AttemptPersistence =
-  | { kind: 'exact_persisted'; messageId: number; indexInSession: number }
-  | { kind: 'proven_absent' }
-  | { kind: 'unknown'; reason: string };
-
-export interface RuntimeAttemptOutcome {
-  attemptKey: string;
-  terminal: 'done' | 'stopped' | 'error' | 'interrupted' | 'rejected' | 'reconcile_failed';
-  persistence: AttemptPersistence;
 }
 
 /** Action outcome returned by dispatch commands (accepted vs not). */
@@ -338,13 +325,12 @@ export interface DispatchIntent {
   branchFromMessageId?: number;
   /** P1D validated request snapshot. Branch has no chat dispatch settings. */
   dispatchSettings?: ConversationDispatchSettings;
-  /** P1C ordinary/recovery turns only. Edit/regenerate never receive compose IDs. */
+  /** P1C ordinary turns only. Edit/regenerate never receive compose IDs. */
   pendingAttachments?: number[];
   /** #61 ordinary sends only. */
   collectionItems?: number[];
   /** Explicit Force Cache intent captured at dispatch; honored for `send` only. */
   forceCacheRebuild?: boolean;
-  attemptKey?: string;
 }
 
 /** §8.1 scrolled-up reconciliation stages. */

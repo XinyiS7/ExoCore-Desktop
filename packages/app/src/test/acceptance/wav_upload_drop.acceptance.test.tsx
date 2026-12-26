@@ -21,7 +21,7 @@ import { ChatComposer, type ChatComposerProps } from '../../features/chat/ChatCo
 import type { ComposeAttachmentApi } from '../../features/chat/attachments/useComposeAttachments';
 import type { UserAttachmentManagerApi } from '../../features/chat/attachments/useUserAttachmentManager';
 import type { AudioRecorderApi } from '../../features/chat/audio/useAudioRecorder';
-import type { AudioRecoveryApi } from '../../features/chat/audio/audioRecoveryMachine';
+import { recordingLockStub } from '../recordingStubs';
 import type { AudioTargetGate } from '../../features/chat/audio/audioTarget';
 import type {
   ConversationDispatchSettings,
@@ -51,6 +51,7 @@ function renderComposer(overrides: Partial<ChatComposerProps> = {}) {
     anyUploading: false,
     successfulIds: [],
     getSuccessfulIds: () => [],
+    getSuccessfulEntries: () => [],
     uploadingCount: 0,
     addFiles: vi.fn(),
     removeEntry: vi.fn(),
@@ -82,20 +83,6 @@ function renderComposer(overrides: Partial<ChatComposerProps> = {}) {
     cancel: vi.fn(),
     fail: vi.fn(),
   };
-  const audioRecovery: AudioRecoveryApi = {
-    state: null,
-    uploading: false,
-    uploadError: null,
-    retryDecision: { enabled: false, reason: 'none' },
-    onRuntimeOutcome: vi.fn(),
-    sendRecorded: vi.fn().mockResolvedValue('accepted' as TurnAcceptance),
-    retry: vi.fn(),
-    purgeAttachmentId: vi.fn(),
-    abandon: vi.fn(),
-    dismissUploadError: vi.fn(),
-    isUploading: () => false,
-    hasSnapshot: () => false,
-  };
   const props: ChatComposerProps = {
     conversationId: 42,
     status: 'idle',
@@ -114,8 +101,8 @@ function renderComposer(overrides: Partial<ChatComposerProps> = {}) {
     attachmentManager,
     recorder,
     audioGate: GATE,
-    audioRecovery,
-    onRetryAudio: vi.fn(),
+    recordingLock: recordingLockStub(),
+    onConfirmRecordingDispatch: async () => 'open' as const,
     ...overrides,
   };
   renderV4(<ChatComposer {...props} />);

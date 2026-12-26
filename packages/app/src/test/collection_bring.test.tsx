@@ -5,7 +5,7 @@ import { installFetch, jsonResponse, renderApp, renderV4, unmockFetch, type Mock
 import { ChatComposer, type ChatComposerProps } from '../features/chat/ChatComposer';
 import { useComposeCollectionCards } from '../features/chat/attachments/useComposeCollectionCards';
 import type { AudioRecorderApi } from '../features/chat/audio/useAudioRecorder';
-import type { AudioRecoveryApi } from '../features/chat/audio/audioRecoveryMachine';
+import { recordingLockStub, uploadStub } from './recordingStubs';
 import type { ChatTurnInput, TurnAcceptance } from '../features/chat/runtime/types';
 import { detailItem, listItem } from './collection_fixtures';
 import { loadConversationDraft, saveConversationDraft } from '../features/chat/runtime/storage';
@@ -404,10 +404,10 @@ describe('Composer bring-back rules (#61 CP5)', () => {
 describe('recorded voice with waiting cards (#61 CP6 F-01)', () => {
   const BLOCKED = '录音不能和藏品卡一起发送：移除藏品卡后可发语音，取消录音后可发藏品卡。';
 
-  function VoiceAndCards({ reject, onSend, sendRecorded }: {
+  function VoiceAndCards({ reject, onSend, addFiles }: {
     reject: boolean;
     onSend: (turn: ChatTurnInput) => Promise<TurnAcceptance>;
-    sendRecorded: AudioRecoveryApi['sendRecorded'];
+    addFiles: ReturnType<typeof uploadStub>;
   }) {
     const collection = useComposeCollectionCards(42);
     // Idle at mount like a real clip, so the composer's route-switch cancel runs first.
@@ -431,20 +431,6 @@ describe('recorded voice with waiting cards (#61 CP6 F-01)', () => {
       cancel: () => setStatus('idle'),
       fail: vi.fn(),
     };
-    const audioRecovery: AudioRecoveryApi = {
-      state: null,
-      uploading: false,
-      uploadError: null,
-      retryDecision: { enabled: false, reason: 'none' },
-      onRuntimeOutcome: vi.fn(),
-      sendRecorded,
-      retry: vi.fn(),
-      purgeAttachmentId: vi.fn(),
-      abandon: vi.fn(),
-      dismissUploadError: vi.fn(),
-      isUploading: () => false,
-      hasSnapshot: () => false,
-    };
     const props: ChatComposerProps = {
       conversationId: 42,
       status: 'idle',
@@ -460,8 +446,8 @@ describe('recorded voice with waiting cards (#61 CP6 F-01)', () => {
       onCancelEdit: vi.fn(),
       onConfirmEdit: vi.fn(),
       compose: {
-        entries: [], anyUploading: false, successfulIds: [], getSuccessfulIds: () => [], uploadingCount: 0,
-        addFiles: vi.fn(), removeEntry: vi.fn(), purgeAttachmentId: vi.fn(), clearCompose: vi.fn(), restoreEntries: vi.fn(),
+        entries: [], anyUploading: false, successfulIds: [], getSuccessfulIds: () => [], getSuccessfulEntries: () => [], uploadingCount: 0,
+        addFiles, removeEntry: vi.fn(), purgeAttachmentId: vi.fn(), clearCompose: vi.fn(), restoreEntries: vi.fn(),
       },
       attachmentManager: {
         rows: [], loading: false, notice: null, frozenInCache: false, deletePending: false,
@@ -469,8 +455,8 @@ describe('recorded voice with waiting cards (#61 CP6 F-01)', () => {
       },
       recorder,
       audioGate: { state: 'supported', target: { model: 'deepseek-v4-flash', endpoint: 7 } },
-      audioRecovery,
-      onRetryAudio: vi.fn(),
+      recordingLock: recordingLockStub(),
+      onConfirmRecordingDispatch: async () => 'open' as const,
       collection,
     };
     return <ChatComposer {...props} />;
@@ -479,21 +465,21 @@ describe('recorded voice with waiting cards (#61 CP6 F-01)', () => {
   function mount(reject: boolean) {
     installFetch([{ test: '/api/collection/items/11/', method: 'GET', handler: () => jsonResponse(detailItem(11)) }]);
     const onSend = vi.fn(async (_turn: ChatTurnInput): Promise<TurnAcceptance> => 'accepted');
-    const sendRecorded = vi.fn().mockResolvedValue('accepted' as TurnAcceptance);
-    renderV4(<VoiceAndCards reject={reject} onSend={onSend} sendRecorded={sendRecorded} />);
-    return { onSend, sendRecorded };
+    const addFiles = uploadStub(22);
+    renderV4(<VoiceAndCards reject={reject} onSend={onSend} addFiles={addFiles} />);
+    return { onSend, addFiles };
   }
 
   const voiceSend = () => screen.getByRole('button', { name: '发送语音' }) as HTMLButtonElement;
 
   it('pending cards: voice send is disabled with an announced reason; cancelling the clip lets the cards send', async () => {
-    const { onSend, sendRecorded } = mount(false);
+    const { onSend, addFiles } = mount(false);
     await waitFor(() => expect(screen.getByLabelText('待发藏品卡')).toBeTruthy());
     expect(voiceSend().disabled).toBe(true);
     expect(voiceSend().getAttribute('aria-describedby')).toBe('app-audio-send-blocked');
     expect(screen.getByText(BLOCKED).getAttribute('role')).toBe('status');
     fireEvent.click(voiceSend());
-    expect(sendRecorded).not.toHaveBeenCalled();
+    expect(addFiles).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: '取消录音' }));
     expect(screen.queryByRole('button', { name: '发送语音' })).toBeNull();
@@ -501,11 +487,11 @@ describe('recorded voice with waiting cards (#61 CP6 F-01)', () => {
     fireEvent.click(screen.getByRole('button', { name: '发送消息' }));
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
     expect(onSend.mock.calls[0][0].collectionItems).toEqual([11]);
-    expect(sendRecorded).not.toHaveBeenCalled();
+    expect(addFiles).not.toHaveBeenCalled();
   });
 
   it('rejected card: voice send is disabled with the reason; removing the card lets the clip send', async () => {
-    const { onSend, sendRecorded } = mount(true);
+    const { onSend, addFiles } = mount(true);
     await waitFor(() => expect(screen.getByLabelText('待发藏品卡')).toBeTruthy());
     expect(voiceSend().disabled).toBe(true);
     expect(screen.getByText(BLOCKED)).toBeTruthy();
@@ -514,7 +500,8 @@ describe('recorded voice with waiting cards (#61 CP6 F-01)', () => {
     await waitFor(() => expect(voiceSend().disabled).toBe(false));
     expect(screen.queryByText(BLOCKED)).toBeNull();
     fireEvent.click(voiceSend());
-    await waitFor(() => expect(sendRecorded).toHaveBeenCalledTimes(1));
-    expect(onSend).not.toHaveBeenCalled();
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(addFiles).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0][0]).toMatchObject({ pendingAttachments: [22], collectionItems: undefined });
   });
 });
