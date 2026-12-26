@@ -18,7 +18,8 @@ export interface TimelineSyncOptions {
  * released queues and finished background turns. It compares queued rows shown
  * with `pendingQueueCount`, and keeps one debt for what that comparison cannot
  * show: a running turn that ended, or a send queued out of the reader's sight
- * (`oweSync`). Only an applied window pays it. Retries by itself only.
+ * (`oweSync`). A read that brought nothing leaves that debt too, whatever
+ * started it. Only an applied window pays it. Retries by itself only.
  */
 export function useTimelineSync({
   conversationId,
@@ -74,14 +75,14 @@ export function useTimelineSync({
     }
 
     const token = Symbol('timeline-sync');
-    const paysDebt = owed.current;
     attempt.current = token;
     lastAttemptAt.current = Date.now();
     // Taken now, so a debt made while this read is under way is not paid by it.
     owed.current = false;
     const settle = (applied: boolean) => {
       attempt.current = null;
-      if (!applied && paysDebt) owed.current = true;
+      // Also for a count mismatch: the counts may agree again before the retry.
+      if (!applied) owed.current = true;
       setRound((n) => n + 1);
     };
     fetchFreshWindow(conversationId).then(

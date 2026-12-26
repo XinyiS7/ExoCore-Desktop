@@ -718,6 +718,49 @@ describe('convergence with the backend', () => {
     expect(otherWindow).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['fails', 'lands while the reader is further up'])(
+    'a queued row missing from the window is still owed when its read %s and the count then drops to 0',
+    async (how) => {
+      const backend = startBackend({ state: { pending_queue_count: 1 } });
+      backend.server.add('user', '旧消息');
+      const shown = backend.server.page();
+      let land: (response: Response) => void = () => {};
+      backend.server.window = () => {
+        backend.server.window = () =>
+          how === 'fails'
+            ? jsonResponse({ error: 'x' }, 502)
+            : new Promise<Response>((resolve) => (land = resolve));
+        return shown;
+      };
+      renderApp([`/chat/${ID}`]);
+      await screen.findByText('旧消息');
+      await waitFor(() => expect(backend.windowReads()).toBe(2)); // 0 queued rows shown, 1 counted
+      if (how === 'fails') {
+        await screen.findByText(SYNC_FAILED);
+      } else {
+        scrollReader('up');
+        await act(async () => land(backend.server.page()));
+      }
+
+      backend.server.add('user', '在吗', { delivery_state: 'admitted' });
+      backend.server.state = {};
+      const details = backend.detailReads();
+      await waitFor(() => expect(backend.detailReads()).toBeGreaterThan(details), { timeout: STAGING_REFRESH_MS * 2 });
+      await wait(100); // the facts now say 0 and 0
+      expect(bubbles()).toEqual(['旧消息']);
+      if (how === 'fails') expect(screen.getByText(SYNC_FAILED)).toBeInTheDocument();
+
+      const windows = backend.windowReads();
+      backend.server.window = null;
+      if (how !== 'fails') scrollReader('bottom');
+      await waitFor(() => expect(bubbles()).toEqual(['旧消息', '在吗']), { timeout: STAGING_REFRESH_MS * 2 });
+      expect(screen.queryByText(SYNC_FAILED)).toBeNull();
+      await wait(STAGING_REFRESH_MS * 1.3);
+      expect(backend.windowReads()).toBe(windows + 1);
+    },
+    SLOW,
+  );
+
   it.each(['the reader leaves the bottom', 'a local send starts'])(
     'a failed sync stays announced when %s before the retry lands, until a window is applied',
     async (reason) => {
