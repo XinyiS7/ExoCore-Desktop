@@ -6,7 +6,7 @@
 
 **Acceptance owner:** Solaire / GPT-5.6 Sol
 **Frozen on:** 2026-12-26
-**Status:** `FROZEN — construction must not modify`
+**Status:** `FROZEN — construction must not modify; Amendment A2 recorded 2026-12-26`
 
 ---
 
@@ -126,7 +126,7 @@ Required fixture facts:
 **MUST**
 
 - List rows without `inline_state` normalize normally and never populate detail cache.
-- Detail responses require exactly the seven frozen keys and valid gate-critical types.
+- Detail responses require all seven frozen keys and valid gate-critical types. Additional non-gating keys are ignored for forward compatibility; their presence must not alter the derived gate. The retired `staged` key is enforced as absent by the backend wire contract/static fixture, not by making Desktop reject every future additive field.
 - Missing/malformed detail truth produces visible `unavailable`, locks send/shortcuts/attachments/rewrite, and preserves draft.
 - A cached old success plus failed refetch remains unavailable until a successful read.
 - Unknown `delivery_state` is `CONTRACT`; `undefined` normalizes to `""`.
