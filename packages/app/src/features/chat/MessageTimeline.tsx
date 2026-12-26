@@ -63,9 +63,17 @@ function hasExactCanonicalUser(
   );
 }
 
-/** Caption of a held-back send (#176); an embedded marker carries the more exact time. */
-function deliveryCaption(message: MessageView, markerTime: string | null): string | null {
-  if (markerTime !== null) return `暂存于 ${markerTime}`;
+/**
+ * Caption of each bubble of a held-back send (#176). Embedded markers speak for
+ * the whole message: beside one, a bubble without a marker stays uncaptioned.
+ */
+function bubbleCaptions(message: MessageView, bubbles: readonly StagedSection[]): (string | null)[] {
+  if (bubbles.some(({ at }) => at !== null)) return bubbles.map(({ at }) => (at !== null ? `暂存于 ${at}` : null));
+  const caption = deliveryCaption(message);
+  return bubbles.map(() => caption);
+}
+
+function deliveryCaption(message: MessageView): string | null {
   if (message.deliveryState === 'queued') return '等待发送';
   if (message.deliveryState === 'admitted') return `暂存于 ${formatTimeOfDay(message.createdAt)}`;
   return null;
@@ -154,6 +162,7 @@ function MessageRowItem({
     const shown = sections?.filter((section) => hasVisibleBody(section.content, 'user')) ?? [];
     return shown.length > 0 ? shown : [{ at: null, content: message.content }];
   }, [isUser, message.content]);
+  const captions = bubbleCaptions(message, bubbles);
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const copyTimeoutRef = useRef<number | null>(null);
@@ -203,7 +212,7 @@ function MessageRowItem({
       {bubbles.map((bubble, index) => {
         // Attachments and cards belong to the message, so they close its last bubble.
         const isLast = index === bubbles.length - 1;
-        const caption = deliveryCaption(message, bubble.at);
+        const caption = captions[index];
         return (
           <Fragment key={index}>
             {caption !== null ? <p className="app-msg-staged-meta">{caption}</p> : null}

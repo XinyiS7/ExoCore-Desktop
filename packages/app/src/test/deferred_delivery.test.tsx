@@ -55,6 +55,13 @@ describe('delivery captions', () => {
     expect(captions(container)).toEqual(['暂存于 16:58']);
   });
 
+  it.each(['admitted', 'queued'] as const)('text before an embedded marker adds no second caption (%s)', (deliveryState) => {
+    const container = renderTimeline([view(1, { deliveryState, content: '前言\n<staged at="16:58">\n在吗' })]);
+    const bodies = [...container.querySelectorAll('.app-msg-body')].map((el) => el.textContent?.trim());
+    expect(bodies).toEqual(['前言', '在吗']);
+    expect(captions(container)).toEqual(['暂存于 16:58']);
+  });
+
   it('an ordinary send has no caption', () => {
     expect(captions(renderTimeline([view(1, { deliveryState: '' }), view(2)]))).toEqual([]);
   });
