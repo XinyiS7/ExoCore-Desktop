@@ -4,8 +4,10 @@ import type { AudioRecorderApi } from './useAudioRecorder';
 
 export interface AudioComposeBarProps {
   recorder: AudioRecorderApi;
-  /** Generation/busy lock — disables stop/send/cancel during a run. */
+  /** The clip cannot be sent now. Ending or dropping a recording stays possible. */
   busy: boolean;
+  /** The clip is being submitted: it cannot be dropped either. */
+  submitting: boolean;
   /**
    * Phase A (Task 3): recorder lifecycle only — recording/recorded/error
    * compose states. The recorded-state Send button is wired by Task 4's
@@ -25,7 +27,7 @@ export interface AudioComposeBarProps {
  * - recorded: local preview + cancel (+ send once Task 4 wires it);
  * - error: stable message + close.
  */
-export function AudioComposeBar({ recorder, busy, onSend, sendBlockedReason = null }: AudioComposeBarProps) {
+export function AudioComposeBar({ recorder, busy, submitting, onSend, sendBlockedReason = null }: AudioComposeBarProps) {
   const [playbackError, setPlaybackError] = useState(false);
   useEffect(() => {
     if (recorder.status !== 'recorded') setPlaybackError(false);
@@ -42,7 +44,6 @@ export function AudioComposeBar({ recorder, busy, onSend, sendBlockedReason = nu
           type="button"
           className="app-btn app-btn-danger app-btn-xs"
           onClick={() => recorder.stop()}
-          disabled={busy}
           title="停止录音"
           aria-label="停止录音"
         >
@@ -86,7 +87,7 @@ export function AudioComposeBar({ recorder, busy, onSend, sendBlockedReason = nu
           type="button"
           className="app-btn app-btn-ghost app-btn-xs"
           onClick={recorder.cancel}
-          disabled={busy}
+          disabled={submitting}
           title="取消录音"
           aria-label="取消录音"
         >
@@ -112,7 +113,7 @@ export function AudioComposeBar({ recorder, busy, onSend, sendBlockedReason = nu
         type="button"
         className="app-btn app-btn-ghost app-btn-xs"
         onClick={recorder.cancel}
-        disabled={busy}
+        disabled={submitting}
         title="关闭"
         aria-label="关闭错误提示"
       >

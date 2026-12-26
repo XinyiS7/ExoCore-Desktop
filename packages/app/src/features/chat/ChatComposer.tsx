@@ -722,6 +722,7 @@ export function ChatComposer({
             recordingLock.pending ||
             attachmentManager.deletePending
           }
+          submitting={recordingLock.pending}
           onSend={recorder.status === 'recorded' ? () => void handleSubmit() : undefined}
           sendBlockedReason={
             textOnly

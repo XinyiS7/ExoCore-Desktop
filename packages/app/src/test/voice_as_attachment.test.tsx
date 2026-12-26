@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link, Route, Routes } from 'react-router-dom';
 import { ConversationPage } from '../features/chat/ConversationPage';
@@ -623,5 +623,51 @@ describe('what an upload hands back', () => {
     else rerender({ id: B });
     await upload.land(uploaded([31]));
     expect(batch).toEqual({ kind: 'stale' });
+  });
+});
+
+describe('a background turn that starts while recording', () => {
+  it.each([
+    ['running', { backend_turn_running: true }],
+    ['flushing', { pending_queue_count: 1 }],
+  ])('%s: the recording can still be ended or dropped, and is not sent', async (phase, state) => {
+    const { a } = startBackend();
+    const page = openPage();
+    await screen.findByRole('textbox', { name: /消息输入框/ });
+    const start = async () => {
+      fireEvent.click(screen.getByRole('button', { name: '展开语音输入与 Force Cache' }));
+      await waitFor(() => expect(screen.getByRole('menuitem', { name: '开始录音' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('menuitem', { name: '开始录音' }));
+      await screen.findAllByRole('button', { name: '停止录音' });
+      fireEvent.pointerDown(document.body);
+    };
+    await start();
+    type('等一下');
+    a.state = state;
+    act(() => page.refreshDetail());
+    const backgroundStop = () => screen.queryByRole('button', { name: '停止生成' });
+    if (phase === 'running') await waitFor(() => expect(backgroundStop()).toBeEnabled());
+    else await waitFor(() => expect(sendButton()).toBeDisabled());
+
+    const end = within(document.querySelector('.app-audio-bar') as HTMLElement).getByRole('button', { name: '停止录音' });
+    expect(end).toBeEnabled();
+    fireEvent.click(end);
+    await waitFor(() => expect(clip()).toBeDisabled());
+    pressSend();
+    pressSend(true);
+    await wait(50);
+    expect(a.uploads).toBe(0);
+    expect(a.posts).toHaveLength(0);
+    expect(textbox()).toHaveValue('等一下');
+
+    a.state = {};
+    act(() => page.refreshDetail());
+    await waitFor(() => expect(clip()).toBeEnabled());
+    a.state = state;
+    act(() => page.refreshDetail());
+    await waitFor(() => expect(clip()).toBeDisabled());
+    fireEvent.click(screen.getByRole('button', { name: '取消录音' }));
+    expect(clip()).toBeNull();
+    expect(textbox()).toHaveValue('等一下');
   });
 });

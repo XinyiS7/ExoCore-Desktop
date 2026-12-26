@@ -626,7 +626,7 @@ export async function postChatStop(
     } catch {
       errBody = null;
     }
-    throw new AppApiError(messageOf(errBody, `停止请求失败 (${res.status})`), {
+    throw new AppApiError(messageOf(errBody, `服务器返回 ${res.status}`), {
       status: res.status,
       body: errBody,
       code: machineCodeOf(errBody) ?? 'STOP_ERROR',

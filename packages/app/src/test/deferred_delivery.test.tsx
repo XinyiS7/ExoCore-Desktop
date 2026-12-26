@@ -223,7 +223,10 @@ function scrollReader(position: 'up' | 'bottom') {
 const OTHER = 61;
 
 /** Two conversations on one router: `ID` from `startBackend`, and a quiet `OTHER`. */
-function renderWithOther(initial: Parameters<typeof startBackend>[0] = {}) {
+function renderWithOther(
+  initial: Parameters<typeof startBackend>[0] = {},
+  other: { state?: Record<string, unknown>; stop?: () => Response } = {},
+) {
   const otherWindow = vi.fn(() =>
     jsonResponse({
       messages: [{ id: 900, role: 'user', content: 'B 的消息', created_at: CREATED_AT, index_in_session: 0 }],
@@ -234,7 +237,8 @@ function renderWithOther(initial: Parameters<typeof startBackend>[0] = {}) {
   const backend = startBackend({
     ...initial,
     routes: [
-      { test: `/api/agents/conversations/${OTHER}/`, handler: () => jsonResponse(detailRow(OTHER, {})) },
+      { test: `/api/agents/conversations/${OTHER}/`, handler: () => jsonResponse(detailRow(OTHER, other.state ?? {})) },
+      { test: `/api/agents/chat/${OTHER}/stop/`, method: 'POST', handler: () => other.stop?.() ?? jsonResponse({ error: 'x' }, 500) },
       { test: `/api/agents/chat/${OTHER}/`, handler: otherWindow },
     ],
   });
@@ -248,6 +252,7 @@ function renderWithOther(initial: Parameters<typeof startBackend>[0] = {}) {
     <>
       <Grab />
       <Link to={`/chat/${OTHER}`}>去 B</Link>
+      <Link to={`/chat/${ID}`}>回 A</Link>
       <Routes>
         <Route path="/chat/:conversationId" element={<ConversationPage />} />
       </Routes>
@@ -1099,15 +1104,17 @@ describe('stopping a background turn', () => {
   });
 
   it.each([
-    ['500', () => jsonResponse({ error: '后端说明' }, 500)],
-    ['no network', () => Promise.reject(new TypeError('Failed to fetch'))],
-    ['an unknown 200 body', () => jsonResponse({ status: 'ok' })],
-  ])('%s is a visible failure that can be tried again', async (_label, answer) => {
+    ['500 with a reason', () => jsonResponse({ error: '后端说明' }, 500), '停止请求失败：后端说明（可重试）'],
+    ['500 without a body', () => new Response('', { status: 500 }), '停止请求失败：服务器返回 500（可重试）'],
+    ['no network', () => Promise.reject(new TypeError('Failed to fetch')), /^停止请求失败：.*网络.*（可重试）$/],
+    ['an unknown 200 body', () => jsonResponse({ status: 'ok' }), /^停止请求失败：停止请求已受理但响应状态异常.*（可重试）$/],
+  ])('%s is a visible failure that can be tried again', async (_label, answer, text) => {
     const { backend } = await openRunning();
     backend.server.stop = answer;
     await pressStop(backend);
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toMatch(/^停止请求失败：.+（可重试）$/);
+    if (typeof text === 'string') expect(alert.textContent).toBe(text);
+    else expect(alert.textContent).toMatch(text);
     expect(stop()).toBeEnabled();
 
     backend.server.stop = () => {
@@ -1151,6 +1158,95 @@ describe('stopping a background turn', () => {
     backend.server.detail = () => new Promise<Response>(() => {}); // the read after it hangs
     await act(async () => answer(stopAnswer('stop_requested')()));
     await waitFor(() => expect(stop()).toBeEnabled(), { timeout: 500 });
+  });
+
+  it('two clicks in one tick send one STOP; a later one is sent again', async () => {
+    const { backend } = await openRunning();
+    backend.server.stop = stopAnswer('stop_requested');
+    act(() => {
+      rowButton('停止生成').click();
+      rowButton('停止生成').click();
+    });
+    await waitFor(() => expect(stop()).toBeEnabled());
+    await wait(50);
+    expect(backend.stops()).toHaveLength(1);
+    fireEvent.click(rowButton('停止生成'));
+    await waitFor(() => expect(backend.stops()).toHaveLength(2));
+  });
+
+  /** Both conversations run in the background; B answers its STOP with 200. */
+  const openBoth = async () => {
+    const otherStop = vi.fn(stopAnswer('stop_requested'));
+    const page = renderWithOther(
+      { state: { backend_turn_running: true } },
+      { state: { backend_turn_running: true }, stop: otherStop },
+    );
+    await screen.findByText('A 的消息');
+    await screen.findByText(RUNNING);
+    return { ...page, otherStop };
+  };
+  const goTo = async (name: 'A' | 'B') => {
+    fireEvent.click(screen.getByText(name === 'A' ? '回 A' : '去 B'));
+    await screen.findByText(`${name} 的消息`);
+    await waitFor(() => expect(stop()).not.toBeNull());
+  };
+
+  it.each([
+    ['404 wait', stopAnswer('not_found'), STOP_WAITING],
+    ['failure', () => jsonResponse({ error: '后端说明' }, 500), '停止请求失败：后端说明（可重试）'],
+  ])('the %s of A shows neither in B nor back in A', async (_label, answer, text) => {
+    const { backend } = await openBoth();
+    backend.server.stop = answer;
+    await pressStop(backend);
+    await screen.findByText(text);
+    for (const name of ['B', 'A'] as const) {
+      await goTo(name);
+      await wait(50);
+      expect(screen.getByText(RUNNING)).toBeInTheDocument();
+      expect(screen.queryByText(text)).toBeNull();
+      expect(stop()).toBeEnabled();
+    }
+  });
+
+  it('a STOP of A still under way leaves B alone, and its late answer shows nowhere', async () => {
+    const { backend, otherStop } = await openBoth();
+    let answer: (response: Response) => void = () => {};
+    backend.server.stop = () => new Promise<Response>((resolve) => (answer = resolve));
+    await pressStop(backend);
+    await goTo('B');
+    expect(stop()).toBeEnabled();
+    fireEvent.click(rowButton('停止生成'));
+    await waitFor(() => expect(otherStop).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(stop()).toBeEnabled());
+
+    await act(async () => answer(jsonResponse({ error: '后端说明' }, 500)));
+    await wait(50);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await goTo('A');
+    await wait(50);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(stop()).toBeEnabled();
+    expect(backend.stops()).toHaveLength(1);
+  });
+
+  it('back in A before the old STOP is answered, a new one can be sent and the old answer stays out', async () => {
+    const { backend } = await openBoth();
+    let answer: (response: Response) => void = () => {};
+    backend.server.stop = () => new Promise<Response>((resolve) => (answer = resolve));
+    await pressStop(backend);
+    await goTo('B');
+    await goTo('A');
+    expect(stop()).toBeEnabled();
+    const answerOld = answer;
+    fireEvent.click(rowButton('停止生成'));
+    await waitFor(() => expect(backend.stops()).toHaveLength(2));
+    await waitFor(() => expect(stop()).toBeDisabled());
+    await act(async () => answerOld(jsonResponse({ error: '后端说明' }, 500)));
+    await wait(50);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(stop()).toBeDisabled(); // still waiting for its own answer
+    await act(async () => answer(stopAnswer('stop_requested')()));
+    await waitFor(() => expect(stop()).toBeEnabled());
   });
 
   it('a local async turn keeps its own STOP with the token and hides the background line', async () => {
