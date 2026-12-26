@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { applyFreshWindow, fetchFreshWindow, STAGING_REFRESH_MS } from './queries';
 import type { InlineStateView, MessageView } from './types';
@@ -15,9 +15,10 @@ export interface TimelineSyncOptions {
 
 /**
  * Brings the timeline in line with what the backend did on its own (#176):
- * released queues and finished background turns. It compares facts — queued
- * rows shown vs. `pendingQueueCount`, and a running turn that ended — so a
- * missed poll or a failed read is made up later. Retries by itself only.
+ * released queues and finished background turns. It compares queued rows shown
+ * with `pendingQueueCount`, and keeps one debt for what that comparison cannot
+ * show: a running turn that ended, or a send queued out of the reader's sight
+ * (`oweSync`). Only an applied window pays it. Retries by itself only.
  */
 export function useTimelineSync({
   conversationId,
@@ -26,14 +27,14 @@ export function useTimelineSync({
   localPending,
   isOperationPending,
   atBottom,
-}: TimelineSyncOptions): { syncFailed: boolean } {
+}: TimelineSyncOptions): { syncFailed: boolean; oweSync: () => void } {
   const queryClient = useQueryClient();
   /** Conversation whose latest attempt failed. */
   const [failedFor, setFailedFor] = useState<number | null>(null);
   /** Bumped to look at the facts again: an attempt settled, or its pause is over. */
   const [round, setRound] = useState(0);
   const lastRunning = useRef<boolean | null>(null);
-  const runEndOwed = useRef(false);
+  const owed = useRef(false);
   const lastAttemptAt = useRef(0);
   const attempt = useRef<symbol | null>(null);
 
@@ -42,7 +43,7 @@ export function useTimelineSync({
 
   useEffect(() => {
     lastRunning.current = null;
-    runEndOwed.current = false;
+    owed.current = false;
     lastAttemptAt.current = 0;
     attempt.current = null;
     setFailedFor(null);
@@ -54,16 +55,17 @@ export function useTimelineSync({
   useEffect(() => {
     // A local operation reconciles its own turn; its running state is not background news.
     if (inlineState === null || localPending) return;
-    if (lastRunning.current === true && !inlineState.backendTurnRunning) runEndOwed.current = true;
+    if (lastRunning.current === true && !inlineState.backendTurnRunning) owed.current = true;
     lastRunning.current = inlineState.backendTurnRunning;
 
-    if (rows === undefined) return;
+    // A read under way holds the debt; what is still owed shows once it settles.
+    if (rows === undefined || attempt.current !== null) return;
     const queuedShown = rows.filter((row) => row.deliveryState === 'queued').length;
-    if (!runEndOwed.current && queuedShown === inlineState.pendingQueueCount) {
+    if (!owed.current && queuedShown === inlineState.pendingQueueCount) {
       setFailedFor(null);
       return;
     }
-    if (!atBottom || attempt.current !== null) return;
+    if (!atBottom) return;
 
     const pause = lastAttemptAt.current + STAGING_REFRESH_MS - Date.now();
     if (pause > 0) {
@@ -72,22 +74,25 @@ export function useTimelineSync({
     }
 
     const token = Symbol('timeline-sync');
-    const paysRunEnd = runEndOwed.current;
+    const paysDebt = owed.current;
     attempt.current = token;
     lastAttemptAt.current = Date.now();
-    runEndOwed.current = false;
+    // Taken now, so a debt made while this read is under way is not paid by it.
+    owed.current = false;
     const settle = (applied: boolean) => {
       attempt.current = null;
-      if (!applied && paysRunEnd) runEndOwed.current = true;
+      if (!applied && paysDebt) owed.current = true;
       setRound((n) => n + 1);
     };
     fetchFreshWindow(conversationId).then(
       (page) => {
         if (attempt.current !== token) return;
-        setFailedFor(null);
         // Applying now would double the live overlay or move a reader away.
         const usable = !guard.current.isOperationPending() && guard.current.atBottom;
-        if (usable) applyFreshWindow(queryClient, conversationId, page, false);
+        if (usable) {
+          applyFreshWindow(queryClient, conversationId, page, false);
+          setFailedFor(null);
+        }
         settle(usable);
       },
       () => {
@@ -98,5 +103,10 @@ export function useTimelineSync({
     );
   }, [conversationId, inlineState, rows, localPending, atBottom, round, queryClient]);
 
-  return { syncFailed: failedFor === conversationId };
+  const oweSync = useCallback(() => {
+    owed.current = true;
+    setRound((n) => n + 1);
+  }, []);
+
+  return { syncFailed: failedFor === conversationId, oweSync };
 }

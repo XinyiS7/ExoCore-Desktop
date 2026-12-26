@@ -213,11 +213,60 @@ async function typeAndSend(text: string) {
 
 /** jsdom has no layout: give the timeline a height and move the reader. */
 function scrollReader(position: 'up' | 'bottom') {
-  const el = document.querySelector('.app-scroll') as HTMLElement;
+  const el = document.querySelector('.app-msg')?.closest('.app-scroll') as HTMLElement;
   Object.defineProperty(el, 'scrollHeight', { value: 2000, configurable: true });
   Object.defineProperty(el, 'clientHeight', { value: 500, configurable: true });
   el.scrollTop = position === 'up' ? 100 : 1500;
   fireEvent.scroll(el);
+}
+
+const OTHER = 61;
+
+/** Two conversations on one router: `ID` from `startBackend`, and a quiet `OTHER`. */
+function renderWithOther(initial: Parameters<typeof startBackend>[0] = {}) {
+  const otherWindow = vi.fn(() =>
+    jsonResponse({
+      messages: [{ id: 900, role: 'user', content: 'B 的消息', created_at: CREATED_AT, index_in_session: 0 }],
+      total_count: 1,
+      has_more: false,
+    }),
+  );
+  const backend = startBackend({
+    ...initial,
+    routes: [
+      { test: `/api/agents/conversations/${OTHER}/`, handler: () => jsonResponse(detailRow(OTHER, {})) },
+      { test: `/api/agents/chat/${OTHER}/`, handler: otherWindow },
+    ],
+  });
+  backend.server.add('user', 'A 的消息');
+  let queryClient!: QueryClient;
+  const Grab = () => {
+    queryClient = useQueryClient();
+    return null;
+  };
+  renderV4(
+    <>
+      <Grab />
+      <Link to={`/chat/${OTHER}`}>去 B</Link>
+      <Routes>
+        <Route path="/chat/:conversationId" element={<ConversationPage />} />
+      </Routes>
+    </>,
+    [`/chat/${ID}`],
+  );
+  return { backend, otherWindow, cached: (id: number) => queryClient.getQueryData(queryKeys.messages(id)) };
+}
+
+/** The send is queued and released before anyone can look: only the ack tells of it. */
+function queueAndReleaseAtOnce({ server }: Backend, unblockAt: string) {
+  server.chat = (body) => {
+    const row = server.add('user', String(body.content), {
+      delivery_state: 'admitted',
+      client_turn_id: String(body.client_turn_id),
+    });
+    server.state = {};
+    return jsonResponse({ ...contract.chat_responses.staged.body, message_id: row.id, unblock_at: unblockAt });
+  };
 }
 
 const SYNC_FAILED = '消息记录同步失败，正在自动重试';
@@ -578,37 +627,7 @@ describe('convergence with the backend', () => {
     ['the window', (page: Response) => page],
     ['a failure', () => jsonResponse({ error: 'x' }, 502)],
   ])('%s that lands after leaving for another conversation touches neither of them', async (_label, answer) => {
-    const other = 61;
-    const otherWindow = vi.fn(() =>
-      jsonResponse({
-        messages: [{ id: 900, role: 'user', content: 'B 的消息', created_at: CREATED_AT, index_in_session: 0 }],
-        total_count: 1,
-        has_more: false,
-      }),
-    );
-    const backend = startBackend({
-      state: { backend_turn_running: true },
-      routes: [
-        { test: `/api/agents/conversations/${other}/`, handler: () => jsonResponse(detailRow(other, {})) },
-        { test: `/api/agents/chat/${other}/`, handler: otherWindow },
-      ],
-    });
-    backend.server.add('user', 'A 的消息');
-    let queryClient!: QueryClient;
-    const Grab = () => {
-      queryClient = useQueryClient();
-      return null;
-    };
-    renderV4(
-      <>
-        <Grab />
-        <Link to={`/chat/${other}`}>去 B</Link>
-        <Routes>
-          <Route path="/chat/:conversationId" element={<ConversationPage />} />
-        </Routes>
-      </>,
-      [`/chat/${ID}`],
-    );
+    const { backend, otherWindow, cached } = renderWithOther({ state: { backend_turn_running: true } });
     await screen.findByText('A 的消息');
 
     let land: (response: Response) => void = () => {};
@@ -621,16 +640,124 @@ describe('convergence with the backend', () => {
     fireEvent.click(screen.getByText('去 B'));
     await screen.findByText('B 的消息');
     await wait(100);
-    const cachedA = queryClient.getQueryData(queryKeys.messages(ID));
-    const cachedB = queryClient.getQueryData(queryKeys.messages(other));
+    const cachedA = cached(ID);
+    const cachedB = cached(OTHER);
     const readsOfB = otherWindow.mock.calls.length;
     await act(async () => land(answer(backend.server.page())));
     await wait(200);
 
-    expect(queryClient.getQueryData(queryKeys.messages(ID))).toBe(cachedA);
-    expect(queryClient.getQueryData(queryKeys.messages(other))).toBe(cachedB);
+    expect(cached(ID)).toBe(cachedA);
+    expect(cached(OTHER)).toBe(cachedB);
     expect(otherWindow).toHaveBeenCalledTimes(readsOfB); // A's debt did not move to B
     expect(bubbles()).toEqual(['B 的消息']);
     expect(screen.queryByText(SYNC_FAILED)).toBeNull();
   }, SLOW);
+
+  it('a send queued out of sight and released before it was seen is read in at the bottom, once', async () => {
+    const unblockAt = UNBLOCK_AT();
+    const backend = startBackend({ state: { block: { unblock_at: unblockAt } } });
+    backend.server.add('user', '旧消息');
+    queueAndReleaseAtOnce(backend, unblockAt);
+    renderApp([`/chat/${ID}`]);
+    await screen.findByText('旧消息');
+    scrollReader('up');
+    const windows = backend.windowReads();
+    const details = backend.detailReads();
+    await typeAndSend('在吗');
+    await waitFor(() => expect(backend.detailReads()).toBeGreaterThan(details)); // count 0: nothing to see there
+    await wait(200);
+    expect(backend.windowReads()).toBe(windows);
+
+    scrollReader('bottom');
+    await screen.findByText(/^暂存于 /, {}, { timeout: 1000 });
+    expect(bubbles()).toEqual(['旧消息', '在吗']);
+    expect(backend.windowReads()).toBe(windows + 1);
+    await wait(STAGING_REFRESH_MS * 1.3);
+    expect(backend.windowReads()).toBe(windows + 1);
+  }, SLOW);
+
+  it('that debt outlives an unreadable state and a failed window read', async () => {
+    const unblockAt = UNBLOCK_AT();
+    const backend = startBackend({ state: { block: { unblock_at: unblockAt } } });
+    backend.server.add('user', '旧消息');
+    queueAndReleaseAtOnce(backend, unblockAt);
+    renderApp([`/chat/${ID}`]);
+    await screen.findByText('旧消息');
+    scrollReader('up');
+    const windows = backend.windowReads();
+    const details = backend.detailReads();
+    backend.server.detail = () => jsonResponse({ error: 'x' }, 502);
+    backend.server.window = () => jsonResponse({ error: 'x' }, 502);
+    await typeAndSend('在吗');
+    await waitFor(() => expect(backend.detailReads()).toBeGreaterThan(details));
+    scrollReader('bottom');
+    await wait(200);
+    expect(backend.windowReads()).toBe(windows); // nothing is judged from an unreadable state
+
+    backend.server.detail = null;
+    await screen.findByText(SYNC_FAILED, {}, { timeout: STAGING_REFRESH_MS * 2 });
+    backend.server.window = null;
+    await screen.findByText(/^暂存于 /, {}, { timeout: STAGING_REFRESH_MS * 2 });
+    expect(bubbles()).toEqual(['旧消息', '在吗']);
+    expect(screen.queryByText(SYNC_FAILED)).toBeNull();
+  }, SLOW);
+
+  it('that debt stays behind when the reader goes to another conversation', async () => {
+    const unblockAt = UNBLOCK_AT();
+    const { backend, otherWindow } = renderWithOther({ state: { block: { unblock_at: unblockAt } } });
+    queueAndReleaseAtOnce(backend, unblockAt);
+    await screen.findByText('A 的消息');
+    scrollReader('up');
+    const windows = backend.windowReads();
+    const textbox = await typeAndSend('在吗');
+    await waitFor(() => expect(textbox).toHaveValue(''));
+    expect(backend.windowReads()).toBe(windows);
+    fireEvent.click(screen.getByText('去 B'));
+    await screen.findByText('B 的消息');
+    await wait(300);
+    expect(otherWindow).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['the reader leaves the bottom', 'a local send starts'])(
+    'a failed sync stays announced when %s before the retry lands, until a window is applied',
+    async (reason) => {
+      const backend = startBackend({ state: { backend_turn_running: true } });
+      backend.server.add('user', '旧消息');
+      renderApp([`/chat/${ID}`]);
+      await screen.findByText('旧消息');
+      backend.server.add('assistant', '后台写好了');
+      backend.server.window = () => jsonResponse({ error: 'x' }, 502);
+      backend.server.state = {};
+      await screen.findByText(SYNC_FAILED, {}, { timeout: STAGING_REFRESH_MS * 2 });
+
+      let land: (response: Response) => void = () => {};
+      backend.server.window = () => new Promise<Response>((resolve) => (land = resolve));
+      const windows = backend.windowReads();
+      await waitFor(() => expect(backend.windowReads()).toBe(windows + 1), { timeout: STAGING_REFRESH_MS * 2 });
+
+      let endSend: (response: Response) => void = () => {};
+      if (reason === 'a local send starts') {
+        backend.server.chat = () => new Promise<Response>((resolve) => (endSend = resolve));
+        await typeAndSend('我先说');
+        await waitFor(() => expect(backend.posts()).toBe(1));
+      } else {
+        scrollReader('up');
+      }
+      await act(async () => land(backend.server.page()));
+      await wait(100);
+      expect(screen.queryByText('后台写好了')).toBeNull();
+      expect(screen.getByText(SYNC_FAILED)).toBeInTheDocument();
+
+      backend.server.window = null;
+      if (reason === 'a local send starts') {
+        const { status, body } = contract.chat_responses.conversation_turn_in_progress;
+        await act(async () => endSend(jsonResponse(body, status)));
+      } else {
+        scrollReader('bottom');
+      }
+      await screen.findByText('后台写好了', {}, { timeout: STAGING_REFRESH_MS * 2 });
+      await waitFor(() => expect(screen.queryByText(SYNC_FAILED)).toBeNull());
+    },
+    SLOW,
+  );
 });

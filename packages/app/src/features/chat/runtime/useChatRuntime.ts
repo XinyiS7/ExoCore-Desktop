@@ -79,7 +79,12 @@ export interface UseChatRuntimeOptions {
     },
   ) => void;
   /** Read-only hook invoked when an ordinary send is staged by backend gating. */
-  onTurnStaged?: (info: { conversationId: number; clientTurnId: string | null }) => void;
+  onTurnStaged?: (info: {
+    conversationId: number;
+    clientTurnId: string | null;
+    /** The reader is further up: the runtime leaves reading the queued row to the page. */
+    windowOwed: boolean;
+  }) => void;
 }
 
 // ── Presentation projections (NEVER safety truths, §3.1/§3.2) ─────────────
@@ -1122,7 +1127,7 @@ export function useChatRuntime({
    * #176: the backend queued the send behind a block. No turn runs; the draft
    * is consumed and the optimistic row stays until the canonical `queued` row
    * is read. A reader further up keeps the position: the route goes idle and
-   * `useTimelineSync` reads the row in at the bottom.
+   * the page owes the window (`windowOwed`), read by `useTimelineSync` at the bottom.
    */
   const acceptStaged = useCallback(
     (identity: CallbackIdentity): TurnAcceptance => {
@@ -1135,8 +1140,9 @@ export function useChatRuntime({
       inFlightTurnRef.current = null;
       inFlightTurnsRef.current.delete(convId);
       clearRuntimeMarker(convId, identity.stableOwner.startedAt);
-      onTurnStagedRef.current?.({ conversationId: convId, clientTurnId: stagedClientTurnId });
-      if (isNearBottomRefLocal?.current ?? true) {
+      const windowOwed = !(isNearBottomRefLocal?.current ?? true);
+      onTurnStagedRef.current?.({ conversationId: convId, clientTurnId: stagedClientTurnId, windowOwed });
+      if (!windowOwed) {
         const ctx: ReconcileContext = { outcome: 'staged', waitForLatest: false, stage: 'idle' };
         setRuntimeAssistant(null);
         transition({ phase: 'reconciling', identity, reconcile: ctx });

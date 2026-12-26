@@ -294,7 +294,7 @@ export function ConversationPage() {
       ) => void)
     | null
   >(null);
-  const onTurnStagedBridgeRef = useRef<(() => void) | null>(null);
+  const onTurnStagedBridgeRef = useRef<((info: { windowOwed: boolean }) => void) | null>(null);
 
   // Runtime lifecycle hook (single authoritative owner for send/edit/regenerate/
   // branch + transport + reconciliation; C1B intervention §3).
@@ -335,7 +335,7 @@ export function ConversationPage() {
     persistedRowsRef,
     onAttemptOutcome: audioRecovery.onRuntimeOutcome,
     onTurnReconciled: (messages, info) => onTurnReconciledBridgeRef.current?.(messages, info),
-    onTurnStaged: () => onTurnStagedBridgeRef.current?.(),
+    onTurnStaged: (info) => onTurnStagedBridgeRef.current?.(info),
     isExternalOperationPending: () =>
       cacheOperationPendingRef.current ||
       thinkingOperationPendingRef.current ||
@@ -359,7 +359,6 @@ export function ConversationPage() {
     latestPersistedAssistantId,
   });
   onTurnReconciledBridgeRef.current = toys.handleTurnReconciled;
-  onTurnStagedBridgeRef.current = toys.noteStagedTurn;
 
   // #61: a per-item rejection (422 before acceptance, or an SSE error of an
   // accepted turn) marks exactly the card it names; whole-request errors none.
@@ -389,7 +388,7 @@ export function ConversationPage() {
   const localPending = busy || controlsPending;
   // An errored read keeps its old `data`; the old state must not decide anything.
   const inlineState = conversationQuery.isError ? null : (conv?.inlineState ?? null);
-  const { syncFailed } = useTimelineSync({
+  const { syncFailed, oweSync } = useTimelineSync({
     conversationId: id,
     inlineState,
     rows: merged?.rows,
@@ -397,6 +396,10 @@ export function ConversationPage() {
     isOperationPending,
     atBottom: !isAwayFromBottom && !hasActiveMessageJump,
   });
+  onTurnStagedBridgeRef.current = ({ windowOwed }) => {
+    toys.noteStagedTurn();
+    if (windowOwed) oweSync();
+  };
   controlLockRef.current = busy || audioRecovery.isUploading();
 
   const handleRetryAudio = () => {
