@@ -414,7 +414,7 @@
   }
 }
 
-/* #130 CP4 staging area: block countdown + held-back sends, above the composer. */
+/* The send gate line above the composer (#130 CP4, #176). */
 .app-itag-block {
   margin: 6px 16px 2px;
   padding: 5px 10px;

@@ -413,7 +413,7 @@ describe('the confirming read before dispatch', () => {
     const { a } = startBackend();
     openPage();
     await sendWithConfirm(a, () => (a.detail = answer));
-    expect(await screen.findByText('会话加载失败')).toBeInTheDocument();
+    expect(await screen.findByText(/^会话状态(读取失败|数据异常)，暂时不能发送/)).toBeInTheDocument();
     expect(sendButton()).toBeDisabled();
     fireEvent.click(sendButton());
     pressSend();

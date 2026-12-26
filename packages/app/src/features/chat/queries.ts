@@ -29,6 +29,7 @@ import {
   uploadTheaterDocuments,
 } from './api';
 import { isStateActive } from './inlineTags/sendGate';
+import { postChatStop } from './runtime/client';
 import type {
   ConversationDetail,
   ConversationSettingsInput,
@@ -266,6 +267,27 @@ export function useCancelSessionReloadMutation(conversationId: number) {
       );
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.conversation(conversationId) }),
+  });
+}
+
+/**
+ * #176: STOP for a turn this page did not start, so there is no token to name.
+ * Covers the POST only: 200 and 404 both end it, then the detail is read again
+ * on its own. A failure of that read is not a failed STOP.
+ */
+export function useStopBackendTurnMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (conversationId: number) => {
+      const { status } = await postChatStop(conversationId);
+      // Which read of the state the answer came after.
+      const stateReadAt = queryClient.getQueryState(queryKeys.conversation(conversationId))?.dataUpdatedAt ?? 0;
+      return { status, stateReadAt };
+    },
+    onSuccess: (_answer, conversationId) => {
+      // Not awaited: it would keep the request pending.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.conversation(conversationId) });
+    },
   });
 }
 

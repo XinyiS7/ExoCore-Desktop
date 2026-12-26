@@ -23,7 +23,7 @@ import {
 import { MessageTimeline } from './MessageTimeline';
 import { PinBoard } from './inlineTags/PinBoard';
 import { FloatingTimerBoard } from './inlineTags/FloatingTimerBoard';
-import { BlockCountdown } from './inlineTags/StagingArea';
+import { SendGateLine } from './inlineTags/SendGateLine';
 import { resolveSendGate } from './inlineTags/sendGate';
 import { DiceRollOverlay } from './inlineTags/DiceRollOverlay';
 import { RollReplayContext } from './inlineTags/rollReplay';
@@ -32,6 +32,7 @@ import type { ReconcileOutcome } from './runtime/types';
 import { readBackTarget } from './backTarget';
 import { MessageMinimap } from './minimap/MessageMinimap';
 import { useMessageJump } from './useMessageJump';
+import { useBackgroundStop } from './useBackgroundStop';
 import { useTimelineSync } from './useTimelineSync';
 import type { MessageView } from './types';
 import { useQueryClient } from '@tanstack/react-query';
@@ -112,12 +113,15 @@ export function ConversationPage() {
   const conversationQuery = useConversationQuery(id, { live: true });
   const conv = conversationQuery.data;
 
-  const title = invalid
+  const detailError = conversationQuery.isError ? toAppApiError(conversationQuery.error) : null;
+  const deleted = detailError?.status === 404;
+  // A page already showing the conversation stays put; `SendGateLine` tells of the failed read.
+  const loadFailed = detailError !== null && !deleted && conv === undefined;
+
+  const title = invalid || deleted
     ? '会话不存在'
-    : conversationQuery.isError
-      ? toAppApiError(conversationQuery.error).status === 404
-        ? '会话不存在'
-        : '会话加载失败'
+    : loadFailed
+      ? '会话加载失败'
       : conv && conv.id === id
         ? conv.name?.trim() || `会话 #${id}`
         : '会话';
@@ -392,6 +396,13 @@ export function ConversationPage() {
     isOperationPending,
     atBottom: !isAwayFromBottom && !hasActiveMessageJump,
   });
+  const gate = resolveSendGate(inlineState);
+  const backgroundStop = useBackgroundStop(id, gate.phase, conversationQuery.dataUpdatedAt);
+  // An operation of this page outranks what the server reports.
+  const localOwned = localPending || recordingLock.pending;
+  const runLocked = localOwned || gate.phase === 'running';
+  /** Every entry that would carry `edit_message_id`. */
+  const rewriteLocked = runLocked || !gate.rewrite;
   onTurnStagedBridgeRef.current = ({ windowOwed }) => {
     toys.noteStagedTurn();
     if (windowOwed) oweSync();
@@ -580,9 +591,8 @@ export function ConversationPage() {
   if (invalid) return <InvalidConversationState />;
 
   const conversation = conversationQuery.data;
-  const gate = resolveSendGate(inlineState);
   // #130 CP4 (D-E): while sends are staged only text can go out.
-  const stagingTextOnly = gate.send === 'text';
+  const textOnly = gate.send === 'text';
   const assistantName =
     conversation?.agentPresetId != null
       ? (presetById.get(conversation.agentPresetId) ?? `Taxon #${conversation.agentPresetId}`)
@@ -665,7 +675,7 @@ export function ConversationPage() {
     editAssistantMessage.mutateAsync({ messageId, content });
 
   const handleEditMessage = (msgId: number, content: string, isLatestUser: boolean) => {
-    if (localPending || recordingLock.isPending()) return;
+    if (rewriteLocked || recordingLock.isPending()) return;
     if (!findPersistedMessage(merged?.rows, msgId, 'user')) return;
     if (isLatestUser) {
       startEdit(msgId, content);
@@ -680,7 +690,7 @@ export function ConversationPage() {
   };
 
   const handleRegenerateMessage = (msgId: number, isLatestUser: boolean) => {
-    if (localPending || recordingLock.isPending()) return;
+    if (rewriteLocked || recordingLock.isPending()) return;
     if (!findPersistedMessage(merged?.rows, msgId, 'user')) return;
     if (isLatestUser) {
       void regenerate(msgId);
@@ -695,7 +705,7 @@ export function ConversationPage() {
   };
 
   const handleConfirmTruncate = () => {
-    if (localPending || recordingLock.isPending()) return;
+    if (rewriteLocked || recordingLock.isPending()) return;
     if (!findPersistedMessage(merged?.rows, truncateModal.targetId, 'user')) return;
     if (truncateModal.actionType === 'edit') {
       startEdit(truncateModal.targetId, truncateModal.targetContent);
@@ -705,7 +715,7 @@ export function ConversationPage() {
   };
 
   const handleBranchMessage = (msgId: number, snippet: string) => {
-    if (localPending || recordingLock.isPending()) return;
+    if (runLocked || recordingLock.isPending()) return;
     if (!findPersistedMessage(merged?.rows, msgId, 'assistant')) return;
     // R5-A2: opening a new invocation revokes any still-pending one.
     if (branchCallerTokenRef.current) branchCallerTokenRef.current.revoked = true;
@@ -911,14 +921,14 @@ export function ConversationPage() {
         </div>
       ) : null}
 
-      {conversationQuery.isError ? (
+      {deleted || loadFailed ? (
         <div className="app-scroll">
-          {toAppApiError(conversationQuery.error).status === 404 ? (
+          {deleted ? (
             <ErrorDetail error={conversationQuery.error} />
           ) : (
             <ErrorState
               title="会话加载失败"
-              detail={toAppApiError(conversationQuery.error).message}
+              detail={detailError?.message ?? ''}
               onRetry={() => void conversationQuery.refetch()}
             />
           )}
@@ -986,7 +996,8 @@ export function ConversationPage() {
                     onLoadMore={handleLoadMore}
                     optimisticUser={optimisticUser}
                     runtimeAssistant={runtimeAssistant}
-                    isRunActive={localPending || recordingLock.pending}
+                    isRunActive={runLocked}
+                    rewriteLocked={rewriteLocked}
                     onEditMessage={handleEditMessage}
                     onRegenerateMessage={handleRegenerateMessage}
                     onBranchMessage={handleBranchMessage}
@@ -1014,7 +1025,7 @@ export function ConversationPage() {
                   onLoadMore={handleLoadMore}
                   optimisticUser={optimisticUser}
                   runtimeAssistant={runtimeAssistant}
-                  isRunActive={localPending || recordingLock.pending}
+                  isRunActive={runLocked}
                   onEditMessage={handleEditMessage}
                   onRegenerateMessage={handleRegenerateMessage}
                   onBranchMessage={handleBranchMessage}
@@ -1098,11 +1109,15 @@ export function ConversationPage() {
         </p>
       ) : null}
 
-      {conversation?.inlineState.block ? (
-        <BlockCountdown
-          key={conversation.inlineState.block.unblockAt}
+      {conversation !== undefined && !deleted && !localOwned ? (
+        <SendGateLine
+          key={inlineState?.block?.unblockAt}
           conversationId={id}
-          unblockAt={conversation.inlineState.block.unblockAt}
+          phase={gate.phase}
+          unblockAt={inlineState?.block?.unblockAt ?? null}
+          stateMalformed={detailError?.code === 'CONTRACT'}
+          onRefresh={() => void conversationQuery.refetch()}
+          stopNotice={backgroundStop.notice}
         />
       ) : null}
 
@@ -1111,7 +1126,7 @@ export function ConversationPage() {
         <ChatComposer
           conversationId={id}
           status={status}
-          busy={localPending || inlineState === null}
+          busy={localPending || gate.send === 'none'}
           dispatchSettings={controls.dispatchSettings}
           targetNotice={controls.targetNotice}
           projectId={conversation.projectId}
@@ -1129,8 +1144,14 @@ export function ConversationPage() {
           recordingLock={recordingLock}
           onConfirmRecordingDispatch={confirmRecordingDispatch}
           restoredTurn={restoredTurn}
-          collection={collectionCapable && !stagingTextOnly ? collection : undefined}
-          textOnly={stagingTextOnly}
+          collection={collectionCapable && !textOnly ? collection : undefined}
+          textOnly={textOnly}
+          rewriteLocked={rewriteLocked}
+          backgroundStop={
+            gate.phase === 'running' && !localOwned
+              ? { pending: backgroundStop.pending, onStop: backgroundStop.stop }
+              : null
+          }
           toys={toys}
         />
       ) : null}
@@ -1190,7 +1211,7 @@ export function ConversationPage() {
       <BranchConfirmModal
         isOpen={branchModal.isOpen}
         targetMessage={branchModal.targetMessage}
-        locked={localPending || recordingLock.pending}
+        locked={runLocked}
         onConfirm={handleConfirmBranch}
         onClose={() => {
           // R5-A2: explicit modal close revokes the per-invocation caller — a

@@ -50,7 +50,7 @@ import type { DraftPin } from './inlineTags/pinColors';
 export interface ChatComposerProps {
   conversationId: number;
   status: RuntimeStatus;
-  /** Global operation lock (busy/reconcile/uncertain/pending-hold, R1-01). */
+  /** Nothing can be sent: a local operation (R1-01), or the send gate is closed (#176). */
   busy: boolean;
   /** Null while model/endpoint cannot be resolved; every chat/audio POST is blocked. */
   dispatchSettings: ConversationDispatchSettings | null;
@@ -98,6 +98,10 @@ export interface ChatComposerProps {
    * for after the staging ends.
    */
   textOnly?: boolean;
+  /** #176: requests that rewrite a turn are closed; an open edit keeps its text. */
+  rewriteLocked?: boolean;
+  /** #176: STOP for a turn the backend runs on its own; a local run has its own. */
+  backgroundStop?: { pending: boolean; onStop: () => void } | null;
   /** Plan 2026-11-14: interactive dice tray & draft sticky notes owner. */
   toys?: ComposerToysApi;
 }
@@ -137,6 +141,8 @@ export function ChatComposer({
   restoredTurn,
   collection,
   textOnly = false,
+  rewriteLocked = false,
+  backgroundStop = null,
   toys,
 }: ChatComposerProps) {
   const [text, setText] = useState('');
@@ -223,6 +229,8 @@ export function ChatComposer({
         : hasSendableToys
           ? '暂存期间只能发送文字：待发玩具与附件会保留，等禁言结束后再发送'
           : '暂存期间只能发送文字：录音与附件会保留，等暂存发出后再发送';
+
+  const editBlocked = Boolean(editingTarget) && rewriteLocked;
 
   // Auto-collapse drawer when editing or staging禁言 activates, preserving armed drafts
   useEffect(() => {
@@ -366,7 +374,7 @@ export function ChatComposer({
 
   const handleSubmit = async (forceRequested = false) => {
     if (busy || runActive || recordingLock.isPending() || dispatchSettings === null) return;
-    if (stagingBlocksSend) return;
+    if (stagingBlocksSend || editBlocked) return;
     // The ref-backed delete guard closes the same-tick Delete → Send race;
     // state-backed disabling remains the presentation projection.
     if (compose.anyUploading || attachmentManager.isDeletePending()) return;
@@ -629,6 +637,8 @@ export function ChatComposer({
     !audioSupported ||
     audioLoading ||
     recorder.status === 'recording';
+
+  const stopButton = runActive ? { pending: status === 'stopping', onStop } : backgroundStop;
 
   return (
     <footer
@@ -932,13 +942,13 @@ export function ChatComposer({
           <ComposerSplitTrigger
             side="right"
             overrideButton={
-              runActive
+              stopButton
                 ? {
                     className: 'app-btn app-btn-danger app-btn-sm app-composer-stop-btn',
                     ariaLabel: '停止生成',
-                    title: status === 'stopping' ? '正在停止…' : '停止生成',
-                    disabled: status === 'stopping',
-                    onClick: onStop,
+                    title: stopButton.pending ? '正在停止…' : '停止生成',
+                    disabled: stopButton.pending,
+                    onClick: stopButton.onStop,
                     content: (
                       <>
                         <ThemeSlotIcon
@@ -946,7 +956,7 @@ export function ChatComposer({
                           size={13}
                           fallback={<Square size={13} aria-hidden="true" />}
                         />
-                        <span>{status === 'stopping' ? '…' : '停止'}</span>
+                        <span>{stopButton.pending ? '…' : '停止'}</span>
                       </>
                     ),
                   }
@@ -957,23 +967,26 @@ export function ChatComposer({
             primaryTitle={
               stagingBlocksSend
                 ? (stagingBlockedReason ?? undefined)
-                : dispatchSettings === null
-                  ? (targetNotice ?? '请先选择可用的模型与端点')
-                  : compose.anyUploading || recordingLock.pending
-                    ? '附件上传中，请稍候'
-                    : attachmentManager.deletePending
-                      ? '附件删除进行中，请稍候'
-                      : !editingTarget && hasRejectedCollectionCard
-                        ? '先移除发送失败的藏品卡'
-                        : !editingTarget && collectionBlockedByAudio
-                          ? '录音不能和藏品卡一起发送'
-                          : editingTarget
-                            ? '确认修改并发送'
-                            : '单击发送 · 长按上滑或右键展开语音与 Force Cache'
+                : editBlocked && !busy
+                  ? '现在不能编辑或重新生成消息，取消编辑后可发送新消息'
+                  : dispatchSettings === null
+                    ? (targetNotice ?? '请先选择可用的模型与端点')
+                    : compose.anyUploading || recordingLock.pending
+                      ? '附件上传中，请稍候'
+                      : attachmentManager.deletePending
+                        ? '附件删除进行中，请稍候'
+                        : !editingTarget && hasRejectedCollectionCard
+                          ? '先移除发送失败的藏品卡'
+                          : !editingTarget && collectionBlockedByAudio
+                            ? '录音不能和藏品卡一起发送'
+                            : editingTarget
+                              ? '确认修改并发送'
+                              : '单击发送 · 长按上滑或右键展开语音与 Force Cache'
             }
             primaryDisabled={
               busy ||
               stagingBlocksSend ||
+              editBlocked ||
               dispatchSettings === null ||
               compose.anyUploading ||
               attachmentManager.deletePending ||

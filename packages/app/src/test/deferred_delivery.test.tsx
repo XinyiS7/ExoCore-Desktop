@@ -804,3 +804,375 @@ describe('convergence with the backend', () => {
     SLOW,
   );
 });
+
+// ── The send gate on the page (six phases, plus the unreadable state) ──────
+
+const UNREADABLE = /^会话状态读取失败，暂时不能发送，正在自动重试/;
+const RUNNING = '后台回复进行中，结束后可继续发送';
+const STOP_WAITING = '这一轮暂时无法中断，正在等待它结束';
+const badGateway = () => jsonResponse({ error: 'x' }, 502);
+
+const send = () => screen.queryByRole('button', { name: '发送消息' });
+const stop = () => screen.queryByRole('button', { name: '停止生成' });
+const EDIT_REPLY = /^编辑此条(回复| .+ 消息)$/;
+const rowButton = (name: string | RegExp) => screen.getByRole('button', { name });
+const pressSend = (textbox: HTMLElement) => fireEvent.keyDown(textbox, { key: 'Enter', shiftKey: true });
+/** What the browser reports when the reader comes back to the tab. */
+const returnToTab = () => act(() => void window.dispatchEvent(new Event('visibilitychange')));
+
+/** An open conversation with one finished turn. */
+async function openPage(initial: Parameters<typeof startBackend>[0] = {}) {
+  const backend = startBackend(initial);
+  const bodies: Record<string, unknown>[] = [];
+  backend.server.add('user', '问题');
+  backend.server.add('assistant', '回答');
+  backend.server.chat = (body) => {
+    bodies.push(body);
+    return new Promise<Response>(() => {});
+  };
+  renderApp([`/chat/${ID}`]);
+  const textbox = await composer();
+  await screen.findByText('回答');
+  // Model and endpoint resolved: from here on only the gate can lock the page.
+  await waitFor(() => expect(backend.calls.some((c) => c.url.pathname === '/api/core/model-catalog/')).toBe(true));
+  await wait(50);
+  return { backend, bodies, textbox };
+}
+
+/** The server changes on its own and the page looks again. */
+async function serverTurnsTo(backend: Backend, state: Record<string, unknown>) {
+  backend.server.state = state;
+  returnToTab();
+}
+
+describe('the send gate on the page', () => {
+  const block = () => ({ unblock_at: UNBLOCK_AT() });
+  it.each([
+    ['running', () => ({ backend_turn_running: true }), RUNNING, { sends: false, files: false, rewrite: false, others: false }],
+    [
+      'recovery_blocked',
+      () => ({ block: block(), runtime_recovery_pending: true }),
+      /^恢复待处理（禁言生效中）· 剩余 (10:00|9:\d\d) · 暂时不能发送$/,
+      { sends: false, files: false, rewrite: false, others: true },
+    ],
+    ['flushing', () => ({ pending_queue_count: 2 }), '正在发出暂存的消息…', { sends: false, files: false, rewrite: false, others: true }],
+    [
+      'recovery_open',
+      () => ({ runtime_recovery_pending: true }),
+      '上一轮回复结果未确认，发送下一条消息即可恢复',
+      { sends: true, files: true, rewrite: false, others: true },
+    ],
+    ['blocked', () => ({ block: block() }), /^禁言中 · 剩余 /, { sends: true, files: false, rewrite: false, others: true }],
+    ['open', () => ({}), null, { sends: true, files: true, rewrite: true, others: true }],
+  ] as const)('%s', async (phase, state, line, allowed) => {
+    const { bodies, textbox } = await openPage({ state: state() });
+    if (line === null) expect(document.querySelector('.app-itag-block')).toBeNull();
+    else {
+      const shown = [...document.querySelectorAll('.app-itag-block')];
+      expect(shown).toHaveLength(1);
+      expect(shown[0]).toHaveAttribute('role', 'status');
+      expect(shown[0].textContent).toMatch(line);
+    }
+    const enabled = (name: string | RegExp, on: boolean) =>
+      on ? expect(rowButton(name)).toBeEnabled() : expect(rowButton(name)).toBeDisabled();
+    enabled('选择图片附件', allowed.files);
+    enabled('编辑此条消息', allowed.rewrite);
+    enabled('重新生成回答', allowed.rewrite);
+    enabled('从该回答派生新会话', allowed.others);
+    enabled(EDIT_REPLY, allowed.others);
+    expect(stop() !== null).toBe(phase === 'running');
+
+    fireEvent.change(textbox, { target: { value: '在吗' } });
+    expect(textbox).toHaveValue('在吗');
+    if (phase === 'running') expect(send()).toBeNull();
+    else if (allowed.sends) await waitFor(() => expect(send()).toBeEnabled());
+    else expect(send()).toBeDisabled();
+    pressSend(textbox);
+    await wait(50);
+    expect(bodies).toHaveLength(allowed.sends ? 1 : 0);
+    if (allowed.sends) {
+      expect(bodies[0]).toMatchObject({ content: '在吗' });
+      expect(bodies[0]).not.toHaveProperty('edit_message_id');
+    } else expect(textbox).toHaveValue('在吗');
+  });
+
+  it.each([
+    ['a 502', badGateway, UNREADABLE],
+    [
+      'a detail without inline_state',
+      () => jsonResponse({ ...detailRow(ID, {}), inline_state: undefined }),
+      /^会话状态数据异常，暂时不能发送，正在自动重试/,
+    ],
+  ])('%s after loading locks sending in place and heals by itself', async (_label, answer, line) => {
+    const { backend, bodies, textbox } = await openPage();
+    fireEvent.change(textbox, { target: { value: '别丢了' } });
+    backend.server.detail = answer;
+    returnToTab();
+    const shown = await screen.findByText(line);
+    expect(shown).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('会话加载失败')).toBeNull();
+    expect(screen.getByText('回答')).toBeInTheDocument();
+    expect(send()).toBeDisabled();
+    expect(rowButton('编辑此条消息')).toBeDisabled();
+    expect(rowButton(EDIT_REPLY)).toBeEnabled();
+    pressSend(textbox);
+    await wait(50);
+    expect(bodies).toHaveLength(0);
+    expect(textbox).toHaveValue('别丢了');
+
+    backend.server.detail = null;
+    await waitFor(() => expect(send()).toBeEnabled(), { timeout: STAGING_REFRESH_MS * 2 });
+    expect(screen.queryByText(line)).toBeNull();
+  }, SLOW);
+
+  it('立即刷新 reads the state at once', async () => {
+    const { backend, textbox } = await openPage();
+    fireEvent.change(textbox, { target: { value: '在吗' } });
+    backend.server.detail = badGateway;
+    returnToTab();
+    const line = await screen.findByText(UNREADABLE);
+    backend.server.detail = null;
+    fireEvent.click(within(line).getByRole('button', { name: '立即刷新' }));
+    await waitFor(() => expect(send()).toBeEnabled(), { timeout: 500 });
+  });
+
+  it('a deleted conversation promises no retry', async () => {
+    const { backend } = await openPage();
+    backend.server.detail = () => jsonResponse({ error: 'gone' }, 404);
+    returnToTab();
+    await screen.findByText('会话不存在或已被删除');
+    expect(screen.queryByText(/正在自动重试/)).toBeNull();
+  });
+
+  it('text typed while a background turn runs goes out once it ended', async () => {
+    const { backend, bodies, textbox } = await openPage({ state: { backend_turn_running: true } });
+    fireEvent.change(textbox, { target: { value: '等你说完' } });
+    await serverTurnsTo(backend, {});
+    await waitFor(() => expect(send()).toBeEnabled());
+    expect(screen.queryByText(RUNNING)).toBeNull();
+    pressSend(textbox);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ content: '等你说完' });
+  });
+
+  it.each([
+    ['recovery_open', { runtime_recovery_pending: true }],
+    ['running', { backend_turn_running: true }],
+  ])('an edit opened before %s keeps its text and cannot be sent', async (phase, state) => {
+    const { backend, bodies, textbox } = await openPage();
+    fireEvent.click(rowButton('编辑此条消息'));
+    await waitFor(() => expect(textbox).toHaveValue('问题'));
+    fireEvent.change(textbox, { target: { value: '问题改' } });
+    await serverTurnsTo(backend, state);
+    await waitFor(() => expect(rowButton('编辑此条消息')).toBeDisabled());
+    const confirm = screen.queryByRole('button', { name: '确认修改并发送' });
+    if (phase === 'running') expect(confirm).toBeNull();
+    else expect(confirm).toBeDisabled();
+    pressSend(textbox);
+    fireEvent.keyDown(textbox, { key: 'Enter', shiftKey: true, ctrlKey: true });
+    await wait(50);
+    expect(bodies).toHaveLength(0);
+    expect(textbox).toHaveValue('问题改');
+    if (phase === 'running') return;
+
+    // Leaving the edit frees the ordinary send, which rewrites nothing.
+    fireEvent.click(rowButton('取消编辑'));
+    fireEvent.change(textbox, { target: { value: '继续' } });
+    await waitFor(() => expect(send()).toBeEnabled());
+    pressSend(textbox);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ content: '继续' });
+    expect(bodies[0]).not.toHaveProperty('edit_message_id');
+  });
+
+  it('a truncation confirmed after the state changed rewrites nothing', async () => {
+    const backend = startBackend();
+    for (const [role, text] of [['user', '一'], ['assistant', '二'], ['user', '三'], ['assistant', '四']] as const) {
+      backend.server.add(role, text);
+    }
+    renderApp([`/chat/${ID}`]);
+    await screen.findByText('四');
+    fireEvent.click(screen.getAllByRole('button', { name: '重新生成回答' })[0]);
+    const confirm = await screen.findByRole('button', { name: '确认截断并重生成' });
+    await serverTurnsTo(backend, { runtime_recovery_pending: true });
+    await screen.findByText(/^上一轮回复结果未确认/);
+    fireEvent.click(confirm);
+    await wait(50);
+    expect(backend.posts()).toBe(0);
+  });
+});
+
+describe('finding a background turn', () => {
+  it('an idle visible page locks and offers STOP within one interval, with no event at all', async () => {
+    const { backend, textbox } = await openPage();
+    fireEvent.change(textbox, { target: { value: '在吗' } });
+    await waitFor(() => expect(send()).toBeEnabled());
+    backend.server.state = { backend_turn_running: true };
+    await waitFor(() => expect(stop()).toBeEnabled(), { timeout: IDLE_STATE_REFRESH_MS + 500 });
+    expect(screen.getByText(RUNNING)).toBeInTheDocument();
+    expect(send()).toBeNull();
+  }, SLOW);
+
+  it('a hidden page does not poll and looks at once when it is shown again', async () => {
+    const { backend } = await openPage();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    returnToTab();
+    const reads = backend.detailReads();
+    backend.server.state = { backend_turn_running: true };
+    await wait(IDLE_STATE_REFRESH_MS * 1.2);
+    expect(backend.detailReads()).toBe(reads);
+    visibility.mockReturnValue('visible');
+    returnToTab();
+    await waitFor(() => expect(stop()).toBeEnabled(), { timeout: 500 });
+  }, SLOW);
+});
+
+describe('stopping a background turn', () => {
+  const stopAnswer = (name: 'stop_requested' | 'not_found') => () => {
+    const { status, body } = contract.stop_responses[name];
+    return jsonResponse(body, status);
+  };
+  const openRunning = () => openPage({ state: { backend_turn_running: true } });
+  const pressStop = async (backend: Backend) => {
+    fireEvent.click(rowButton('停止生成'));
+    await waitFor(() => expect(backend.stops()).toHaveLength(1));
+  };
+
+  it('200: no token, the state is read again at once and sending returns', async () => {
+    const { backend, textbox } = await openRunning();
+    fireEvent.change(textbox, { target: { value: '在吗' } });
+    backend.server.stop = () => {
+      backend.server.state = {};
+      return stopAnswer('stop_requested')();
+    };
+    await pressStop(backend);
+    expect(backend.stops()[0].url.search).toBe('');
+    await waitFor(() => expect(send()).toBeEnabled(), { timeout: 500 });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('200 while it is still winding down: STOP is usable again and nothing is sent twice', async () => {
+    const { backend } = await openRunning();
+    backend.server.stop = stopAnswer('stop_requested');
+    await pressStop(backend);
+    await waitFor(() => expect(stop()).toBeEnabled());
+    const reads = backend.detailReads();
+    await waitFor(() => expect(backend.detailReads()).toBeGreaterThan(reads), { timeout: STAGING_REFRESH_MS * 2 });
+    expect(screen.getByText(RUNNING)).toBeInTheDocument();
+    expect(backend.stops()).toHaveLength(1);
+  }, SLOW);
+
+  it('404 while it still runs waits without an alert, until it ended', async () => {
+    const { backend } = await openRunning();
+    backend.server.stop = stopAnswer('not_found');
+    const reads = backend.detailReads();
+    await pressStop(backend);
+    expect(await screen.findByText(STOP_WAITING)).toHaveAttribute('role', 'status');
+    expect(backend.detailReads()).toBeGreaterThan(reads);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await serverTurnsTo(backend, {});
+    await waitFor(() => expect(stop()).toBeNull());
+    expect(screen.queryByText(STOP_WAITING)).toBeNull();
+    // The next background turn starts with a clean line.
+    await serverTurnsTo(backend, { backend_turn_running: true });
+    expect(await screen.findByText(RUNNING)).toBeInTheDocument();
+    expect(screen.queryByText(STOP_WAITING)).toBeNull();
+  });
+
+  it('404 because it had just ended says nothing, not even before the state is read', async () => {
+    const { backend, textbox } = await openRunning();
+    fireEvent.change(textbox, { target: { value: '在吗' } });
+    let land: (response: Response) => void = () => {};
+    backend.server.stop = () => {
+      backend.server.detail = () => new Promise<Response>((resolve) => (land = resolve));
+      return stopAnswer('not_found')();
+    };
+    await pressStop(backend);
+    await waitFor(() => expect(stop()).toBeEnabled());
+    await wait(50);
+    expect(screen.queryByText(STOP_WAITING)).toBeNull();
+    await act(async () => land(jsonResponse(detailRow(ID, {}))));
+    await waitFor(() => expect(send()).toBeEnabled());
+    expect(screen.queryByText(STOP_WAITING)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['500', () => jsonResponse({ error: '后端说明' }, 500)],
+    ['no network', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['an unknown 200 body', () => jsonResponse({ status: 'ok' })],
+  ])('%s is a visible failure that can be tried again', async (_label, answer) => {
+    const { backend } = await openRunning();
+    backend.server.stop = answer;
+    await pressStop(backend);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/^停止请求失败：.+（可重试）$/);
+    expect(stop()).toBeEnabled();
+
+    backend.server.stop = () => {
+      backend.server.state = {};
+      return stopAnswer('stop_requested')();
+    };
+    fireEvent.click(rowButton('停止生成'));
+    await waitFor(() => expect(stop()).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(backend.stops()).toHaveLength(2);
+  });
+
+  it.each(['stop_requested', 'not_found'] as const)(
+    '%s followed by an unreadable state is not a failed STOP and is not sent again',
+    async (name) => {
+      const { backend, textbox } = await openRunning();
+      fireEvent.change(textbox, { target: { value: '在吗' } });
+      backend.server.stop = () => {
+        backend.server.detail = badGateway;
+        return stopAnswer(name)();
+      };
+      await pressStop(backend);
+      await screen.findByText(UNREADABLE);
+      expect(stop()).toBeNull();
+      expect(screen.queryByText(/停止请求失败/)).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      backend.server.state = {};
+      backend.server.detail = null;
+      await waitFor(() => expect(send()).toBeEnabled(), { timeout: STAGING_REFRESH_MS * 2 });
+      expect(backend.stops()).toHaveLength(1);
+    },
+    SLOW,
+  );
+
+  it('STOP is pending only for its own request', async () => {
+    const { backend } = await openRunning();
+    let answer: (response: Response) => void = () => {};
+    backend.server.stop = () => new Promise<Response>((resolve) => (answer = resolve));
+    await pressStop(backend);
+    await waitFor(() => expect(stop()).toBeDisabled());
+    backend.server.detail = () => new Promise<Response>(() => {}); // the read after it hangs
+    await act(async () => answer(stopAnswer('stop_requested')()));
+    await waitFor(() => expect(stop()).toBeEnabled(), { timeout: 500 });
+  });
+
+  it('a local async turn keeps its own STOP with the token and hides the background line', async () => {
+    saveTransportPreference('async');
+    const { backend, textbox } = await openPage({
+      routes: [
+        { test: `${CHAT}status/`, handler: () => jsonResponse({ status: 'processing', events: [], cursor: 0 }) },
+      ],
+    });
+    backend.server.chat = () => {
+      backend.server.state = { backend_turn_running: true };
+      return jsonResponse({ message_id: 'tok60abc', status: 'processing' });
+    };
+    fireEvent.change(textbox, { target: { value: '在吗' } });
+    pressSend(textbox);
+    await waitFor(() => expect(backend.posts()).toBe(1));
+    returnToTab();
+    await wait(200);
+    expect(screen.queryByText(RUNNING)).toBeNull();
+    backend.server.stop = stopAnswer('stop_requested');
+    fireEvent.click(rowButton('停止生成'));
+    await waitFor(() => expect(backend.stops()).toHaveLength(1));
+    expect(backend.stops()[0].url.search).toBe('?message_id=tok60abc');
+  });
+});
