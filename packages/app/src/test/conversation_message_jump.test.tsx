@@ -14,6 +14,7 @@ import {
   JUMP_MAX_BATCH,
   MISSING_SOURCE_MESSAGE_NOTICE,
 } from '../features/chat/useMessageJump';
+import { inlineState } from './inlineStateFixture';
 
 const PRESET = {
   id: 5,
@@ -38,6 +39,7 @@ const convRow = (id: number) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 });
 
 const mkMsg = (id: number, role: string, content: string, indexInSession: number) => ({

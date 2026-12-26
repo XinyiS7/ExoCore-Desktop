@@ -21,6 +21,7 @@ import {
   runtimeTestPreset,
   unmockFetch,
 } from '../test/helpers';
+import { inlineState } from '../test/inlineStateFixture';
 
 class AcceptanceStorage implements Storage {
   private values = new Map<string, string>();
@@ -235,6 +236,7 @@ const conversationRow = {
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 };
 
 describe('independent acceptance — issue #2 history-independent dispatch', () => {

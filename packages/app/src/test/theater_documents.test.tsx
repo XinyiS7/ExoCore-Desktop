@@ -10,6 +10,7 @@ import {
 } from '../features/chat/api';
 import { queryKeys } from '../features/chat/queries';
 import { callsToPath, installFetch, jsonResponse, renderV4, unmockFetch, type MockRoute } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const DOCS = '/api/agents/conversations/101/theater-documents/';
 
@@ -26,6 +27,7 @@ const convRow = (over: Record<string, unknown> = {}) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
   tags: ['theater'],
   session_prompt: '',
   ...over,

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installFetch, jsonResponse, renderApp, unmockFetch } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const preset = {
   id: 5, name: 'Ecki', description: null, agent_type: 'standard',
@@ -37,7 +38,7 @@ const catalog = {
 const conversation = (id: number, project = 0) => ({
   id, name: `Conversation ${id}`, created_at: '2026-09-01T00:00:00Z', frozen_project_ids: [],
   project, project_name: project ? 'Project Three' : null, agent_type: 'standard', agent_preset_id: 5,
-  last_message_at: null, thinking_level: 'auto', memory_injection_enabled: null, is_prime: false,
+  last_message_at: null, thinking_level: 'auto', memory_injection_enabled: null, is_prime: false, inline_state: inlineState(),
 });
 const cache = { active: false, platform: null, has_snapshot: false };
 

@@ -18,6 +18,7 @@ function RecentProbe() {
   return <span data-testid="recent-count">{q.data ? q.data.length : 'none'}</span>;
 }
 import { loadConversationDraft, readRuntimeMarker, saveConversationDraft } from '../features/chat/runtime/storage';
+import { inlineState } from './inlineStateFixture';
 
 const PRESET_ECKI = {
   id: 5,
@@ -42,6 +43,7 @@ const convRow = (id: number, over: Record<string, unknown> = {}) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
   ...over,
 });
 

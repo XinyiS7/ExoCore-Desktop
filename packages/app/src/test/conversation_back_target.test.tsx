@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { installFetch, jsonResponse, renderApp, unmockFetch, type MockRoute } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 /** #72 U2: the conversation back link returns to the page the user came from. */
 
@@ -37,6 +38,7 @@ function wireConv(id: number, over: Record<string, unknown> = {}) {
     thinking_level: 'auto',
     memory_injection_enabled: null,
     is_prime: false,
+    inline_state: inlineState(),
     ...over,
   };
 }

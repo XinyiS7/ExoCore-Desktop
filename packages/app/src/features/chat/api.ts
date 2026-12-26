@@ -9,9 +9,12 @@ import type { RuntimeTelemetry } from './runtime/types';
 import type {
   AgentPresetRow,
   ConversationBlockView,
+  ConversationDetail,
   ConversationPinView,
+  DeliveryState,
+  FailedTimerView,
   InlineRollView,
-  StagedMessageView,
+  InlineStateView,
   AssistantRunTraceItem,
   AssistantRunTraceProjection,
   ConversationRow,
@@ -140,12 +143,13 @@ function normalizeConversationRow(rawRow: unknown): ConversationSummary {
     sessionPrompt: typeof row.session_prompt === 'string' ? row.session_prompt : '',
     sessionPromptRevision: normalizeSessionPromptRevision(rawRow.session_prompt_revision),
     sessionReload: normalizeSessionReload(rawRow.session_reload),
-    pins: normalizePins(rawRow.inline_state),
-    block: normalizeBlock(rawRow.inline_state),
-    staged: normalizeStaged(rawRow.inline_state),
-    timers: normalizeTimers(rawRow.inline_state),
     lastTurnTelemetry: normalizePersistedTelemetry(rawRow.last_turn_telemetry),
   };
+}
+
+/** Detail row (#176): the 7-key `inline_state` is mandatory, so its absence is a contract error. */
+function normalizeConversationDetail(rawRow: Record<string, unknown>): ConversationDetail {
+  return { ...normalizeConversationRow(rawRow), inlineState: normalizeInlineState(rawRow.inline_state) };
 }
 
 /** `last_turn_telemetry` (#164): persisted last-turn snapshot, null when absent or malformed. */
@@ -231,20 +235,71 @@ export function normalizePins(state: unknown): ConversationPinView[] {
   );
 }
 
-/** `inline_state.block` (#130 CP4); anything but `{unblock_at: string}` = not blocked. */
-export function normalizeBlock(state: unknown): ConversationBlockView | null {
-  if (!isRecord(state) || !isRecord(state.block) || typeof state.block.unblock_at !== 'string') return null;
-  return { unblockAt: state.block.unblock_at };
+/**
+ * `inline_state` (#176, contract v1 §3). Fail-closed: whatever decides sending,
+ * and every failed timer the user must act on, is either exact or an error —
+ * never a guess that sending is allowed. Malformed pins / timers rows are
+ * display-only and still dropped one by one.
+ */
+export function normalizeInlineState(raw: unknown): InlineStateView {
+  if (
+    !isRecord(raw) ||
+    !isInt(raw.pending_queue_count) ||
+    raw.pending_queue_count < 0 ||
+    typeof raw.backend_turn_running !== 'boolean' ||
+    typeof raw.runtime_recovery_pending !== 'boolean' ||
+    (raw.backend_turn_running && raw.runtime_recovery_pending) ||
+    !Array.isArray(raw.pins) ||
+    !Array.isArray(raw.timers) ||
+    !Array.isArray(raw.failed_timers)
+  ) {
+    throw contractError('会话状态数据异常', raw);
+  }
+  return {
+    block: readBlock(raw.block),
+    pendingQueueCount: raw.pending_queue_count,
+    backendTurnRunning: raw.backend_turn_running,
+    runtimeRecoveryPending: raw.runtime_recovery_pending,
+    pins: normalizePins(raw),
+    timers: normalizeTimers(raw),
+    failedTimers: raw.failed_timers.map(readFailedTimer),
+  };
 }
 
-/** `inline_state.staged` (#130 CP4); malformed items are dropped. */
-export function normalizeStaged(state: unknown): StagedMessageView[] {
-  if (!isRecord(state) || !Array.isArray(state.staged)) return [];
-  return state.staged.flatMap((row: unknown) =>
-    isRecord(row) && isInt(row.id) && typeof row.content === 'string' && typeof row.clicked_at === 'string'
-      ? [{ id: row.id, content: row.content, clickedAt: row.clicked_at }]
-      : [],
-  );
+function readBlock(raw: unknown): ConversationBlockView | null {
+  if (raw === null) return null;
+  if (!isRecord(raw) || typeof raw.unblock_at !== 'string' || Number.isNaN(Date.parse(raw.unblock_at))) {
+    throw contractError('会话禁言状态数据异常', raw);
+  }
+  return { unblockAt: raw.unblock_at };
+}
+
+function readFailedTimer(raw: unknown): FailedTimerView {
+  if (
+    !isRecord(raw) ||
+    !isInt(raw.id) ||
+    typeof raw.title !== 'string' ||
+    typeof raw.fire_at !== 'string' ||
+    typeof raw.failed_at !== 'string' ||
+    typeof raw.failure_code !== 'string' ||
+    raw.failure_code === ''
+  ) {
+    throw contractError('失败定时数据异常', raw);
+  }
+  return {
+    id: raw.id,
+    title: raw.title,
+    fireAt: raw.fire_at,
+    failedAt: raw.failed_at,
+    failureCode: raw.failure_code,
+  };
+}
+
+/** `delivery_state` (#176); absent on rows of older backends, unknown values are errors. */
+export function normalizeDeliveryState(raw: unknown): DeliveryState {
+  if (raw === undefined || raw === '') return '';
+  if (raw === 'queued' || raw === 'admitted') return raw;
+  throw contractError('消息投递状态异常', raw);
 }
 
 /** `inline_state.timers`; malformed items are dropped, absent state = no timers. */
@@ -438,6 +493,7 @@ export function normalizeMessageRow(row: MessageRow): MessageView {
     attachments: normalizeMessageAttachments(row.attachments, row.attachments_meta),
     presentations: normalizePresentations(row.presentations),
     inlineRolls: row.role === 'assistant' ? normalizeInlineRolls(row.inline_rolls) : [],
+    deliveryState: normalizeDeliveryState(row.delivery_state),
     createdAt: row.created_at,
   };
 }
@@ -453,12 +509,12 @@ export async function listConversations(): Promise<ConversationSummary[]> {
 }
 
 /** GET /api/agents/conversations/<id>/ */
-export async function getConversation(id: number): Promise<ConversationSummary> {
+export async function getConversation(id: number): Promise<ConversationDetail> {
   const raw = await apiFetch(`/api/agents/conversations/${id}/`);
   if (!isRecord(raw) || typeof (raw as Record<string, unknown>).id !== 'number') {
     throw contractError('会话详情接口返回格式异常', raw);
   }
-  return normalizeConversationRow(raw);
+  return normalizeConversationDetail(raw);
 }
 
 /**
@@ -508,7 +564,7 @@ export async function setPrimeConversation(id: number): Promise<ConversationSumm
 export async function updateConversationSettings(
   id: number,
   input: ConversationSettingsInput,
-): Promise<ConversationSummary> {
+): Promise<ConversationDetail> {
   const raw = await apiFetch(`/api/agents/conversations/${id}/`, {
     method: 'PATCH',
     body: { tags: input.tags, session_prompt: input.sessionPrompt },
@@ -516,7 +572,7 @@ export async function updateConversationSettings(
   if (!isRecord(raw) || raw.id !== id) {
     throw contractError('会话设定接口返回格式异常', raw);
   }
-  return normalizeConversationRow(raw);
+  return normalizeConversationDetail(raw);
 }
 
 // ── Session reload reservation (#122) ────────────────────────────────────
@@ -615,12 +671,6 @@ export async function uploadTheaterDocuments(id: number, files: File[]): Promise
 /** DELETE /api/agents/conversations/<id>/pins/<pinId>/ — sticky-note × (204; 404 = already gone). */
 export async function deleteConversationPin(id: number, pinId: number): Promise<void> {
   await apiFetch(`/api/agents/conversations/${id}/pins/${pinId}/`, { method: 'DELETE' });
-}
-
-/** True while the backend still owes a flush: a block holds or a staged send is pending. */
-export function stagingUnsettled(conversation: ConversationSummary | undefined): boolean {
-  if (!conversation) return false;
-  return Boolean(conversation.block) || (conversation.staged ?? []).length > 0;
 }
 
 /** DELETE .../theater-documents/<docId>/ */

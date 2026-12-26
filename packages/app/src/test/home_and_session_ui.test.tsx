@@ -6,6 +6,7 @@ import type { ComposeAttachmentApi } from '../features/chat/attachments/useCompo
 import type { UserAttachmentManagerApi } from '../features/chat/attachments/useUserAttachmentManager';
 import type { AudioRecorderApi } from '../features/chat/audio/useAudioRecorder';
 import type { AudioRecoveryApi } from '../features/chat/audio/audioRecoveryMachine';
+import { inlineState } from './inlineStateFixture';
 
 afterEach(() => {
   unmockFetch();
@@ -45,6 +46,7 @@ function makeConv(id: number, overrides: Record<string, unknown> = {}) {
     thinking_level: 'auto',
     memory_injection_enabled: true,
     is_prime: false,
+    inline_state: inlineState(),
     tags: [],
     session_prompt: '',
     ...overrides,

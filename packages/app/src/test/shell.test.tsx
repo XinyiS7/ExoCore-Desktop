@@ -9,6 +9,7 @@ import {
   unmockFetch,
   type MockRoute,
 } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const PRESET_ECKI = {
   id: 5,
@@ -33,6 +34,7 @@ const baseConv = (id: number, over: Record<string, unknown> = {}) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
   ...over,
 });
 

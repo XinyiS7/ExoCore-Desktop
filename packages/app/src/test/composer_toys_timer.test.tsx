@@ -7,6 +7,7 @@ import { buildPendingDiceState, formatDiceExpr } from '../features/chat/inlineTa
 import { assemblePinTag, hasUnsafePinClose, normalizePinColor } from '../features/chat/inlineTags/pinColors';
 import type { MessageView } from '../features/chat/types';
 import { installRuntimeFetch, jsonResponse, renderApp, renderV4, unmockFetch } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const PRESET = {
   id: 5,
@@ -44,7 +45,7 @@ function makeConv(overrides: Record<string, unknown> = {}) {
     thinking_level: 'auto',
     memory_injection_enabled: null,
     is_prime: false,
-    inline_state: { pins: [] },
+    inline_state: inlineState(),
     ...overrides,
   };
 }
@@ -431,10 +432,9 @@ describe('Composer Toy Drawer, Draft Pins, Dice Send Gating & Probe Integration'
         handler: () =>
           jsonResponse(
             makeConv({
-              inline_state: {
-                pins: [],
+              inline_state: inlineState({
                 block: { unblock_at: new Date(Date.now() + 60_000).toISOString() },
-              },
+              }),
             }),
           ),
       },

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { installRuntimeFetch, jsonResponse, renderApp, unmockFetch } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 /**
  * #77: ToolCollection results are anchored as manageable attachments when the
@@ -33,6 +34,7 @@ const CONVERSATION = {
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 };
 
 const ANCHORED_ROW = {

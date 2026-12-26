@@ -4,6 +4,7 @@ import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationPage } from '../../features/chat/ConversationPage';
 import { installFetch, jsonResponse, unmockFetch } from '../helpers';
+import { inlineState } from '../inlineStateFixture';
 
 const conversation = {
   id: 76,
@@ -18,6 +19,7 @@ const conversation = {
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 };
 
 const assistantPage = {

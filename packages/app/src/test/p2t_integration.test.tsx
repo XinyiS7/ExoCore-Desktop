@@ -19,6 +19,7 @@ import { render } from '@testing-library/react';
 import { ensureTestLocalStorage, installFetch, jsonResponse, unmockFetch, type MockRoute } from './helpers';
 import { ConversationPage } from '../features/chat/ConversationPage';
 import { globalAudioPlaybackManager } from '../features/chat/audio/audioPlaybackManager';
+import { inlineState } from './inlineStateFixture';
 
 // Node's experimental WebStorage global shadows jsdom's localStorage under
 // vitest 4; install the in-memory guard before any storage read (see helpers).
@@ -84,7 +85,7 @@ const CATALOG = {
 const conversation = (id: number) => ({
   id, name: `Conversation ${id}`, created_at: '2026-09-01T00:00:00Z', frozen_project_ids: [],
   project: 0, project_name: null, agent_type: 'standard', agent_preset_id: 5,
-  last_message_at: null, thinking_level: 'auto', memory_injection_enabled: null, is_prime: false,
+  last_message_at: null, thinking_level: 'auto', memory_injection_enabled: null, is_prime: false, inline_state: inlineState(),
 });
 
 const voice = (over: { available?: boolean; cached?: boolean } = {}) => ({

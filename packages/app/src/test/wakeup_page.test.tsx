@@ -6,6 +6,7 @@ import {
   jsonResponse,
   renderApp,
 } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const PRESET_G045 = {
   id: 1,
@@ -1691,6 +1692,7 @@ describe('Wakeup Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
               thinking_level: null,
               memory_injection_enabled: null,
               is_prime: false,
+              inline_state: inlineState(),
             }),
         },
         {
@@ -1731,6 +1733,7 @@ describe('Wakeup Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
                 thinking_level: null,
                 memory_injection_enabled: null,
                 is_prime: false,
+                inline_state: inlineState(),
               },
             ]),
         },
@@ -1829,6 +1832,7 @@ describe('Wakeup Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
               thinking_level: null,
               memory_injection_enabled: null,
               is_prime: false,
+              inline_state: inlineState(),
             }),
         },
         {
@@ -1879,6 +1883,7 @@ describe('Wakeup Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
                 thinking_level: null,
                 memory_injection_enabled: null,
                 is_prime: false,
+                inline_state: inlineState(),
               },
             ]),
         },

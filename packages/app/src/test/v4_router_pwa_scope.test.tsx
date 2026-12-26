@@ -8,6 +8,7 @@ import { APP_ROUTES, resolveRouterBasename } from '../app/router';
 import { AppearanceProvider } from '../app/AppearanceProvider';
 import { isChatActive, isHomeActive, isRiverActive } from '../shell/navigation';
 import { installFetch, jsonResponse, unmockFetch } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const PRESET_ECKI = {
   id: 5,
@@ -32,6 +33,7 @@ const CONV_7 = {
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 };
 
 function installScopeTestRoutes() {

@@ -1,0 +1,69 @@
+{
+  "source": "ExoCore/Plan/spec/InlineTags_CrossRepo_Contract.md",
+  "version": "v1 R2",
+  "inline_state": {
+    "block": { "unblock_at": "2026-12-25T19:00:00+00:00" },
+    "pending_queue_count": 2,
+    "backend_turn_running": false,
+    "runtime_recovery_pending": false,
+    "pins": [
+      {
+        "id": 1,
+        "content": "带伞",
+        "author": "user",
+        "color": "lavender",
+        "created_at": "2026-12-25T18:55:00+00:00"
+      }
+    ],
+    "timers": [
+      {
+        "id": 2,
+        "title": "看火",
+        "fire_at": "2026-12-25T19:05:00+00:00",
+        "created_at": "2026-12-25T18:55:00+00:00"
+      }
+    ],
+    "failed_timers": [
+      {
+        "id": 3,
+        "title": "复查日志",
+        "fire_at": "2026-12-25T18:58:00+00:00",
+        "failed_at": "2026-12-25T18:58:01+00:00",
+        "failure_code": "model_unavailable"
+      }
+    ]
+  },
+  "chat_responses": {
+    "staged": {
+      "status": 200,
+      "body": { "status": "staged", "message_id": 501, "unblock_at": "2026-12-25T19:00:00+00:00" }
+    },
+    "conversation_turn_in_progress": {
+      "status": 409,
+      "body": { "code": "conversation_turn_in_progress", "error": "<中文说明>" }
+    },
+    "deferred_queue_flushing": {
+      "status": 409,
+      "body": { "code": "deferred_queue_flushing", "error": "<中文说明>" }
+    },
+    "runtime_recovery_required": {
+      "status": 409,
+      "body": { "code": "runtime_recovery_required", "error": "<中文说明>" }
+    },
+    "blocked_no_attachments": {
+      "status": 400,
+      "body": { "code": "blocked_no_attachments", "error": "<中文说明>" }
+    },
+    "blocked_edit_unavailable": {
+      "status": 400,
+      "body": { "code": "blocked_edit_unavailable", "error": "<中文说明>" }
+    }
+  },
+  "stop_responses": {
+    "stop_requested": { "status": 200, "body": { "status": "stop_requested" } },
+    "not_found": { "status": 404, "body": { "error": "no active generation found for this session" } }
+  },
+  "timer_dismiss_responses": {
+    "not_found": { "status": 404, "body": { "code": "not_found", "error": "<中文说明>" } }
+  }
+}

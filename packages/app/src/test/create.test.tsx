@@ -9,6 +9,7 @@ import {
   type MockRoute,
   type RouteHandler,
 } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const PRESETS = [
   { id: 1, name: 'Alessandro', description: 'g045 主将', agent_type: 'g045', default_model: 'gemini-3.6-flash', system_prompt: null, is_visible: true },
@@ -34,6 +35,7 @@ const conv88 = {
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 };
 
 function baseRoutes(initHandler: RouteHandler): MockRoute[] {

@@ -430,14 +430,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Staged sends at the end of the stream: a user bubble the model has not seen. */
-.app-msg--user .app-itag-staged-body {
-  border-style: dashed;
-  opacity: 0.78;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 /* ── Timer hourglass micro-widget ─────────────────────────────────────────── */
 .app-itag-timer {
   gap: 5px;

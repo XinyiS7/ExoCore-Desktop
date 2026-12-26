@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { headExcerpt, matchExcerpt } from '../features/chat/minimap/excerpt';
 import { installFetch, jsonResponse, renderApp, unmockFetch, type MockRoute } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 /** #72 U5: user-message minimap + front-end search. */
 
@@ -54,6 +55,7 @@ const CONV = {
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 };
 
 const mkMsg = (id: number, role: string, content: string, index: number) => ({

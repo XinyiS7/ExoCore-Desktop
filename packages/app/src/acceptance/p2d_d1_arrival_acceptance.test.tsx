@@ -24,6 +24,7 @@ import {
   NOTIFICATIONS_QUARANTINE_PREFIX,
   NOTIFICATIONS_STORAGE_KEY,
 } from '../features/notifications/storage';
+import { inlineState } from '../test/inlineStateFixture';
 
 const preset = {
   id: 5,
@@ -81,6 +82,7 @@ const conversation = (id: number) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 });
 
 const row = (id: number, content = 'persisted answer') => ({

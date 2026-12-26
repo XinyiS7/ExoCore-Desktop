@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BranchConfirmModal } from '../features/chat/BranchConfirmModal';
 import { TruncateConfirmModal } from '../features/chat/TruncateConfirmModal';
 import { installFetch, jsonResponse, renderApp, unmockFetch } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const PRESET_ECKI = {
   id: 5,
@@ -28,6 +29,7 @@ const convRow = (id: number, over: Record<string, unknown> = {}) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
   ...over,
 });
 

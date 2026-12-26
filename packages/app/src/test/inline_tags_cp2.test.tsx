@@ -6,6 +6,7 @@ import { MessageContent } from '../features/chat/MessageContent';
 import type { MessageRow } from '../features/chat/types';
 import cases from './fixtures/inline_tag_parser_cases.json';
 import { installRuntimeFetch, jsonResponse, renderApp, renderV4, unmockFetch } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 /**
  * #130 CP2 — shared parser table, `inline_rolls` chip mapping and the
@@ -143,7 +144,7 @@ const conversation = (pins: unknown[]) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
-  inline_state: { pins },
+  inline_state: inlineState({ pins }),
 });
 
 const pin = (id: number, content: string, author = 'user') => ({

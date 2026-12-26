@@ -5,6 +5,7 @@ import { ConversationDeleteMenu } from '../features/chat/ConversationDeleteMenu'
 import { createConversation, getConversation } from '../features/chat/api';
 import { canonicalTag, addTag, specialTagConflict, tagErrorMessage } from '../features/tags/rules';
 import { callsToPath, installFetch, jsonResponse, renderV4, unmockFetch, type MockRoute, type RouteHandler } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const PRESETS = [
   { id: 5, name: 'Ecki', description: null, agent_type: 'standard', default_model: null, system_prompt: null, is_visible: true },
@@ -24,6 +25,7 @@ const convRow = (over: Record<string, unknown> = {}) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
   tags: ['theater', '雨夜'],
   session_prompt: '夜之城 AU',
   ...over,

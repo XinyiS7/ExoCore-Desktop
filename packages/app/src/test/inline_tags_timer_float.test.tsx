@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { normalizeTimers } from '../features/chat/api';
 import type { MessageRow } from '../features/chat/types';
 import { installRuntimeFetch, jsonResponse, renderApp, unmockFetch } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 /**
  * #130 floating timer hourglass above the composer.
@@ -46,7 +47,7 @@ const conversation = (timers: unknown[]) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
-  inline_state: { pins: [], block: null, staged: [], timers },
+  inline_state: inlineState({ timers }),
 });
 
 describe('normalizeTimers', () => {

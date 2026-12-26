@@ -13,6 +13,7 @@ import {
   selectRuntimeTransport,
   unmockFetch,
 } from '../helpers';
+import { inlineState } from '../inlineStateFixture';
 
 const conv = (id: number) => ({
   id,
@@ -27,6 +28,7 @@ const conv = (id: number) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 });
 
 const emptyMessages = {

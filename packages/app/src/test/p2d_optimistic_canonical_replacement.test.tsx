@@ -11,6 +11,7 @@ import {
   runtimeTestPreset,
   unmockFetch,
 } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 // ── timeline-level fixtures ────────────────────────────────────────────────
 
@@ -109,6 +110,7 @@ const conversationRow = (id: number) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 });
 
 const liveMsg = (

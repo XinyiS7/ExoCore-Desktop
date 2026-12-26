@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowLeft, FolderOpen, Map as MapIcon, RefreshCw, Settings } from 'lucide-react';
-import { stagingUnsettled, toAppApiError } from './api';
+import { toAppApiError } from './api';
 import {
   findPersistedMessage,
   isValidConversationId,
@@ -23,7 +23,8 @@ import {
 import { MessageTimeline } from './MessageTimeline';
 import { PinBoard } from './inlineTags/PinBoard';
 import { FloatingTimerBoard } from './inlineTags/FloatingTimerBoard';
-import { BlockCountdown, StagedMessages } from './inlineTags/StagingArea';
+import { BlockCountdown } from './inlineTags/StagingArea';
+import { resolveSendGate } from './inlineTags/sendGate';
 import { DiceRollOverlay } from './inlineTags/DiceRollOverlay';
 import { RollReplayContext } from './inlineTags/rollReplay';
 import { useComposerToys } from './inlineTags/useComposerToys';
@@ -31,7 +32,7 @@ import type { ReconcileOutcome } from './runtime/types';
 import { readBackTarget } from './backTarget';
 import { MessageMinimap } from './minimap/MessageMinimap';
 import { useMessageJump } from './useMessageJump';
-import type { MessageView, StagedMessageView } from './types';
+import type { MessageView } from './types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '../../shared/useDocumentTitle';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/AsyncState';
@@ -58,8 +59,6 @@ import { SessionSettingTag } from './SessionSettingTag';
 import { buildHeaderTelemetry, resolveHeaderLastTurn } from './headerTelemetry';
 import { ThemeSlotIcon } from '../../themes/ThemeSlotIcon';
 import { useEffectiveTheme, useThemePack } from '../../themes/useThemePack';
-
-const NO_STAGED: readonly StagedMessageView[] = [];
 
 /** Distinct invalid-URL state — no request is issued for bad route params. */
 function InvalidConversationState() {
@@ -109,7 +108,7 @@ export function ConversationPage() {
   );
   const hasPendingArrivals = pendingArrivals.length > 0;
 
-  const conversationQuery = useConversationQuery(id);
+  const conversationQuery = useConversationQuery(id, { live: true });
   const conv = conversationQuery.data;
 
   const title = invalid
@@ -354,7 +353,7 @@ export function ConversationPage() {
   const toys = useComposerToys({
     conversationId: id,
     activeTurnCorrelation,
-    persistedPins: conv?.pins ?? [],
+    persistedPins: conv?.inlineState.pins ?? [],
     runtimeAssistant,
     latestPersistedAssistantId,
   });
@@ -509,26 +508,6 @@ export function ConversationPage() {
     }
   }, [id, queryClient]);
 
-  // #130: a staged send that left the list is a history row now; read it in.
-  // (Its reply, when there is one, still comes with the arrival refresh.)
-  const stagedMessages = conversationQuery.data?.staged ?? NO_STAGED;
-  const shownStaged = useRef({ id, staged: stagedMessages });
-  useEffect(() => {
-    const previous = shownStaged.current;
-    shownStaged.current = { id, staged: stagedMessages };
-    if (previous.id !== id) return;
-    if (previous.staged.some((row) => !stagedMessages.some((current) => current.id === row.id))) {
-      void performFreshReconciliation();
-    }
-  }, [id, stagedMessages, performFreshReconciliation]);
-
-  // A newly staged send is the user's own message: keep it in view.
-  useEffect(() => {
-    if (stagedMessages.length > 0 && isNearBottomRef.current && scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [stagedMessages.length]);
-
   // Reader near-bottom + runtime idle: automatically fetch newest window
   useEffect(() => {
     if (hasPendingArrivals && isNearBottomRef.current && !busy && !controlsPending) {
@@ -576,8 +555,10 @@ export function ConversationPage() {
   if (invalid) return <InvalidConversationState />;
 
   const conversation = conversationQuery.data;
+  const inlineState = conversationQuery.isError ? null : (conversation?.inlineState ?? null);
+  const gate = resolveSendGate(inlineState);
   // #130 CP4 (D-E): while sends are staged only text can go out.
-  const stagingTextOnly = stagingUnsettled(conversation);
+  const stagingTextOnly = gate.send === 'text';
   const assistantName =
     conversation?.agentPresetId != null
       ? (presetById.get(conversation.agentPresetId) ?? `Taxon #${conversation.agentPresetId}`)
@@ -928,7 +909,7 @@ export function ConversationPage() {
               scroll owner and no hard-coded composer height. */}
           <PinBoard
             conversationId={id}
-            pins={conversation.pins ?? []}
+            pins={conversation.inlineState.pins}
             assistantName={agentLabel}
             draftPins={toys.draftPins}
             committingPins={toys.committingPins}
@@ -937,7 +918,7 @@ export function ConversationPage() {
           />
           <FloatingTimerBoard
             conversationId={id}
-            timers={conversation.timers ?? []}
+            timers={conversation.inlineState.timers}
           />
           <DiceRollOverlay
             overlay={toys.rollOverlay}
@@ -967,8 +948,7 @@ export function ConversationPage() {
               ) : null}
 
               {merged !== undefined && !pagesQuery.isError ? (
-                merged.rows.length === 0 && !merged.hasOlder && !optimisticUser && !runtimeAssistant &&
-                stagedMessages.length === 0 ? (
+                merged.rows.length === 0 && !merged.hasOlder && !optimisticUser && !runtimeAssistant ? (
                   <EmptyState
                     title="还没有消息"
                     hint="这个会话还没有内容。在下方输入消息开始对话。"
@@ -1018,7 +998,6 @@ export function ConversationPage() {
                   assistantPresetId={conversation?.agentPresetId ?? null}
                 />
               ) : null}
-              <StagedMessages staged={stagedMessages} />
             </div>
           </RollReplayContext.Provider>
 
@@ -1089,11 +1068,11 @@ export function ConversationPage() {
         onDismissTransient={dismissTransient}
       />
 
-      {conversation?.block ? (
+      {conversation?.inlineState.block ? (
         <BlockCountdown
-          key={conversation.block.unblockAt}
+          key={conversation.inlineState.block.unblockAt}
           conversationId={id}
-          unblockAt={conversation.block.unblockAt}
+          unblockAt={conversation.inlineState.block.unblockAt}
         />
       ) : null}
 

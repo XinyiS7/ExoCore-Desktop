@@ -9,6 +9,7 @@ import type { AudioRecoveryApi } from '../features/chat/audio/audioRecoveryMachi
 import type { ChatTurnInput, TurnAcceptance } from '../features/chat/runtime/types';
 import { detailItem, listItem } from './collection_fixtures';
 import { loadConversationDraft, saveConversationDraft } from '../features/chat/runtime/storage';
+import { inlineState } from './inlineStateFixture';
 
 const PRESET_G045 = {
   id: 1,
@@ -65,6 +66,7 @@ const convRow = (id: number, overrides: Record<string, unknown> = {}) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
   ...overrides,
 });
 

@@ -10,6 +10,7 @@ import { buildHeaderTelemetry, resolveHeaderLastTurn } from '../features/chat/he
 import { normalizeRuntimeTelemetry } from '../features/chat/runtime/events';
 import type { RuntimeTelemetry } from '../features/chat/runtime/types';
 import { ensureTestLocalStorage, installFetch, jsonResponse, unmockFetch } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const catalog: ModelCatalog = {
   models: [
@@ -63,6 +64,7 @@ function makeConversationRow(
     thinking_level: 'auto',
     memory_injection_enabled: false,
     is_prime: id === 95,
+    inline_state: inlineState(),
     tags: [],
     session_prompt: '',
     session_prompt_revision: null,

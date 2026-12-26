@@ -9,6 +9,7 @@ import {
   type MockRoute,
   type RouteHandler,
 } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const STANDARD = {
   id: 5,
@@ -58,6 +59,7 @@ const conv88 = {
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 };
 
 const initOk = () =>

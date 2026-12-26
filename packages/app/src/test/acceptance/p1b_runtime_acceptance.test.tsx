@@ -9,6 +9,7 @@ import {
 } from '../helpers';
 import { normalizeSSEEvent } from '../../features/chat/runtime/sse';
 import { pollChatStatus } from '../../features/chat/runtime/client';
+import { inlineState } from '../inlineStateFixture';
 
 const preset = {
   id: 5,
@@ -33,6 +34,7 @@ const conversation = (id: number) => ({
   thinking_level: 'high',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 });
 
 const assistant = (id: number) => ({

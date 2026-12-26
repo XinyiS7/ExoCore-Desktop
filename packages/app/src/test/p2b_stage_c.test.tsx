@@ -16,6 +16,7 @@ import {
   unmockFetch,
   type MockRoute,
 } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const STANDARD = {
   id: 5,
@@ -86,6 +87,7 @@ function projectRoutes(init: MockRoute['handler'] = initOk): MockRoute[] {
         thinking_level: 'auto',
         memory_injection_enabled: null,
         is_prime: false,
+        inline_state: inlineState(),
       }),
     },
     {

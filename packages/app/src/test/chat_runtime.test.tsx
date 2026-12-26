@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { installFetch, jsonResponse, renderApp, unmockFetch } from './helpers';
+import { inlineState } from './inlineStateFixture';
 
 const PRESET_ECKI = {
   id: 5,
@@ -64,6 +65,7 @@ const convRow = (id: number) => ({
   thinking_level: 'auto',
   memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 });
 
 const mkMsg = (id: number, role: string, content: string, indexInSession: number) => ({

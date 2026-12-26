@@ -24,13 +24,14 @@ import {
   listVisiblePresets,
   requestSessionReload,
   setPrimeConversation,
-  stagingUnsettled,
+  toAppApiError,
   updateConversationSettings,
   uploadTheaterDocuments,
 } from './api';
+import { isStateActive } from './inlineTags/sendGate';
 import type {
+  ConversationDetail,
   ConversationSettingsInput,
-  ConversationSummary,
   CreateConversationResult,
   MessagePage,
   MessageView,
@@ -94,10 +95,19 @@ export function useConversationsQuery() {
   });
 }
 
-/** #130 CP4: detail re-read cadence while a block or staged send is unsettled. */
+/** #176: detail re-read pace while the backend is changing the state, or a read failed. */
 export const STAGING_REFRESH_MS = 2000;
+/** #176: pace otherwise. Nothing announces a server-started turn, so the open page looks for it. */
+export const IDLE_STATE_REFRESH_MS = 5000;
 
-export function useConversationQuery(id: number) {
+function liveRefetchInterval(data: ConversationDetail | undefined, error: unknown): number | false {
+  if (error) return toAppApiError(error).status === 404 ? false : STAGING_REFRESH_MS;
+  if (!data) return false;
+  return isStateActive(data.inlineState) ? STAGING_REFRESH_MS : IDLE_STATE_REFRESH_MS;
+}
+
+/** `live`: the open conversation page keeps observing `inline_state` while visible. */
+export function useConversationQuery(id: number, { live = false }: { live?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.conversation(id),
     queryFn: () => getConversation(id),
@@ -106,9 +116,7 @@ export function useConversationQuery(id: number) {
     // #122: returning from external CLI/terminal refreshes session_prompt,
     // revision metadata and pending reload state without global polling.
     refetchOnWindowFocus: true,
-    // Until the flush settles (block over, staged rows in the history) the
-    // detail is re-read on a fixed cadence; it stops once nothing is owed.
-    refetchInterval: (query) => (stagingUnsettled(query.state.data) ? STAGING_REFRESH_MS : false),
+    refetchInterval: (query) => (live ? liveRefetchInterval(query.state.data, query.state.error) : false),
   });
 }
 
@@ -237,7 +245,7 @@ export function useRequestSessionReloadMutation(conversationId: number) {
   return useMutation({
     mutationFn: (reason?: string | null) => requestSessionReload(conversationId, reason),
     onSuccess: ({ reload }) => {
-      queryClient.setQueryData<ConversationSummary | undefined>(
+      queryClient.setQueryData<ConversationDetail | undefined>(
         queryKeys.conversation(conversationId),
         (prev) => (prev ? { ...prev, sessionReload: reload } : prev),
       );
@@ -252,7 +260,7 @@ export function useCancelSessionReloadMutation(conversationId: number) {
   return useMutation({
     mutationFn: () => cancelSessionReload(conversationId),
     onSuccess: () => {
-      queryClient.setQueryData<ConversationSummary | undefined>(
+      queryClient.setQueryData<ConversationDetail | undefined>(
         queryKeys.conversation(conversationId),
         (prev) => (prev ? { ...prev, sessionReload: null } : prev),
       );

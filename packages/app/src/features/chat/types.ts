@@ -219,6 +219,8 @@ export interface MessageRow {
   presentations?: unknown;
   /** #130 CP2 assistant roll results; normalized fail-closed at the API boundary. */
   inline_rolls?: unknown;
+  /** #176 deferred delivery of a user row; unknown values are contract errors. */
+  delivery_state?: unknown;
   created_at: string;
 }
 
@@ -263,19 +265,24 @@ export interface ConversationSummary {
   sessionPromptRevision?: SessionPromptRevisionView | null;
   /** #122 current pending session reload reservation (detail endpoint only). */
   sessionReload?: SessionReloadView | null;
-  /**
-   * #130 CP2 active sticky notes (detail endpoint only; `[]` from the list).
-   * Optional for older fixtures; the API adapter always emits an array.
-   */
-  pins?: ConversationPinView[];
-  /** #130 CP4 current block (`inline_state.block`); null when not blocked. */
-  block?: ConversationBlockView | null;
-  /** #130 CP4 sends held back and not yet flushed (`inline_state.staged`). */
-  staged?: StagedMessageView[];
-  /** Pending timers (`inline_state.timers`); optional for older fixtures. */
-  timers?: ConversationTimerView[];
   /** #164 persisted latest turn telemetry snapshot (detail endpoint only). */
   lastTurnTelemetry?: RuntimeTelemetry | null;
+}
+
+/** `inline_state` (#176): the backend's word on what this conversation may do now. */
+export interface InlineStateView {
+  block: ConversationBlockView | null;
+  pendingQueueCount: number;
+  backendTurnRunning: boolean;
+  runtimeRecoveryPending: boolean;
+  pins: ConversationPinView[];
+  timers: ConversationTimerView[];
+  failedTimers: FailedTimerView[];
+}
+
+/** Detail endpoint row: only this one carries `inline_state`; list rows never do. */
+export interface ConversationDetail extends ConversationSummary {
+  inlineState: InlineStateView;
 }
 
 /** Latest revision of Conversation.session_prompt (#122). */
@@ -318,11 +325,13 @@ export interface ConversationBlockView {
   unblockAt: string;
 }
 
-/** One held-back user send (`inline_state.staged[]`), invisible to the model until flushed. */
-export interface StagedMessageView {
+/** One timer that failed and has not been dismissed (`inline_state.failed_timers[]`). */
+export interface FailedTimerView {
   id: number;
-  content: string;
-  clickedAt: string;
+  title: string;
+  fireAt: string;
+  failedAt: string;
+  failureCode: string;
 }
 
 /** One conversation sticky note (`inline_state.pins[]`). */
@@ -391,8 +400,13 @@ export interface MessageView {
   presentations?: PresentationView[];
   /** #130 CP2; optional for older fixtures, the API adapter always emits an array. */
   inlineRolls?: InlineRollView[];
+  /** #176; optional for older fixtures, the API adapter always emits it. */
+  deliveryState?: DeliveryState;
   createdAt: string;
 }
+
+/** #176: `queued` waits for delivery, `admitted` was held back and then delivered. */
+export type DeliveryState = '' | 'queued' | 'admitted';
 
 /**
  * One brought-back Collection card, whichever speaker brought it (#61 D10):

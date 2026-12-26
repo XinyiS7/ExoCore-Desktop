@@ -7,12 +7,14 @@ import * as storage from "../features/chat/runtime/storage";
 import {
   installRuntimeFetch, jsonResponse, renderApp, runtimeTestPreset, selectRuntimeTransport, unmockFetch,
 } from "./helpers";
+import { inlineState } from "./inlineStateFixture";
 
 const conversation = (id: number) => ({
   id, name: `Conversation ${id}`, created_at: "2026-09-01T10:00:00Z", frozen_project_ids: [],
   project: 0, project_name: null, agent_type: "standard", agent_preset_id: 5,
   last_message_at: "2026-09-01T10:00:00Z", thinking_level: "auto", memory_injection_enabled: null,
   is_prime: false,
+  inline_state: inlineState(),
 });
 const message = (id: number, role: string, content: string, index: number) => ({
   id, role, content, reasoning_content: null, platform: "deepseek", model_version: "v4-flash",
