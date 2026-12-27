@@ -215,6 +215,32 @@ export function applyFreshWindow(
   void queryClient.invalidateQueries({ queryKey: queryKeys.conversation(conversationId) });
 }
 
+/**
+ * Call it when asking for a window that brings the timeline in line on its own
+ * (#176). The returned check says whether that window may still be applied: the
+ * history was not written, extended or invalidated since, by anyone, and is not
+ * being read right now. The Query's own counters are the revision.
+ */
+export function trackHistory(
+  queryClient: ReturnType<typeof useQueryClient>,
+  conversationId: number,
+): () => boolean {
+  const find = () => queryClient.getQueryCache().find({ queryKey: queryKeys.messages(conversationId) });
+  const query = find();
+  const asked = query?.state;
+  return () => {
+    const now = query?.state;
+    return (
+      asked !== undefined &&
+      now !== undefined &&
+      find() === query &&
+      now.fetchStatus === 'idle' &&
+      now.dataUpdateCount === asked.dataUpdateCount &&
+      now.isInvalidated === asked.isInvalidated
+    );
+  };
+}
+
 /** Resolve a persisted canonical row by exact id + required role (§5.1/§5.5). */
 export function findPersistedMessage(
   rows: ReadonlyArray<{ id: number; role: string }> | undefined,

@@ -664,7 +664,7 @@ describe('convergence with the backend', () => {
     expect(backend.windowReads()).toBe(settled + 1); // paid once
   }, SLOW);
 
-  it('a window that lands while a control is being saved is not applied; the debt is paid after it', async () => {
+  it('saving a control does not hold back a window: it changes nothing in the history', async () => {
     let save: () => void = () => {};
     const backend = startBackend({
       state: { backend_turn_running: true },
@@ -690,13 +690,14 @@ describe('convergence with the backend', () => {
 
     fireEvent.change(thinking, { target: { value: 'high' } });
     await waitFor(() => expect(thinking).toBeDisabled());
-    await act(async () => land(backend.server.page()));
-    await wait(100);
-    expect(screen.queryByText('后台写好了')).toBeNull();
-
     backend.server.window = null;
+    await act(async () => land(backend.server.page()));
+    expect(await screen.findByText('后台写好了')).toBeInTheDocument();
+    expect(thinking).toBeDisabled(); // still being saved
+
     await act(async () => save());
-    expect(await screen.findByText('后台写好了', {}, { timeout: STAGING_REFRESH_MS * 2 })).toBeInTheDocument();
+    await wait(STAGING_REFRESH_MS * 1.2);
+    expect(backend.windowReads()).toBe(windows + 1);
   }, SLOW);
 
   it.each([

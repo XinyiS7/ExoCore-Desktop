@@ -16,8 +16,6 @@ import {
   useEditAssistantMessageMutation,
   useMessagePagesQuery,
   useVisiblePresetsQuery,
-  fetchFreshWindow,
-  applyFreshWindow,
   isG045AgentType,
   queryKeys,
 } from './queries';
@@ -132,6 +130,7 @@ export function ConversationPage() {
   const presetsQuery = useVisiblePresetsQuery();
   const pagesQuery = useMessagePagesQuery(id);
   const merged = pagesQuery.data;
+  const historyBusy = pagesQuery.fetchStatus !== 'idle';
   const editAssistantMessage = useEditAssistantMessageMutation(id);
 
   // P1D: one live catalog and one Conversation-local control owner. The
@@ -398,9 +397,9 @@ export function ConversationPage() {
     conversationId: id,
     inlineState,
     rows: merged?.rows,
-    localPending,
-    localOwned,
-    isLocalOwned: () => isSiblingPending() || recordingLock.isPending(),
+    turnActive: busy,
+    isTurnActive: isOperationPending,
+    historyBusy,
     atBottom: !isAwayFromBottom && !hasActiveMessageJump,
   });
   const gate = resolveSendGate(inlineState);
@@ -540,29 +539,19 @@ export function ConversationPage() {
     pendingAnchor.current = null;
   }, [pagesQuery.isFetchingNextPage, pagesQuery.data?.pageCount]);
 
-  // Fresh window fetch & apply helper for arrival reconciliation (D5, D1-R1-04)
-  const performFreshReconciliation = useCallback(async () => {
-    if (id <= 0) return;
-    try {
-      const freshPage = await fetchFreshWindow(id);
-      applyFreshWindow(queryClient, id, freshPage, false);
-    } catch {
-      // Retains pending unread arrivals on fetch failure; allows later retry
-    }
-  }, [id, queryClient]);
-
-  // Reader near-bottom + runtime idle: automatically fetch newest window
+  // An arrival the shown history still lacks is a debt of the timeline sync,
+  // which reads the newest window once the reader and the page allow it.
   useEffect(() => {
-    if (hasPendingArrivals && isNearBottomRef.current && !busy && !controlsPending) {
+    if (hasPendingArrivals && !busy && !historyBusy) {
       const currentRows = merged?.rows ?? [];
       const hasUnmergedArrival = pendingArrivals.some(
         (arrival) => !currentRows.some((row) => row.id === arrival.message_id),
       );
       if (hasUnmergedArrival) {
-        void performFreshReconciliation();
+        oweSync();
       }
     }
-  }, [hasPendingArrivals, pendingArrivals, busy, controlsPending, merged?.rows, performFreshReconciliation]);
+  }, [hasPendingArrivals, pendingArrivals, busy, historyBusy, merged?.rows, oweSync]);
 
   // Canonical row confirmation & consumption (focus-guarded, D1-R1-04)
   const checkAndConsumeConfirmedArrivals = useCallback(() => {
@@ -665,14 +654,8 @@ export function ConversationPage() {
     if (el) el.scrollTop = el.scrollHeight;
     isNearBottomRef.current = true;
     setIsAwayFromBottom(false);
+    // A pending arrival needs nothing here: being at the bottom lets the timeline sync read.
     if (hasPendingReconcile) await applyPendingReconcile();
-    // Issue #2: an active operation owns canonical application. Pulling a
-    // pending arrival in here would apply the canonical assistant while the
-    // live runtime overlay is still drawn and paint it twice; the arrival
-    // stays unread and the idle auto effect (or a later click) fetches it.
-    if (hasPendingArrivals && !busy && !controlsPending) {
-      await performFreshReconciliation();
-    }
   };
 
   // Request-side action-target guards (§5.1/§5.5, C1B-R1-05): every

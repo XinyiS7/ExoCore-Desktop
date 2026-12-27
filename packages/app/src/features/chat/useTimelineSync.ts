@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { applyFreshWindow, fetchFreshWindow, STAGING_REFRESH_MS } from './queries';
+import { applyFreshWindow, fetchFreshWindow, STAGING_REFRESH_MS, trackHistory } from './queries';
 import type { InlineStateView, MessageView } from './types';
 
 export interface TimelineSyncOptions {
@@ -8,12 +8,12 @@ export interface TimelineSyncOptions {
   /** `null` while the state is unavailable: nothing is judged from an old state, debts stay. */
   inlineState: InlineStateView | null;
   rows: readonly MessageView[] | undefined;
-  /** A local operation that reconciles its own turn. */
-  localPending: boolean;
-  /** Any operation of this page, a recording being submitted included. */
-  localOwned: boolean;
-  /** The same as `localOwned`, readable before the next render. */
-  isLocalOwned: () => boolean;
+  /** A turn sent from here owns the timeline: it draws over the history and reconciles itself. */
+  turnActive: boolean;
+  /** The same as `turnActive`, readable before the next render. */
+  isTurnActive: () => boolean;
+  /** The shown history is being read or extended by its own Query. */
+  historyBusy: boolean;
   atBottom: boolean;
 }
 
@@ -21,17 +21,22 @@ export interface TimelineSyncOptions {
  * Brings the timeline in line with what the backend did on its own (#176):
  * released queues and finished background turns. It compares queued rows shown
  * with `pendingQueueCount`, and keeps one debt for what that comparison cannot
- * show: a running turn that ended, or a send queued out of the reader's sight
- * (`oweSync`). A read that brought nothing leaves that debt too, whatever
- * started it. Only an applied window pays it. Retries by itself only.
+ * show: a running turn that ended, a send queued out of the reader's sight,
+ * or an arrival not shown yet (`oweSync`). A read that brought nothing leaves
+ * that debt too, whatever started it. Only an applied window pays it. Retries by
+ * itself only.
+ *
+ * What it reads is only a candidate. It replaces the shown window if the history
+ * is still the one it was asked for (`trackHistory`, whoever changed it), no turn
+ * sent from here owns the timeline, and the reader is at the bottom.
  */
 export function useTimelineSync({
   conversationId,
   inlineState,
   rows,
-  localPending,
-  localOwned,
-  isLocalOwned,
+  turnActive,
+  isTurnActive,
+  historyBusy,
   atBottom,
 }: TimelineSyncOptions): { syncFailed: boolean; oweSync: () => void } {
   const queryClient = useQueryClient();
@@ -44,8 +49,8 @@ export function useTimelineSync({
   const lastAttemptAt = useRef(0);
   const attempt = useRef<symbol | null>(null);
 
-  const guard = useRef({ isLocalOwned, atBottom });
-  guard.current = { isLocalOwned, atBottom };
+  const guard = useRef({ isTurnActive, atBottom });
+  guard.current = { isTurnActive, atBottom };
 
   useEffect(() => {
     lastRunning.current = null;
@@ -58,17 +63,9 @@ export function useTimelineSync({
     };
   }, [conversationId]);
 
-  // A window asked for before a local operation may miss what it wrote: drop the
-  // read, even if the operation is over by the time it lands, and keep its debt.
   useEffect(() => {
-    if (!localOwned || attempt.current === null) return;
-    attempt.current = null;
-    owed.current = true;
-  }, [localOwned]);
-
-  useEffect(() => {
-    // A local operation reconciles its own turn; its running state is not background news.
-    if (inlineState === null || localPending) return;
+    // The running state of a turn sent from here is not background news.
+    if (inlineState === null || turnActive) return;
     if (lastRunning.current === true && !inlineState.backendTurnRunning) owed.current = true;
     lastRunning.current = inlineState.backendTurnRunning;
 
@@ -79,7 +76,7 @@ export function useTimelineSync({
       setFailedFor(null);
       return;
     }
-    if (!atBottom || localOwned) return;
+    if (!atBottom || historyBusy) return;
 
     const pause = lastAttemptAt.current + STAGING_REFRESH_MS - Date.now();
     if (pause > 0) {
@@ -98,11 +95,12 @@ export function useTimelineSync({
       if (!applied) owed.current = true;
       setRound((n) => n + 1);
     };
+    const isHistoryUnchanged = trackHistory(queryClient, conversationId);
     fetchFreshWindow(conversationId).then(
       (page) => {
         if (attempt.current !== token) return;
-        // Applying now would double the live overlay or move a reader away.
-        const usable = !guard.current.isLocalOwned() && guard.current.atBottom;
+        const usable =
+          isHistoryUnchanged() && !guard.current.isTurnActive() && guard.current.atBottom;
         if (usable) {
           applyFreshWindow(queryClient, conversationId, page, false);
           setFailedFor(null);
@@ -115,7 +113,7 @@ export function useTimelineSync({
         settle(false);
       },
     );
-  }, [conversationId, inlineState, rows, localPending, localOwned, atBottom, round, queryClient]);
+  }, [conversationId, inlineState, rows, turnActive, historyBusy, atBottom, round, queryClient]);
 
   const oweSync = useCallback(() => {
     owed.current = true;

@@ -523,7 +523,7 @@ describe('other work of the page meanwhile', () => {
   });
 
   it(
-    'a timeline window that lands during the upload is not applied; the debt is paid later',
+    'a recording being uploaded does not hold back a timeline window',
     async () => {
       const { a } = startBackend();
       const page = openPage();
@@ -546,12 +546,12 @@ describe('other work of the page meanwhile', () => {
       await waitFor(() => expect(a.uploads).toBe(1));
       a.window = null;
       await old.land(jsonResponse({ messages: a.rows, total_count: 2, has_more: false }));
-      await wait(STAGING_REFRESH_MS * 1.2); // past the retry pause: no new read either
-      expect(screen.queryByText('后台写好了')).toBeNull();
-      expect(a.windows).toBe(windows + 1);
+      expect(await screen.findByText('后台写好了')).toBeInTheDocument();
+      expect(a.posts).toEqual([]); // still uploading
 
       await upload.land(rejectedUpload('audio_too_large'));
-      expect(await screen.findByText('后台写好了', {}, { timeout: STAGING_REFRESH_MS * 2 })).toBeInTheDocument();
+      await wait(STAGING_REFRESH_MS * 1.2);
+      expect(a.windows).toBe(windows + 1);
       expect(a.posts).toEqual([]);
     },
     SLOW,
