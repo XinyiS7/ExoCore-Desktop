@@ -6,7 +6,7 @@
 
 **Acceptance owner:** Solaire / GPT-5.6 Sol
 **Frozen on:** 2026-12-26
-**Status:** `FROZEN — construction must not modify; Amendment A2 recorded 2026-12-26`
+**Status:** `FROZEN — construction must not modify; Amendments A2 (2026-12-26) and A3 (2026-12-27) recorded`
 
 ---
 
@@ -17,6 +17,16 @@
 - 冻结测试必须进入 `packages/app/src/test/` 的常驻 Vitest 套件；禁止建立独立验收目录。
 - Acceptance 在施工完成后优先复用可信施工测试，仅为未覆盖门禁补写 resident probes。
 - 任何冻结基线变更均须 Alicia 显式批准并记录原因。
+
+### Amendment A3 — timeline snapshot ownership（Alicia 裁定，2026-12-27）
+
+后台消息窗口对账是低优先级快照读取，不按 assistant edit、附件删除、Message Jump、控制保存或录音上传逐入口维护门禁。它只认三项通用资格：
+
+1. 请求发出后，当前 canonical messages Query 未被改写、扩展、失效或由其他读取更新；
+2. 没有本地流式/Runtime owner 正在以 Query 外覆盖时间线；
+3. 用户仍处于允许替换最新窗口的位置。
+
+任一资格不成立时，响应必须被丢弃并保留一笔同步债务，稳定后重新读取。单纯控制保存或尚未派发的录音上传不会改变消息窗口，不因其本身失去资格。本修订取代 D05 原“任何 local operation 开始即失效”的过宽口径，避免按业务入口补丁式扩张。
 
 ### Frozen resident test names
 
@@ -66,7 +76,7 @@ I-01 queued/admitted 的 canonical Message 在时间线始终恰好一个气泡�
 I-02 会话详情读不到或 inline_state 残缺时必须 fail closed；旧缓存不得放行发送。
 I-03 六级 SendGate 是普通发送与 edit_message_id 改写入口的唯一门禁事实。
 I-04 recovery_open 只开放普通发送；编辑、重生成和已打开编辑框不得绕过恢复入口。
-I-05 queued 数量变化与后台轮次结束最终必须同步时间线；失败形成可见欠账且不得覆盖本地流式结果。
+I-05 queued 数量变化与后台轮次结束最终必须同步时间线；后台快照仅在 messages Query revision 未变化、无本地流式 owner 且阅读位置允许时落地，否则保留欠账重读。
 I-06 后台 STOP 的 POST 结果与后续详情观察分离；观察失败不得伪报 STOP 失败或自动重复 POST。
 I-07 failed timer 在服务端确认 204/404 前不得提前消失；失败时必须保留且可重试。
 I-08 录音上传只有一个提交所有者；一次点击链最多一次上传和一次 chat POST。
@@ -176,7 +186,9 @@ backendTurnRunning × runtimeRecoveryPending × block × pendingQueueCount(0/>0)
 - first staged reconciliation failure uses existing runtime `reconcile_failed` and its manual retry.
 - later observation-sync failure shows an automatic-retry status with no manual retry button and never calls runtime `retrySync`.
 - while reader is away from bottom no message-window replacement occurs; returning to bottom immediately pays the debt.
-- a local operation beginning during fetch makes the result ineligible; no stream/canonical overlap is applied.
+- 请求发出后，若 canonical messages Query 被改写、扩展、失效或由其他读取更新，旧窗口结果失去资格；assistant edit、附件删除、Message Jump 及未来同类入口均由同一 revision 规则覆盖，不逐入口加状态。
+- 本地流式/Runtime owner 仍在 Query 外拥有时间线时不得应用；单纯控制保存或尚未派发的录音上传不因其本身阻断对账。
+- 失去资格的响应静默丢弃并保留一笔同步债务；仅网络/读取失败显示自动重试状态。
 - after convergence, idle detail polling returns to 5s and message-window fetching stops.
 
 ### D06. Background discovery and STOP

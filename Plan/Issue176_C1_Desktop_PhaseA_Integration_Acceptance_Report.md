@@ -111,3 +111,17 @@ L01 has not been authorized or executed. After all code blockers pass, the maxim
 `Owners: Construction 2 | Acceptance 1 | Harness 0 | Spec 0 | Environment 0`
 
 `Findings: F-C1-01 residual; F-C1-02 PASS; F-C1-03 PASS | Consecutive FAIL Count: 2`
+
+---
+
+## 7. User re-baseline — Amendment A3
+
+Alicia 于 2026-12-27 明确裁定时间线终态：系统保持当前正在显示的 canonical 消息窗口；后台对账只是候选最新账本，不追究具体业务操作。只有在请求期间 messages Query 未发生改写、扩展、失效或其他读取更新，且没有本地流式 owner、阅读位置仍允许时才可落地。否则丢弃候选响应、保留一笔债务并在稳定后重读。
+
+因此，R2 以“枚举所有 local operation”为目标的过宽要求被正式撤销，F-C1-01 的修复判据改为一个共享的 messages Query revision barrier + 流式 owner + 阅读位置。思考档位保存、单纯控制操作和未派发录音上传不会改变消息窗口，不应单独阻断对账。
+
+此裁定已写入 Acceptance Spec Amendment A3，并构成显式 user re-baseline；consecutive FAIL count 重置。后续只检查通用 revision 机制及其可见终态，不要求 per-entry flags。
+
+`Cycle: A3 | Checkpoint: C1-final-rebaseline | Baseline: c5081c0 + uncommitted repair paused | Verdict: RE-BASELINED`
+
+`Findings: F-C1-01 reframed by A3; F-C1-02 PASS; F-C1-03 PASS | Consecutive FAIL Count: 0`
