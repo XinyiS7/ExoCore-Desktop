@@ -1,0 +1,91 @@
+# Issue #176 C1 — Desktop Phase A 接入独立验收报告
+
+- **Mode**：Independent Acceptance `verify`
+- **Construction baseline**：`09e36bce5439f19a7b58f342f156f9f41fc79abd`
+- **Frozen Plan baseline**：`aea7761`；Plan blob `26d96a3b09c9ef8b6659b6e755f7f1efbfc1fec7`
+- **Authorized Acceptance amendment**：`f242848`（A2 additive wire compatibility）
+- **Cycle**：R1
+- **Verdict**：`FAIL`
+- **DEPLOY_STEP**：none；禁止合并、部署或写入线上 `dist`
+
+## 1. Scope and independent evidence
+
+本轮针对 `aea7761..09e36bc` 的实际 diff 选择回归范围。24 个生产文件同时触及 `ConversationPage`、`ChatComposer`、Runtime、Query、时间线与录音附件，并删除旧语音恢复设施；52 个测试文件被施工修改，因此仅复跑 Builder 的 600 条聚焦用例不足以排除未修改消费者的回归。Acceptance 独立执行一次完整 `exo-app` resident suite，不与 Builder 的聚焦范围重复。
+
+| Evidence | Result |
+|---|---|
+| `pnpm --filter exo-app test:run` | PASS — 162 files / 2170 tests |
+| typecheck | PASS |
+| lint | PASS |
+| isolated Vite/PWA build | PASS — `scratch/issue176_c1/acceptance-build` |
+| `git diff --check aea7761..09e36bc` | PASS |
+| G09 staged parallel-path retirement | PASS — zero hits |
+| G17 audio recovery retirement | PASS — zero hits |
+| frozen Plan integrity | PASS |
+| Acceptance spec firewall | PASS — only authorized `f242848`; unchanged afterward |
+| scope firewall | PASS — no backend, V3, Phase B/C2, secret, tracked build output or deployment diff |
+
+Working tree contains pre-existing/uncommitted `D .agents/skills/commit/SKILL.md` and `scratch/`; neither is in the committed construction diff.
+
+## 2. Passing gates to preserve
+
+- D01 detail/list normalization, additive non-gating compatibility and unreadable fail-closed behavior.
+- D02 canonical queued/admitted single-bubble rendering and non-duplicated historical `<staged>` caption.
+- D03 six-level send/rewrite matrix.
+- D04 staged/rejected wire validation and compose-truth preservation.
+- D06 background discovery, local/background STOP distinction and route-scoped STOP ownership.
+- D07 failed Timer ordering, per-row dismissal, 204/404/500/network behavior and read-error preservation, except F-C1-02 cross-feature interaction.
+- D08 recording-as-ordinary-attachment ownership, upload/retry/route behavior, except F-C1-02 confirmation cancellation.
+- D09 partial detail-cache writes preserve read trust, except F-C1-02.
+- S01 old staged bubble and audio recovery infrastructure retired; required historical parser, staged animation counter, upload error, dispatch settings and stale target behavior retained.
+
+## 3. Blocking findings
+
+### F-C1-01 — P1 / new — timeline fetch lacks “operation began” ownership
+
+**Violated invariant**：D05 / I-06 — a local operation beginning during a window fetch makes that result ineligible; no live/canonical overlap may be applied.
+
+**Observed evidence**：`useTimelineSync.ts` checks only current `isOperationPending()` and bottom position when the fetch resolves. It records no local-operation epoch and does not invalidate the attempt when an operation begins. `localPending` includes controls, but the live guard callback covers only Runtime phase.
+
+**Real path**：a convergence window GET starts; a local send begins and finishes before that old GET resolves; current pending state is false again, so the pre-send page can overwrite the newer canonical window. A control/recording submission pending at resolution is also not fully represented by the Runtime-only callback.
+
+**Required outcome**：a result applies only if no local operation began after that request started, no operation is currently pending, the reader is still eligible, and the request remains the current debt owner. An ineligible result retains/recreates debt and converges later.
+
+**Verification targets**：
+1. send begins and finishes while the window GET is pending; old page never applies and a later fresh page converges;
+2. control/recording-owned operation is pending when the page arrives; result is not applied;
+3. existing away-from-bottom and retry behavior remains unchanged.
+
+### F-C1-02 — P1 / new — Timer dismissal can make a cancelled recording confirmation accept stale `open`
+
+**Violated invariant**：D08/D09 / I-10 — only a successful current confirmation read may authorize the recording chat POST.
+
+**Observed evidence**：recording confirmation calls `conversationQuery.refetch({ cancelRefetch: true })`. A simultaneous successful failed-Timer dismissal calls `cancelQueries()` on the same detail key. TanStack cancellation with revert restores the pre-confirm cached data and can resolve the confirmation call with that old `open` state rather than a new read.
+
+**Real path**：last detail is `open`; recording upload succeeds and confirmation GET starts; user closes a failed Timer while that GET is pending; DELETE 204/404 cancels the GET; confirmation accepts reverted cached `open` and sends the chat POST without observing current server truth. Backend rejection limits damage but does not satisfy the zero-POST confirmation contract.
+
+**Required outcome**：a cancelled/reverted/stale confirmation is `closed` or `stale`, never `open`; text and uploaded recording remain available without re-upload. Timer dismissal remains usable during local operations and retains its D07 behavior.
+
+**Verification targets**：Timer DELETE 204 and 404 during pending recording confirmation produce zero chat POST; a later successful current read permits one send using the existing uploaded attachment.
+
+### F-C1-03 — P1 documentation / acceptance-miss — `ReactSheet.md` contradicts the v1 seven-key contract
+
+**Violated gate**：C1-G10 / C6 documentation closure.
+
+**Observed evidence**：`ReactSheet.md:60` still states `inline_state: { pins: InlinePin[] }` and “每轮回复结束后重新读取 detail”, while the adjacent #176 section correctly states mandatory seven-key `inline_state` and continuous 2s/5s polling.
+
+**Required outcome**：remove or update the obsolete pins-only/turn-end-read statement so the Desktop authority document has one coherent Phase A/C1 contract. Do not copy Phase B/v2 content or unrelated backend/Desktop drift.
+
+## 4. Deferred live gate
+
+L01 has not been authorized or executed. After all code blockers pass, the maximum verdict before that observation is `PASS / LIVE-SMOKE-PENDING`. The smoke requires Alicia present or explicit authorization and a disposable conversation; no live service or personal-data mutation is permitted during repair.
+
+## 5. Ledger
+
+`Cycle: R1 | Checkpoint: C1-final | Baseline: 09e36bc | Verdict: FAIL`
+
+`Owners: Construction 2 | Acceptance 1 | Harness 0 | Spec 0 | Environment 0`
+
+`Findings: F-C1-01, F-C1-02, F-C1-03 | Consecutive FAIL Count: 1`
+
+验收：Solaire（gpt-5.6-sol）— 2026-12-27
