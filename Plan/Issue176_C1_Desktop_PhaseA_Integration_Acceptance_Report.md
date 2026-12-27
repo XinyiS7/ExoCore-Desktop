@@ -1,11 +1,11 @@
 # Issue #176 C1 — Desktop Phase A 接入独立验收报告
 
 - **Mode**：Independent Acceptance `verify`
-- **Construction baseline**：`09e36bce5439f19a7b58f342f156f9f41fc79abd`
+- **Construction baseline**：`ea3b6e9`（A3 final repair）
 - **Frozen Plan baseline**：`aea7761`；Plan blob `26d96a3b09c9ef8b6659b6e755f7f1efbfc1fec7`
 - **Authorized Acceptance amendment**：`f242848`（A2 additive wire compatibility）
-- **Cycle**：R1
-- **Verdict**：`FAIL`
+- **Cycle**：R3 / Amendment A3 recheck
+- **Verdict**：`PASS / LIVE-SMOKE-PENDING`
 - **DEPLOY_STEP**：none；禁止合并、部署或写入线上 `dist`
 
 ## 1. Scope and independent evidence
@@ -125,3 +125,31 @@ Alicia 于 2026-12-27 明确裁定时间线终态：系统保持当前正在显�
 `Cycle: A3 | Checkpoint: C1-final-rebaseline | Baseline: c5081c0 + uncommitted repair paused | Verdict: RE-BASELINED`
 
 `Findings: F-C1-01 reframed by A3; F-C1-02 PASS; F-C1-03 PASS | Consecutive FAIL Count: 0`
+
+---
+
+## 8. Recheck R3 — Amendment A3 implementation `ea3b6e9`
+
+- **Verdict**：`PASS / LIVE-SMOKE-PENDING`
+- **A3 shared revision barrier**：PASS。`trackHistory()` 使用 exact messages Query 实例、`dataUpdateCount`、`isInvalidated` 与 `fetchStatus` 判断候选窗口资格；没有按 assistant edit、附件删除、Message Jump 等入口增加业务标志或第二套状态。
+- **Single candidate writer**：PASS。到达通知只登记 `oweSync()`；`useTimelineSync` 统一负责低优先候选读取、revision/Runtime owner/阅读位置校验、静默丢弃和单债务重试。本页 Runtime 的 canonical reconcile 仍保持权威写入者。
+- **A3 narrowing**：PASS。控制保存和未派发录音上传不再单独阻断候选窗口；Runtime/live owner 继续阻断 Query 外覆盖。
+- **F-C1-02 / F-C1-03**：保持 PASS。
+
+独立聚焦证据：203/203 tests；typecheck、lint、G09/G17、diff-check 通过。生产改动后再次执行隔离 Vite/PWA build，输出至 `scratch/issue176_c1/final-build-a3`，正式 `packages/app/dist` 未变化。R1 已执行一次全量 162 files / 2170 tests；A3 只触及 timeline candidate seam，按独立验收协议未重复全量。
+
+### Accepted limitation / out-of-scope issue
+
+普通 messages Query 的较早 refetch 仍可能在 assistant PATCH 成功后覆盖本地编辑显示。该问题早于 A3，且不经过低优先 candidate writer，因此不阻断本次修订；已单独登记 `XinyiS7/ExoCore#187`，要求后续统一 mutation/query ownership。服务端编辑结果不受影响。
+
+### Remaining live gate
+
+L01 尚未获得 Alicia 的实机授权。代码、静态、测试与隔离 build 门禁均已通过；在 L01 完成前保持 `PASS / LIVE-SMOKE-PENDING`，不得宣称 Desktop C1 完全部署验收。
+
+`DEPLOY_STEP: none`（无数据库迁移；未合并、未生成或覆盖线上构建）
+
+`Cycle: R3 | Checkpoint: C1-final-A3 | Baseline: ea3b6e9 | Verdict: PASS / LIVE-SMOKE-PENDING`
+
+`Owners: Construction 2 | Acceptance 1 | Harness 0 | Spec 0 | Environment 0`
+
+`Findings: F-C1-01 PASS under A3; F-C1-02 PASS; F-C1-03 PASS | Consecutive FAIL Count: 0`
