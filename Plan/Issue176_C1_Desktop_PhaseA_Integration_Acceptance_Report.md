@@ -4,9 +4,9 @@
 - **Construction baseline**：`ea3b6e9`（A3 final repair）
 - **Frozen Plan baseline**：`aea7761`；Plan blob `26d96a3b09c9ef8b6659b6e755f7f1efbfc1fec7`
 - **Authorized Acceptance amendment**：`f242848`（A2 additive wire compatibility）
-- **Cycle**：R3 / Amendment A3 recheck
-- **Verdict**：`PASS / LIVE-SMOKE-PENDING`
-- **DEPLOY_STEP**：none；禁止合并、部署或写入线上 `dist`
+- **Cycle**：L01 deployed live smoke
+- **Verdict**：`PASS / DEPLOYED`
+- **DEPLOY_STEP**：completed — Desktop main `10ebc6b`; V4 `/app/` production build live; no database migration
 
 ## 1. Scope and independent evidence
 
@@ -153,3 +153,28 @@ L01 尚未获得 Alicia 的实机授权。代码、静态、测试与隔离 buil
 `Owners: Construction 2 | Acceptance 1 | Harness 0 | Spec 0 | Environment 0`
 
 `Findings: F-C1-01 PASS under A3; F-C1-02 PASS; F-C1-03 PASS | Consecutive FAIL Count: 0`
+
+---
+
+## 9. Deployment and authorized live smoke
+
+- **Merged/pushed Desktop main**：`10ebc6b605a0973f28e23361c776d39804658bc6`
+- **Production build**：`pnpm --filter exo-app build` PASS；live bind-mounted `packages/app/dist` 已更新；nginx `/app/` 200，index/SW no-store；nginx 与后端均未重启。
+- **Rollback asset**：`scratch/issue176_c1/deploy-backup-pre-C1`，169 files；pre-build manifest SHA256 `bccda17eb70305daf75c38073adb12d859efe6900f537cbdb5676e7226b8fa37`。
+
+Alicia 实机确认：
+
+1. Block 期间 canonical 暂存气泡显示正确；
+2. 解禁后原消息正常发送并收敛，无 staged 第二消息源；
+3. 后台回复 STOP 成功，partial 正常入库并结束运行态；
+4. 真实库当前没有可丢弃的 failed Timer，不人为制造失败数据；D07 使用 204/404/500、迟到详情与重挂载 resident integration evidence。
+
+STOP 后观察到“canonical 回复入库后 live/runtime overlay 仍显示，滚动回底部出现两个最新回复；F5 后消失”。Alicia 明确确认这是 C1 上线前已存在的 V4 老问题；隐私安全的只读 DB 检查未发现相同 assistant Message 双写，故不归因于 Phase A canonical queue/timer/STOP 实现。该 P2 UI 缺陷已独立登记 `XinyiS7/ExoCore#188`，不阻断 C1；期望后续按 turn/message identity 完成 overlay→canonical 交接，不得按正文去重。
+
+`DEPLOY_STEP: completed — Desktop main 10ebc6b; V4 /app build live; no database migration`
+
+`Cycle: L01 | Checkpoint: C1-live | Baseline: 10ebc6b | Verdict: PASS / DEPLOYED`
+
+`Owners: Construction 2 | Acceptance 1 | Harness 0 | Spec 0 | Environment 0`
+
+验收完成：Solaire（gpt-5.6-sol）— 2026-12-27
