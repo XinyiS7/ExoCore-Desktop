@@ -60,10 +60,40 @@
 - `GET /api/agents/conversations/<pk>/` additive 返回 `inline_state: { pins: InlinePin[] }`（列表端点不返回）。`InlinePin = { id: number; content: string; author: "user" | "assistant"; color: "butter" | "mint" | "blush" | "sky" | "lavender" | "crimson"; created_at: string /* ISO-8601 */ }`，按创建顺序；只含未取消的便签。前端把它渲染为独立于消息流、常驻可见的纸质便利贴区，每轮回复结束后重新读取 detail 以更新。
 - 便签由消息正文中的有效 `<pin>…</pin>` 创建、由 `<unpin id=N>` 取消（user 与 assistant 均可）；消息正文原样保留标签，前端不再把 pin/unpin 渲染为卡片。
 
-**行内标签状态（#130 CP4）**
-- 同一 `inline_state` additive 增加 `block: { unblock_at: string /* ISO-8601 */ } | null` 与 `staged: StagedMessage[]`。`block` 只在禁言生效中（`unblock_at` 未到）时非空；`StagedMessage = { id: number; content: string; clicked_at: string /* ISO-8601 */ }`，只含尚未进入消息记录的暂存消息，按发送顺序。
-- 暂存没有失败状态：解禁后每条都会进入消息记录（回合失败也一样），随即从 `staged` 消失。
-- 前端把暂存气泡排在消息流末尾，composer 上方只显示禁言倒计时。`block` 非空或 `staged` 非空时 composer 只能发文字：附件、录音、发送/重试已有录音、带藏品与编辑/重新生成均禁用，已有的录音与附件保留到解锁后再发。期间 detail 每 2s 重新读取一次；有暂存行消失时重新读取最新消息窗口。
+**行内标签状态（#176，Phase A / Desktop C1；wire 权威：后端仓 `Plan/spec/InlineTags_CrossRepo_Contract.md` 的 v1 部分）**
+- detail 的 `inline_state` 恒有 7 个键；旧键 `staged` 已移除：
+
+```ts
+type InlineState = {
+  block: { unblock_at: string /* ISO-8601 */ } | null;   // 仅禁言生效中非空
+  pending_queue_count: number;                            // 本会话 delivery_state="queued" 的消息数
+  backend_turn_running: boolean;                          // 有任何生成在跑（前台、解禁回复、timer、热重载遗留的 Runtime turn）
+  runtime_recovery_pending: boolean;                      // 上一轮 Runtime 结果不明；与上一项互斥
+  pins: InlinePin[];
+  timers: { id: number; title: string; fire_at: string; created_at: string }[];   // 仅 pending，按 fire_at
+  failed_timers: { id: number; title: string; fire_at: string; failed_at: string; failure_code: string }[]; // 未关闭的失败定时
+};
+```
+
+- `backend_turn_running` 为 true 时禁止发送。`runtime_recovery_pending` 为 true 且没有 block、没有排队时，普通发送保持可用，它就是恢复入口。
+- 发送门禁：从上到下取第一条符合的（契约 §7.1）。
+
+| 优先级 | 条件 | 发送区 | STOP |
+|---|---|---|---|
+| 1 | `backend_turn_running` | 全部禁止 | 可用；404 不算故障，重新读取 detail |
+| 2 | `runtime_recovery_pending` 且 `block` 非空 | 全部禁止，提示恢复待处理 | 无 |
+| 3 | `block` 为空且 `pending_queue_count > 0` | 全部禁止，等待排队消息放行 | 无 |
+| 4 | `runtime_recovery_pending`（无 `block`、无排队） | 可普通发送；编辑 / 重新生成禁止 | 无 |
+| 5 | `block` 非空 | 只能发纯文字，进入排队；附件、录音、藏品、编辑 / 重新生成禁止 | 无 |
+| 6 | 以上都不符合 | 全部可用 | 无 |
+
+- `inline_state` 缺失、关键字段残缺或 detail 读取失败时，前端一律禁止发送，直到成功读到完整的 detail；只返回部分字段的接口不能解除。
+- `failed_timers` 的显示与关闭不受发送门禁影响。
+- 会话页可见时持续重新读取 detail：后台回复中、禁言中、有排队消息或读取失败时每 2s 一次，其余每 5s 一次。
+
+**DELETE /api/agents/conversations/<pk>/timers/<timer_id>/** — 关闭一条失败定时的提示（#176）
+- `204 No Content`：之后不再出现在 `inline_state.failed_timers`。
+- `404`：`{"code": "not_found", "error": "失败的定时不存在或已关闭"}`（不属于该会话、不是 failed 或已关闭）。
 
 **DELETE /api/agents/conversations/<pk>/pins/<pin_id>/** — 便利贴 × 关闭
 - `204 No Content`：软删除（之后不再出现在 `inline_state.pins` 与模型侧注入中）。
@@ -173,7 +203,7 @@
 
 **POST /api/agents/chat/<session_id>/** — SSE 流式响应
 
-`galatea_mcp` 已移除：后端不再识别该字段，收到也直接忽略（不写入 `last_send_options`、不传入 chat pipeline）；主会话从不拼入 MCP declarations。所有二级工具统一放入中继型抽屉：前台 `live_chat`（G045 与 standard 一致）与后台面（Wakeup / go_to / 群聊广播，#154，`tool_activate` 已删除）均只暴露恒定 `use_drawer` 中继器，并在 `<ExoCore>`（或后台初始背景）中列出当前 preset 已授权且 credential-ready 的 Drawer/短工具名（G045 另合并 `integrations` 抽屉，且额外保有一条 CLI 路径，严禁能力倒挂）；模型先 `describe` 获取 schema，再 `call`。前端不应再发送该字段。
+`galatea_mcp` 已移除：后端不再识别该字段，收到也直接忽略（不保存、不传入 chat pipeline）；主会话从不拼入 MCP declarations。所有二级工具统一放入中继型抽屉：前台 `live_chat`（G045 与 standard 一致）与后台面（Wakeup / go_to / 群聊广播，#154，`tool_activate` 已删除）均只暴露恒定 `use_drawer` 中继器，并在 `<ExoCore>`（或后台初始背景）中列出当前 preset 已授权且 credential-ready 的 Drawer/短工具名（G045 另合并 `integrations` 抽屉，且额外保有一条 CLI 路径，严禁能力倒挂）；模型先 `describe` 获取 schema，再 `call`。前端不应再发送该字段。
 
 event types: `delta` / `tool_call` / `tool_result` / `error` / `done`
 
@@ -197,34 +227,31 @@ Content-Type: application/json
 {"code": "runtime_attachment_type_unsupported", "message": "..."}
 ```
 
-稳定 code 包括 `runtime_attachments_unsupported`、`runtime_session_type_unsupported`、`runtime_retry_target_invalid`、`runtime_target_invalid`、`runtime_config_error`、`runtime_attachment_{invalid_request,not_found,wrong_conversation,type_unsupported,capability_unavailable,unreadable,too_large}`、目标解析器返回的稳定 code，以及 `audio_model_unsupported`、`audio_mime_unsupported`、`attachment_not_found`。同步拒绝不创建 Message、附件、运行状态、SSE/async buffer 或生成线程，并在响应前释放 generation reserve；会话 `thinking_level` 偏好可能已更新。客户端应把这些 4xx 视为安全拒绝并保留 composer 输入。
+稳定 code 包括 `runtime_attachments_unsupported`、`runtime_session_type_unsupported`、`runtime_retry_target_invalid`、`runtime_target_invalid`、`runtime_config_error`、`runtime_attachment_{invalid_request,not_found,wrong_conversation,type_unsupported,capability_unavailable,unreadable,too_large}`、目标解析器返回的稳定 code，以及 `audio_model_unsupported`、`audio_mime_unsupported`、`attachment_not_found`。同步拒绝不创建 Message、附件、运行状态、SSE/async buffer 或生成线程，并在响应前释放 generation reserve，也不改动会话保存的任何发送配置（#176）。客户端应把这些 4xx 视为安全拒绝并保留 composer 输入。
 
-**暂存（#130 CP4，REQ §3.2 / D-A / D-E）**：会话处于 `<block>` 禁言期，或后端自动回合（timer 触发 / 暂存 flush）正在运行时，任何用户请求都不启动回合。ordinary send 改为写入暂存区：
+**发送门禁与禁言期排队（#176，契约 §4）**：SSE 与 `?mode=async` 一致，都在回合开始前以 JSON 返回；以下每一行都不写会话配置。客户端只按 `code` / `status` 分支，不匹配 `error` 文案。
 
-```http
-200 OK
-Content-Type: application/json
+| 场景 | 响应 |
+|---|---|
+| 会话有生成在跑 | `409 {"code": "conversation_turn_in_progress", "error"}` |
+| 禁言已结束、排队消息尚未放行 | `409 {"code": "deferred_queue_flushing", "error"}`，同时唤醒放行 |
+| 禁言中，且上一轮 Runtime 结果不明 | `409 {"code": "runtime_recovery_required", "error"}` |
+| 禁言中带附件、录音或藏品 | `400 {"code": "blocked_no_attachments", "error"}` |
+| 禁言中 edit / regenerate | `400 {"code": "blocked_edit_unavailable", "error"}` |
+| 禁言中的纯文本 | `200 {"status": "staged", "message_id": 123, "unblock_at": "2026-12-26T16:00:00+00:00"}` |
 
-{"status": "staged", "unblock_at": "2026-11-13T16:00:00+00:00"}
-```
+`200 staged` 的消息已是时间线中的一条 user 消息（`delivery_state="queued"`）。禁言到期或 `<block=0s>` 后，后端一次放行全部排队消息，并用一轮后台回复统一回答；回复失败不会重发。上一轮 Runtime 结果不明时只放行、不自动回复，由下一次普通发送恢复。
 
-`unblock_at` 只在禁言时出现；后端回合期间的暂存没有该字段。SSE 与 `?mode=async` 两种 transport 都返回这个 JSON（不是事件流 / async acknowledgement），客户端应视为已受理：清空草稿、不进入运行态、重新读取会话 detail。暂存消息对模型不可见；禁言到期（或 `<block=0s>`）/ 后端回合结束后，后端把每条暂存按发送顺序写成一行 user 消息，再沿用上次请求状态自动触发一次回复；回合失败时这些消息仍留在记录中。Runtime（AGY 等）路径把整批合并为一条 user 消息发送，旧记录也有这种合并行，所以客户端要能渲染含多个标签的消息。格式（`at` 为点击发送的本地时间 `HH:MM`；标签不成对，正文到下一个 `<staged>` 或消息末尾为止，两条之间空一行）：
+模型看到放行消息时，前面带一行 `<staged at="HH:MM">`（本地发送时间）；它只在出站时派生，不写入 `content`。旧记录的正文可能已内嵌该标签（一条里可有多个），客户端仍要能渲染。
 
-```
-<staged at="01:57">
-第一条原文
-
-<staged at="02:03">
-第二条原文
-```
-
-该标签只由后端写入，正文入库时保留。
-
-暂存期间请求带上传文件、`pending_attachments` 或 `collection_items` 时（含 edit），返回 `400 {"code": "blocked_no_attachments", "error": "暂存期间只能发送文字，附件、录音与藏品无法发送"}`。纯文本的 edit / regenerate（带 `edit_message_id`）返回 `400 {"code": "blocked_edit_unavailable", "error": "禁言或后台回复期间无法编辑或重新生成消息"}`。两者都不预留回合、不写偏好、不写暂存，客户端保留输入。
+**发送配置的缺省与校验（#176，契约 §4.3）**：`thinking_level` / `api_key_alias` / `session_type` / `cache_enabled` / `memory_injection_enabled` 不传即沿用会话上次被接纳的值；显式非法值 `400 {"code": "invalid_<字段名>", "error"}`。`thinking_level` 传 `null` / `""` 等于 `"off"`；`api_key_alias` 传 `null` / `""` 为清除；其余三项不接受 `null` / `""`。新值只随普通发送的 user 消息同事务保存。
 
 **GET /api/agents/chat/<session_id>/status/** — `{status: "running" | "completed" | "error"}`
 
 **POST /api/agents/chat/<session_id>/stop/** — 中断流
+- 不带 `message_id`：停止该会话当前的 SSE 流或后台回合（解禁回复、timer）。命中 `200 {"status": "stop_requested"}`；没有本地可停的流 `404 {"error": "no active generation found for this session"}`。`backend_turn_running` 为 true 时仍可能 404（如热重载遗留的 Runtime turn），客户端应刷新 `inline_state`，不当作故障。
+- 带 `?message_id=<token>`：只停该 async token，不回落到会话级。
+- 停止只中止回复：半截回复照常保留，已获准的消息与已触发的定时都不回退。
 
 ### 1.3.1 assistant_trace — 助手运行轨迹（P1D，additive）
 
@@ -518,6 +545,14 @@ JSON mount（`POST` 携带 `{"storage_path": ..., "display_name": ...}`）的**�
 - 移除后：输入附件列表 GET 不再返回该行；内容端点 404；任何端点 / 引擎不再读取其字节；不可恢复。
 - 消息读模型：canonical `attachments[]` 与 legacy `attachments_meta[]` 中该附件仍按原位置出现，带 `removed: true`，`content_url` 为 `null`（`attachments_meta` 的 `file_uri` 亦为 `null`，canonical `provenance_id` 为 `null`）；未移除行 `removed: false`。前端渲染「类型 + 文件名 + 已移除」提示，无打开 / 播放 / 下载入口。
 - 模型侧：后续请求在原消息正文后看到 `<type> <name> removed` 文本标记，不再收到附件内容。
+
+### 1.5.0a delivery_state — 消息送达状态（#176，additive）
+
+`MessageSerializer` 每条消息只读返回 `delivery_state: "" | "queued" | "admitted"`：
+
+- `""`：普通消息、全部非 user 消息与历史消息。
+- `"queued"`：禁言期内发出、已在时间线中、模型尚不可见的 user 消息。
+- `"admitted"`：曾经排队、解禁后进入历史的 user 消息；单向，不会退回 `"queued"`。
 
 ### 1.5.0 inline_rolls[] — assistant 骰点结果（#130 CP2）
 
