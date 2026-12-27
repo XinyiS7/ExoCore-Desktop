@@ -89,3 +89,25 @@ L01 has not been authorized or executed. After all code blockers pass, the maxim
 `Findings: F-C1-01, F-C1-02, F-C1-03 | Consecutive FAIL Count: 1`
 
 验收：Solaire（gpt-5.6-sol）— 2026-12-27
+
+---
+
+## 6. Recheck R2 — `9929baf`
+
+- **Verdict**：`FAIL`
+- **F-C1-02**：PASS。`dataUpdateCount` 能区分成功全量详情读取与 Timer DELETE 引发的 cancel/revert；204/404 均零 chat POST，附件不重传。
+- **F-C1-03**：PASS。Desktop `ReactSheet.md` 已删除 pins-only 与“每轮结束读取”矛盾表述，未引入 v2 内容。
+- **F-C1-01**：`residual`。Runtime、控制保存与录音提交已经进入 timeline ownership barrier，但仍有三条真实消息缓存写路径未参与：
+  1. assistant 正文 PATCH 成功后局部改写 `queryKeys.messages`；
+  2. user attachment DELETE 成功后 invalidates `queryKeys.messages`；
+  3. message jump 完成后向 `queryKeys.messages` 追加页。
+
+三者都可能在旧 convergence window GET 发出后开始并结束；旧 GET 随后通过当前空闲/回到底部检查并以 `pages:[page]` 覆盖较新的编辑、附件刷新或 jump 页。此项仍违反 D05 的“任何本地消息操作开始后，旧结果失去资格”。
+
+独立聚焦证据：233/233 tests、typecheck、lint、isolated build、G09/G17、diff-check 均通过；绿色套件未覆盖上述三个兄弟入口。
+
+`Cycle: R2 | Checkpoint: C1-final-recheck | Baseline: 9929baf | Verdict: FAIL`
+
+`Owners: Construction 2 | Acceptance 1 | Harness 0 | Spec 0 | Environment 0`
+
+`Findings: F-C1-01 residual; F-C1-02 PASS; F-C1-03 PASS | Consecutive FAIL Count: 2`
