@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { notifyManager, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link, Route, Routes } from 'react-router-dom';
 import { ConversationPage } from '../features/chat/ConversationPage';
 import { MessageTimeline, type MessageTimelineProps } from '../features/chat/MessageTimeline';
@@ -225,7 +225,7 @@ const OTHER = 61;
 /** Two conversations on one router: `ID` from `startBackend`, and a quiet `OTHER`. */
 function renderWithOther(
   initial: Parameters<typeof startBackend>[0] = {},
-  other: { state?: Record<string, unknown>; stop?: () => Response } = {},
+  other: { state?: Record<string, unknown>; stop?: () => Response | Promise<Response> } = {},
 ) {
   const otherWindow = vi.fn(() =>
     jsonResponse({
@@ -1176,7 +1176,7 @@ describe('stopping a background turn', () => {
 
   /** Both conversations run in the background; B answers its STOP with 200. */
   const openBoth = async () => {
-    const otherStop = vi.fn(stopAnswer('stop_requested'));
+    const otherStop = vi.fn<() => Response | Promise<Response>>(stopAnswer('stop_requested'));
     const page = renderWithOther(
       { state: { backend_turn_running: true } },
       { state: { backend_turn_running: true }, stop: otherStop },
@@ -1227,6 +1227,42 @@ describe('stopping a background turn', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(stop()).toBeEnabled();
     expect(backend.stops()).toHaveLength(1);
+  });
+
+  it.each([
+    ['200', stopAnswer('stop_requested')],
+    ['500', () => jsonResponse({ error: '后端说明' }, 500)],
+  ])('the %s of an old STOP of A does not free the one B has under way', async (_label, answerOfA) => {
+    const { backend, otherStop } = await openBoth();
+    let answerA: (response: Response) => void = () => {};
+    let answerB: (response: Response) => void = () => {};
+    backend.server.stop = () => new Promise<Response>((resolve) => (answerA = resolve));
+    otherStop.mockImplementation(() => new Promise<Response>((resolve) => (answerB = resolve)));
+    await pressStop(backend);
+    await goTo('B');
+
+    // Hold every query notification back: the button has not caught up, only the guard is left.
+    const held: (() => void)[] = [];
+    notifyManager.setScheduler((notify) => held.push(notify));
+    try {
+      rowButton('停止生成').click();
+      await waitFor(() => expect(otherStop).toHaveBeenCalledTimes(1));
+      await act(async () => answerA(answerOfA()));
+      await wait(50);
+      expect(stop()).toBeEnabled();
+      rowButton('停止生成').click();
+      await wait(50);
+    } finally {
+      notifyManager.setScheduler((notify) => setTimeout(notify, 0)); // the default
+      act(() => held.forEach((notify) => notify()));
+    }
+    expect(otherStop).toHaveBeenCalledTimes(1);
+    expect(stop()).toBeDisabled();
+
+    await act(async () => answerB(stopAnswer('stop_requested')()));
+    await waitFor(() => expect(stop()).toBeEnabled());
+    fireEvent.click(rowButton('停止生成'));
+    await waitFor(() => expect(otherStop).toHaveBeenCalledTimes(2));
   });
 
   it('back in A before the old STOP is answered, a new one can be sent and the old answer stays out', async () => {
