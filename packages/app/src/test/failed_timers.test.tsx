@@ -12,6 +12,7 @@ const ID = 60;
 const DETAIL = `/api/agents/conversations/${ID}/`;
 const CLOSE_FAILED = '关闭失败，请重试';
 const SLOW = 15_000;
+const UNREADABLE = /会话状态(读取失败|数据异常)/;
 
 /** Newest id first, so neither id nor time order could pass for the server's. */
 const TIMERS = [
@@ -256,6 +257,61 @@ describe('failed timers', () => {
     },
     SLOW,
   );
+
+  describe.each([
+    ['502', () => jsonResponse({ error: 'bad gateway' }, 502)],
+    ['a broken contract', () => jsonResponse({ id: ID, name: `conv ${ID}` })],
+  ])('while the state is unreadable (%s)', (_reason, unreadable) => {
+    it.each([
+      ['204', gone],
+      ['404', notFound],
+    ])(
+      'a dismissal answered %s does not reopen sending; only the next good read does',
+      async (_label, answer) => {
+        const { server, calls } = await openPage();
+        const posts = () => calls.filter((c) => c.init?.method === 'POST' && c.url.pathname === `/api/agents/chat/${ID}/`);
+        const textbox = await screen.findByRole('textbox', { name: /消息输入框/ });
+        const send = () => screen.getByRole('button', { name: '发送消息' });
+        fireEvent.change(textbox, { target: { value: '在吗' } });
+        await waitFor(() => expect(send()).toBeEnabled());
+
+        server.detail = unreadable;
+        act(() => {
+          document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+        });
+        await screen.findByText(UNREADABLE);
+        expect(send()).toBeDisabled();
+
+        let land: () => void = () => {};
+        server.detail = () => new Promise<Response>((resolve) => (land = () => resolve(server.detailNow())));
+        server.dismiss[3] = () => {
+          server.drop(3);
+          return answer();
+        };
+        fireEvent.click(closeButton(LOGS));
+        await waitFor(() => expect(titles()).toEqual([FIRE, WATER]));
+        await wait(100);
+        expect(screen.getByText(UNREADABLE)).toBeInTheDocument();
+        expect(send()).toBeDisabled();
+        fireEvent.keyDown(textbox, { key: 'Enter', shiftKey: true });
+        await wait(50);
+        expect(posts()).toHaveLength(0);
+
+        server.state = { backend_turn_running: true };
+        await act(async () => land());
+        await screen.findByText('后台回复进行中，结束后可继续发送');
+        expect(screen.queryByText(UNREADABLE)).toBeNull();
+        expect(screen.queryByRole('button', { name: '发送消息' })).toBeNull(); // STOP took its place
+        expect(titles()).toEqual([FIRE, WATER]);
+
+        server.state = {};
+        server.detail = null;
+        await waitFor(() => expect(send()).toBeEnabled(), { timeout: STAGING_REFRESH_MS * 2 });
+        expect(textbox).toHaveValue('在吗');
+      },
+      SLOW,
+    );
+  });
 
   it('opening the page again shows what was not dismissed', async () => {
     const { page } = await openPage();

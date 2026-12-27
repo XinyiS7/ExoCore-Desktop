@@ -231,17 +231,14 @@ export function useDismissFailedTimerMutation(conversationId: number) {
     onSuccess: async (_answer, timerId) => {
       const queryKey = queryKeys.conversation(conversationId);
       await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData<ConversationDetail>(
-        queryKey,
-        (detail) =>
-          detail && {
-            ...detail,
-            inlineState: {
-              ...detail.inlineState,
-              failedTimers: detail.inlineState.failedTimers.filter((timer) => timer.id !== timerId),
-            },
-          },
-      );
+      // Not `setQueryData`: that counts as a successful read and would clear a
+      // failed one, reopening the send gate on the old state.
+      const query = queryClient.getQueryCache().find<ConversationDetail>({ queryKey });
+      const detail = query?.state.data;
+      if (query && detail) {
+        const failedTimers = detail.inlineState.failedTimers.filter((timer) => timer.id !== timerId);
+        query.setState({ data: { ...detail, inlineState: { ...detail.inlineState, failedTimers } } });
+      }
       void queryClient.invalidateQueries({ queryKey });
     },
   });
