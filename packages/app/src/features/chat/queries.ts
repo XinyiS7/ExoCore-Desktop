@@ -4,6 +4,7 @@
  */
 import {
   type InfiniteData,
+  type QueryClient,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -122,6 +123,21 @@ export function useConversationQuery(id: number, { live = false }: { live?: bool
   });
 }
 
+/**
+ * Show the fields a mutation learned without a whole detail (#176). Not
+ * `setQueryData`: that counts as a successful read and would clear a failed
+ * one, reopening the send gate on the old state.
+ */
+export function patchConversationDetail(
+  queryClient: QueryClient,
+  conversationId: number,
+  patch: (detail: ConversationDetail) => Partial<ConversationDetail>,
+): void {
+  const query = queryClient.getQueryCache().find<ConversationDetail>({ queryKey: queryKeys.conversation(conversationId) });
+  const detail = query?.state.data;
+  if (query && detail) query.setState({ data: { ...detail, ...patch(detail) } });
+}
+
 export function useVisiblePresetsQuery(enabled = true) {
   return useQuery({
     queryKey: queryKeys.presets,
@@ -231,14 +247,12 @@ export function useDismissFailedTimerMutation(conversationId: number) {
     onSuccess: async (_answer, timerId) => {
       const queryKey = queryKeys.conversation(conversationId);
       await queryClient.cancelQueries({ queryKey });
-      // Not `setQueryData`: that counts as a successful read and would clear a
-      // failed one, reopening the send gate on the old state.
-      const query = queryClient.getQueryCache().find<ConversationDetail>({ queryKey });
-      const detail = query?.state.data;
-      if (query && detail) {
-        const failedTimers = detail.inlineState.failedTimers.filter((timer) => timer.id !== timerId);
-        query.setState({ data: { ...detail, inlineState: { ...detail.inlineState, failedTimers } } });
-      }
+      patchConversationDetail(queryClient, conversationId, ({ inlineState }) => ({
+        inlineState: {
+          ...inlineState,
+          failedTimers: inlineState.failedTimers.filter((timer) => timer.id !== timerId),
+        },
+      }));
       void queryClient.invalidateQueries({ queryKey });
     },
   });
@@ -268,10 +282,7 @@ export function useRequestSessionReloadMutation(conversationId: number) {
   return useMutation({
     mutationFn: (reason?: string | null) => requestSessionReload(conversationId, reason),
     onSuccess: ({ reload }) => {
-      queryClient.setQueryData<ConversationDetail | undefined>(
-        queryKeys.conversation(conversationId),
-        (prev) => (prev ? { ...prev, sessionReload: reload } : prev),
-      );
+      patchConversationDetail(queryClient, conversationId, () => ({ sessionReload: reload }));
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.conversation(conversationId) }),
   });
@@ -283,10 +294,7 @@ export function useCancelSessionReloadMutation(conversationId: number) {
   return useMutation({
     mutationFn: () => cancelSessionReload(conversationId),
     onSuccess: () => {
-      queryClient.setQueryData<ConversationDetail | undefined>(
-        queryKeys.conversation(conversationId),
-        (prev) => (prev ? { ...prev, sessionReload: null } : prev),
-      );
+      patchConversationDetail(queryClient, conversationId, () => ({ sessionReload: null }));
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.conversation(conversationId) }),
   });

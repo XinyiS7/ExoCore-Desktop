@@ -20,8 +20,8 @@ import {
 import { getConversation, toAppApiError } from '../api';
 import { patchConversationThinkingLevel } from '../control/api';
 import { isThinkingLevel, type ThinkingLevel } from '../control/types';
-import { queryKeys } from '../queries';
-import type { AgentPresetRow, ConversationDetail, ConversationSummary } from '../types';
+import { patchConversationDetail, queryKeys } from '../queries';
+import type { AgentPresetRow, ConversationSummary } from '../types';
 import type { ConversationDispatchSettings } from '../runtime/types';
 import {
   readCacheEnabled,
@@ -300,10 +300,9 @@ export function useConversationControls(options: {
       patchConversationThinkingLevel(variables.conversationId, variables.level),
     onSuccess: (updated, variables) => {
       if (!isLatestInvocation(variables)) return;
-      queryClient.setQueryData<ConversationDetail>(
-        queryKeys.conversation(variables.conversationId),
-        (current) => current ? { ...current, thinkingLevel: updated.confirmedLevel } : current,
-      );
+      patchConversationDetail(queryClient, variables.conversationId, () => ({
+        thinkingLevel: updated.confirmedLevel,
+      }));
       void queryClient.invalidateQueries({ queryKey: queryKeys.conversations });
       if (ownsCurrentPage(variables)) setThinkingSaveState({ kind: 'idle' });
     },
