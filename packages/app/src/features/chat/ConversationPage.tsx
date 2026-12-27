@@ -23,6 +23,7 @@ import {
 import { MessageTimeline } from './MessageTimeline';
 import { PinBoard } from './inlineTags/PinBoard';
 import { FloatingTimerBoard } from './inlineTags/FloatingTimerBoard';
+import { FailedTimerNotices } from './inlineTags/FailedTimerNotices';
 import { SendGateLine } from './inlineTags/SendGateLine';
 import { resolveSendGate } from './inlineTags/sendGate';
 import { DiceRollOverlay } from './inlineTags/DiceRollOverlay';
@@ -1107,6 +1108,10 @@ export function ConversationPage() {
         <p className="app-itag-block" role="status">
           消息记录同步失败，正在自动重试
         </p>
+      ) : null}
+
+      {conversation !== undefined && !deleted ? (
+        <FailedTimerNotices conversationId={id} timers={conversation.inlineState.failedTimers} />
       ) : null}
 
       {conversation !== undefined && !deleted && !localOwned ? (

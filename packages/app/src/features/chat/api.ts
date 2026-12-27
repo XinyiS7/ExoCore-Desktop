@@ -673,6 +673,15 @@ export async function deleteConversationPin(id: number, pinId: number): Promise<
   await apiFetch(`/api/agents/conversations/${id}/pins/${pinId}/`, { method: 'DELETE' });
 }
 
+/** DELETE /api/agents/conversations/<id>/timers/<timerId>/ — a failed timer ×; 404 = already dismissed (#176). */
+export async function dismissFailedTimer(id: number, timerId: number): Promise<void> {
+  try {
+    await apiFetch(`/api/agents/conversations/${id}/timers/${timerId}/`, { method: 'DELETE' });
+  } catch (cause) {
+    if (toAppApiError(cause).status !== 404) throw cause;
+  }
+}
+
 /** DELETE .../theater-documents/<docId>/ */
 export async function deleteTheaterDocument(id: number, docId: number): Promise<TheaterDocumentsState> {
   return normalizeTheaterDocumentsState(

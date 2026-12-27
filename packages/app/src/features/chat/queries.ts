@@ -15,6 +15,7 @@ import {
   createConversation,
   deleteConversationPin,
   deleteTheaterDocument,
+  dismissFailedTimer,
   editAssistantMessage,
   fetchMessagePage,
   getConversation,
@@ -219,6 +220,30 @@ export function useDeletePinMutation(conversationId: number) {
   return useMutation({
     mutationFn: (pinId: number) => deleteConversationPin(conversationId, pinId),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.conversation(conversationId) }),
+  });
+}
+
+/** Failed timer × (#176): the row goes once the backend has answered, and no older read brings it back. */
+export function useDismissFailedTimerMutation(conversationId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (timerId: number) => dismissFailedTimer(conversationId, timerId),
+    onSuccess: async (_answer, timerId) => {
+      const queryKey = queryKeys.conversation(conversationId);
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<ConversationDetail>(
+        queryKey,
+        (detail) =>
+          detail && {
+            ...detail,
+            inlineState: {
+              ...detail.inlineState,
+              failedTimers: detail.inlineState.failedTimers.filter((timer) => timer.id !== timerId),
+            },
+          },
+      );
+      void queryClient.invalidateQueries({ queryKey });
+    },
   });
 }
 

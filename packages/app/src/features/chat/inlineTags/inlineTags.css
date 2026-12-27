@@ -430,6 +430,54 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Failed timers above the gate line (#176). A night of failures scrolls instead of pushing the composer out. */
+.app-itag-failed-timers {
+  flex-shrink: 0;
+  max-height: 30vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.app-itag-failed-timer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+.app-itag-failed-timer-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.app-itag-failed-timer-close {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.app-itag-failed-timer-close:hover:not(:disabled),
+.app-itag-failed-timer-close:focus-visible {
+  color: var(--v4-accent);
+}
+
+.app-itag-failed-timer-close:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 /* ── Timer hourglass micro-widget ─────────────────────────────────────────── */
 .app-itag-timer {
   gap: 5px;
