@@ -8,8 +8,12 @@ export interface TimelineSyncOptions {
   /** `null` while the state is unavailable: nothing is judged from an old state, debts stay. */
   inlineState: InlineStateView | null;
   rows: readonly MessageView[] | undefined;
+  /** A local operation that reconciles its own turn. */
   localPending: boolean;
-  isOperationPending: () => boolean;
+  /** Any operation of this page, a recording being submitted included. */
+  localOwned: boolean;
+  /** The same as `localOwned`, readable before the next render. */
+  isLocalOwned: () => boolean;
   atBottom: boolean;
 }
 
@@ -26,7 +30,8 @@ export function useTimelineSync({
   inlineState,
   rows,
   localPending,
-  isOperationPending,
+  localOwned,
+  isLocalOwned,
   atBottom,
 }: TimelineSyncOptions): { syncFailed: boolean; oweSync: () => void } {
   const queryClient = useQueryClient();
@@ -39,8 +44,8 @@ export function useTimelineSync({
   const lastAttemptAt = useRef(0);
   const attempt = useRef<symbol | null>(null);
 
-  const guard = useRef({ isOperationPending, atBottom });
-  guard.current = { isOperationPending, atBottom };
+  const guard = useRef({ isLocalOwned, atBottom });
+  guard.current = { isLocalOwned, atBottom };
 
   useEffect(() => {
     lastRunning.current = null;
@@ -52,6 +57,14 @@ export function useTimelineSync({
       attempt.current = null;
     };
   }, [conversationId]);
+
+  // A window asked for before a local operation may miss what it wrote: drop the
+  // read, even if the operation is over by the time it lands, and keep its debt.
+  useEffect(() => {
+    if (!localOwned || attempt.current === null) return;
+    attempt.current = null;
+    owed.current = true;
+  }, [localOwned]);
 
   useEffect(() => {
     // A local operation reconciles its own turn; its running state is not background news.
@@ -66,7 +79,7 @@ export function useTimelineSync({
       setFailedFor(null);
       return;
     }
-    if (!atBottom) return;
+    if (!atBottom || localOwned) return;
 
     const pause = lastAttemptAt.current + STAGING_REFRESH_MS - Date.now();
     if (pause > 0) {
@@ -89,7 +102,7 @@ export function useTimelineSync({
       (page) => {
         if (attempt.current !== token) return;
         // Applying now would double the live overlay or move a reader away.
-        const usable = !guard.current.isOperationPending() && guard.current.atBottom;
+        const usable = !guard.current.isLocalOwned() && guard.current.atBottom;
         if (usable) {
           applyFreshWindow(queryClient, conversationId, page, false);
           setFailedFor(null);
@@ -102,7 +115,7 @@ export function useTimelineSync({
         settle(false);
       },
     );
-  }, [conversationId, inlineState, rows, localPending, atBottom, round, queryClient]);
+  }, [conversationId, inlineState, rows, localPending, localOwned, atBottom, round, queryClient]);
 
   const oweSync = useCallback(() => {
     owed.current = true;

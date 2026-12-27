@@ -56,8 +56,8 @@
 
 **POST /api/agents/conversations/** — name + project (必填) / agent_preset (可选)
 
-**行内标签状态（#130 CP2）**
-- `GET /api/agents/conversations/<pk>/` additive 返回 `inline_state: { pins: InlinePin[] }`（列表端点不返回）。`InlinePin = { id: number; content: string; author: "user" | "assistant"; color: "butter" | "mint" | "blush" | "sky" | "lavender" | "crimson"; created_at: string /* ISO-8601 */ }`，按创建顺序；只含未取消的便签。前端把它渲染为独立于消息流、常驻可见的纸质便利贴区，每轮回复结束后重新读取 detail 以更新。
+**会话便签（#130 CP2）**
+- 便签在 `GET /api/agents/conversations/<pk>/` 的 `inline_state.pins`（`InlinePin[]`；列表端点不返回 `inline_state`，完整结构与重读节奏见下文 #176）。`InlinePin = { id: number; content: string; author: "user" | "assistant"; color: "butter" | "mint" | "blush" | "sky" | "lavender" | "crimson"; created_at: string /* ISO-8601 */ }`，按创建顺序；只含未取消的便签。前端把它渲染为独立于消息流、常驻可见的纸质便利贴区。
 - 便签由消息正文中的有效 `<pin>…</pin>` 创建、由 `<unpin id=N>` 取消（user 与 assistant 均可）；消息正文原样保留标签，前端不再把 pin/unpin 渲染为卡片。
 
 **行内标签状态（#176，Phase A / Desktop C1；wire 权威：后端仓 `Plan/spec/InlineTags_CrossRepo_Contract.md` 的 v1 部分）**

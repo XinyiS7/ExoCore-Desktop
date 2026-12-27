@@ -19,6 +19,7 @@ import {
   fetchFreshWindow,
   applyFreshWindow,
   isG045AgentType,
+  queryKeys,
 } from './queries';
 import { MessageTimeline } from './MessageTimeline';
 import { PinBoard } from './inlineTags/PinBoard';
@@ -387,6 +388,10 @@ export function ConversationPage() {
   });
   const controlsPending = thinkingPending || cacheControl.isOperationPending();
   const localPending = busy || controlsPending;
+  // An operation of this page outranks what the server reports.
+  const localOwned = localPending || recordingLock.pending;
+  const isSiblingPending = () =>
+    isOperationPending() || cacheOperationPendingRef.current || thinkingOperationPendingRef.current;
   // An errored read keeps its old `data`; the old state must not decide anything.
   const inlineState = conversationQuery.isError ? null : (conv?.inlineState ?? null);
   const { syncFailed, oweSync } = useTimelineSync({
@@ -394,13 +399,12 @@ export function ConversationPage() {
     inlineState,
     rows: merged?.rows,
     localPending,
-    isOperationPending,
+    localOwned,
+    isLocalOwned: () => isSiblingPending() || recordingLock.isPending(),
     atBottom: !isAwayFromBottom && !hasActiveMessageJump,
   });
   const gate = resolveSendGate(inlineState);
   const backgroundStop = useBackgroundStop(id, gate.phase, conversationQuery.dataUpdatedAt);
-  // An operation of this page outranks what the server reports.
-  const localOwned = localPending || recordingLock.pending;
   const runLocked = localOwned || gate.phase === 'running';
   /** Every entry that would carry `edit_message_id`. */
   const rewriteLocked = runLocked || !gate.rewrite;
@@ -417,6 +421,8 @@ export function ConversationPage() {
    */
   const confirmRecordingDispatch = async (): Promise<'open' | 'closed' | 'stale'> => {
     const callerEpoch = pageEpochRef.current;
+    const readsSoFar = () => queryClient.getQueryState(queryKeys.conversation(id))?.dataUpdateCount;
+    const readsBefore = readsSoFar();
     const read = await conversationQuery.refetch({ cancelRefetch: true });
     if (
       callerEpoch !== pageEpochRef.current ||
@@ -428,9 +434,9 @@ export function ConversationPage() {
     }
     // Before `data`: a failed read still carries the previous one.
     if (read.isError || read.data === undefined) return 'closed';
-    const siblingPending =
-      isOperationPending() || cacheOperationPendingRef.current || thinkingOperationPendingRef.current;
-    return !siblingPending && resolveSendGate(read.data.inlineState).send === 'all' ? 'open' : 'closed';
+    // A cancelled read (a failed timer dismissed meanwhile) also answers with the previous one.
+    if (readsSoFar() === readsBefore) return 'closed';
+    return !isSiblingPending() && resolveSendGate(read.data.inlineState).send === 'all' ? 'open' : 'closed';
   };
 
   // Modal states

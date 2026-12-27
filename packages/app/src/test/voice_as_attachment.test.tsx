@@ -63,9 +63,12 @@ function startBackend({ managedRuntime = false } = {}) {
     /** Overrides; `null` = the normal answer. */
     detail: null as Answer | null,
     upload: null as Answer | null,
+    window: null as Answer | null,
+    dismiss: null as Answer | null,
     chat: null as ((body: Record<string, unknown>) => Response | Promise<Response>) | null,
     uploads: 0,
     details: 0,
+    windows: 0,
     posts: [] as Record<string, unknown>[],
   });
   const servers: Record<number, ReturnType<typeof conversationOf>> = { [A]: conversationOf(A), [B]: conversationOf(B) };
@@ -119,7 +122,18 @@ function startBackend({ managedRuntime = false } = {}) {
     {
       test: /^\/api\/agents\/chat\/\d+\/$/,
       method: 'GET',
-      handler: (url) => jsonResponse({ messages: of(url).rows, total_count: of(url).rows.length, has_more: false }),
+      handler: (url) => {
+        of(url).windows += 1;
+        return (
+          of(url).window?.() ??
+          jsonResponse({ messages: of(url).rows, total_count: of(url).rows.length, has_more: false })
+        );
+      },
+    },
+    {
+      test: /^\/api\/agents\/conversations\/\d+\/timers\/\d+\/$/,
+      method: 'DELETE',
+      handler: (url) => of(url).dismiss?.() ?? jsonResponse({ error: 'x' }, 500),
     },
     {
       test: /^\/api\/agents\/chat\/\d+\/$/,
@@ -466,6 +480,82 @@ describe('the confirming read before dispatch', () => {
     expect(a.posts[1]).toMatchObject({ content: '撞车', pending_attachments: [11] });
     expect(a.uploads).toBe(1);
   });
+});
+
+describe('other work of the page meanwhile', () => {
+  it.each([
+    ['204', () => jsonResponse(null, 204)],
+    ['404', () => jsonResponse(contract.timer_dismiss_responses.not_found.body, 404)],
+  ])('dismissing a failed timer (%s) during the confirming read is no answer to it', async (_label, dismissed) => {
+    const { a } = startBackend();
+    a.state = { failed_timers: contract.inline_state.failed_timers };
+    openPage();
+    await record();
+    type('别乱发');
+    const confirm = held();
+    a.upload = () => {
+      a.detail = confirm.answer;
+      return uploaded([11]);
+    };
+    const before = a.details;
+    pressSend();
+    await waitFor(() => expect(a.details).toBe(before + 1));
+
+    a.dismiss = () => {
+      a.state = {};
+      a.detail = null;
+      return dismissed();
+    };
+    fireEvent.click(screen.getByRole('button', { name: /^关闭失败定时/ }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^关闭失败定时/ })).toBeNull());
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    await wait(100);
+    expect(a.posts).toEqual([]);
+    expect(textbox()).toHaveValue('别乱发');
+    expect(voiceChip()).not.toBeNull();
+
+    pressSend();
+    await waitFor(() => expect(a.posts).toHaveLength(1));
+    await wait(50);
+    expect(a.posts).toHaveLength(1);
+    expect(a.posts[0]).toMatchObject({ content: '别乱发', pending_attachments: [11] });
+    expect(a.uploads).toBe(1);
+  });
+
+  it(
+    'a timeline window that lands during the upload is not applied; the debt is paid later',
+    async () => {
+      const { a } = startBackend();
+      const page = openPage();
+      await record();
+      a.state = { backend_turn_running: true };
+      act(() => page.refreshDetail());
+      await screen.findByText('后台回复进行中，结束后可继续发送');
+      const old = held();
+      a.window = old.answer;
+      a.rows = [...a.rows, { id: 601, role: 'assistant', content: '后台写好了', created_at: CREATED_AT, index_in_session: 1 }];
+      a.state = {};
+      const windows = a.windows;
+      act(() => page.refreshDetail());
+      await waitFor(() => expect(a.windows).toBe(windows + 1));
+
+      const upload = held();
+      a.upload = upload.answer;
+      await waitFor(() => expect(clip()).toBeEnabled());
+      pressSend();
+      await waitFor(() => expect(a.uploads).toBe(1));
+      a.window = null;
+      await old.land(jsonResponse({ messages: a.rows, total_count: 2, has_more: false }));
+      await wait(STAGING_REFRESH_MS * 1.2); // past the retry pause: no new read either
+      expect(screen.queryByText('后台写好了')).toBeNull();
+      expect(a.windows).toBe(windows + 1);
+
+      await upload.land(rejectedUpload('audio_too_large'));
+      expect(await screen.findByText('后台写好了', {}, { timeout: STAGING_REFRESH_MS * 2 })).toBeInTheDocument();
+      expect(a.posts).toEqual([]);
+    },
+    SLOW,
+  );
 });
 
 describe('after the turn was accepted', () => {

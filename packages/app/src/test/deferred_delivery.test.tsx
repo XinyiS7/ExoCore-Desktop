@@ -628,6 +628,77 @@ describe('convergence with the backend', () => {
     expect(bubbles()).toEqual(['我先说']);
   }, SLOW);
 
+  it('a window asked for before a local send is not applied after it, and a fresh one follows', async () => {
+    saveTransportPreference('sse');
+    const backend = startBackend({ state: { backend_turn_running: true } });
+    renderApp([`/chat/${ID}`]);
+    await composer();
+    backend.server.add('assistant', '后台写好了');
+    const old = backend.server.page();
+    let land: (response: Response) => void = () => {};
+    backend.server.window = () => new Promise<Response>((resolve) => (land = resolve));
+    const windows = backend.windowReads();
+    backend.server.state = {};
+    await waitFor(() => expect(backend.windowReads()).toBe(windows + 1), { timeout: STAGING_REFRESH_MS * 2 });
+    const landOld = land;
+
+    backend.server.window = null;
+    backend.server.chat = (body) => {
+      backend.server.add('user', String(body.content), { client_turn_id: String(body.client_turn_id) });
+      backend.server.add('assistant', '本地回复');
+      return new Response('event: done\ndata: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+    };
+    await typeAndSend('我先说');
+    await screen.findByText('本地回复');
+    await waitFor(() => expect(screen.queryByRole('button', { name: '停止生成' })).toBeNull());
+    const settled = backend.windowReads();
+
+    await act(async () => landOld(old));
+    expect(bubbles()).toEqual(['我先说']);
+    expect(screen.getByText('本地回复')).toBeInTheDocument();
+
+    backend.server.add('assistant', '后来写的');
+    expect(await screen.findByText('后来写的', {}, { timeout: STAGING_REFRESH_MS * 2 })).toBeInTheDocument();
+    expect(bubbles()).toEqual(['我先说']);
+    await wait(STAGING_REFRESH_MS * 1.5);
+    expect(backend.windowReads()).toBe(settled + 1); // paid once
+  }, SLOW);
+
+  it('a window that lands while a control is being saved is not applied; the debt is paid after it', async () => {
+    let save: () => void = () => {};
+    const backend = startBackend({
+      state: { backend_turn_running: true },
+      routes: [
+        {
+          test: DETAIL,
+          method: 'PATCH',
+          handler: () =>
+            new Promise<Response>((resolve) => (save = () => resolve(jsonResponse({ id: ID, thinking_level: 'high' })))),
+        },
+      ],
+    });
+    renderApp([`/chat/${ID}`]);
+    await composer();
+    fireEvent.click(screen.getByRole('button', { name: '打开战术面板' }));
+    const thinking = await screen.findByLabelText('选择思考级别');
+    backend.server.add('assistant', '后台写好了');
+    let land: (response: Response) => void = () => {};
+    backend.server.window = () => new Promise<Response>((resolve) => (land = resolve));
+    const windows = backend.windowReads();
+    backend.server.state = {};
+    await waitFor(() => expect(backend.windowReads()).toBe(windows + 1), { timeout: STAGING_REFRESH_MS * 2 });
+
+    fireEvent.change(thinking, { target: { value: 'high' } });
+    await waitFor(() => expect(thinking).toBeDisabled());
+    await act(async () => land(backend.server.page()));
+    await wait(100);
+    expect(screen.queryByText('后台写好了')).toBeNull();
+
+    backend.server.window = null;
+    await act(async () => save());
+    expect(await screen.findByText('后台写好了', {}, { timeout: STAGING_REFRESH_MS * 2 })).toBeInTheDocument();
+  }, SLOW);
+
   it.each([
     ['the window', (page: Response) => page],
     ['a failure', () => jsonResponse({ error: 'x' }, 502)],
