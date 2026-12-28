@@ -1015,8 +1015,7 @@ export function ConversationPage() {
               {/* A+ closure: an accepted ordinary send (or the streaming
                   assistant overlay) must stay visible while the history is
                   still pending or has failed. The overlay-only list mounts
-                  with an empty canonical set — stale cached rows are never
-                  exposed by the error path — and is mutually exclusive with
+                  with an empty canonical set and is mutually exclusive with
                   the canonical timeline above (merged undefined vs defined,
                   historyFailed vs not). */}
               {(pagesQuery.isPending || historyFailed) &&
