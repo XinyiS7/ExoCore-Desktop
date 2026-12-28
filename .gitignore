@@ -19,3 +19,6 @@ dist/
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Agent scratch files
+.agent/tmp/
