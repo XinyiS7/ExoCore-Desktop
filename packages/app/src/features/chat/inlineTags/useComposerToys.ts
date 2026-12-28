@@ -13,6 +13,7 @@ import {
 } from './diceTypes';
 import { parseInlineTags } from './parse';
 import type { RollReplayPayload } from './rollReplay';
+import { normalizeInlineAuthor } from './speakContract';
 import {
   assemblePinTag,
   hasUnsafePinClose,
@@ -59,7 +60,7 @@ export function extractRollResultFromMessage(
   expectedDiceCount: number,
 ): { dice: number[]; total: number } | null {
   const tags = parseInlineTags(content).flatMap((seg) =>
-    seg.type === 'tag' && seg.tag.kind === 'roll_result' && seg.tag.by === 'user' ? [seg.tag] : [],
+    seg.type === 'tag' && seg.tag.kind === 'roll_result' && normalizeInlineAuthor(seg.tag.by) === 'human' ? [seg.tag] : [],
   );
   if (tags.length === 0) return null;
   const normalizedTarget = expectedExpr.replace(/\s+/g, '');
@@ -92,7 +93,7 @@ function extractAssistantRollFromMessage(
   }
 
   const fallbackTags = parseInlineTags(msg.content).flatMap((seg) =>
-    seg.type === 'tag' && seg.tag.kind === 'roll_result' && seg.tag.by === 'assistant' ? [seg.tag] : [],
+    seg.type === 'tag' && seg.tag.kind === 'roll_result' && normalizeInlineAuthor(seg.tag.by) === 'ai' ? [seg.tag] : [],
   );
   if (fallbackTags.length > 0) {
     const byExpr = normalizedTarget

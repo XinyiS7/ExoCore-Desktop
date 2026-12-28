@@ -3,7 +3,7 @@ import { Dices, EyeOff, Lock, Mic, VolumeX } from 'lucide-react';
 import type { InlineTag } from './parse';
 import type { InlineRollView, InlineSpeakAttemptView } from '../types';
 import { RollReplayContext } from './rollReplay';
-import { speakFailureMessage, type SpeakUiState } from './speakContract';
+import { normalizeInlineAuthor, speakFailureMessage, type SpeakUiState } from './speakContract';
 import { SpoilerUnlockContext } from './spoilerUnlock';
 import { TimerHourglass } from './TimerHourglass';
 import './inlineTags.css';
@@ -300,14 +300,15 @@ export function InlineTagView({
       );
     case 'roll_result': {
       // A user `<roll>` is immediately followed by its own result; the result chip alone carries it.
-      const rollOwnerLabel = tag.by === 'assistant' ? assistantRollLabel : '掷骰';
+      const byAi = normalizeInlineAuthor(tag.by) === 'ai';
+      const rollOwnerLabel = byAi ? assistantRollLabel : '掷骰';
       return (
         <Chip
           icon={<Dices size={12} aria-hidden="true" />}
           title={onReplayRoll ? `${rollOwnerLabel} · 点击重播特效` : rollOwnerLabel}
           ariaLabel={
             onReplayRoll
-              ? tag.by === 'assistant' && trimmedAssistantName
+              ? byAi && trimmedAssistantName
                 ? `重播 ${trimmedAssistantName} 掷骰 ${tag.expr} 结果 ${tag.total}`
                 : `重播掷骰 ${tag.expr} 结果 ${tag.total}`
               : undefined
@@ -319,7 +320,7 @@ export function InlineTagView({
                     expr: tag.expr,
                     dice: tag.dice,
                     total: tag.total,
-                    by: tag.by === 'assistant' ? 'assistant' : 'user',
+                    by: byAi ? 'assistant' : 'user',
                   })
               : undefined
           }

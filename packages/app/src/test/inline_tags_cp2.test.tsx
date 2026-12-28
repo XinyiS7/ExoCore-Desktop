@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { parseInlineTags, type InlineTag } from '../features/chat/inlineTags/parse';
 import { normalizeMessageRow, normalizePins } from '../features/chat/api';
 import { MessageContent } from '../features/chat/MessageContent';
+import { RollReplayContext, type RollReplayPayload } from '../features/chat/inlineTags/rollReplay';
+import { extractRollResultFromMessage, useComposerToys } from '../features/chat/inlineTags/useComposerToys';
 import type { MessageRow } from '../features/chat/types';
 import cases from './fixtures/inline_tag_parser_cases.json';
 import { installRuntimeFetch, jsonResponse, renderApp, renderV4, unmockFetch } from './helpers';
@@ -98,6 +100,53 @@ describe('inline_rolls', () => {
     const chips = [...container.querySelectorAll('.app-itag-chip')].map((c) => c.textContent);
     expect(chips).toEqual(['1d20 → 7 = 7', '2d6 → 3, 5 = 8']);
     expect(container.textContent).toContain('我来 ');
+  });
+});
+
+describe('roll owner: human / ai and the historical user / assistant (#176)', () => {
+  const result = (by: string) => `<roll_result expr="1d20" by="${by}" dice="7" total="7">`;
+
+  it.each([
+    ['ai', 'Ecki 掷骰', '重播 Ecki 掷骰 1d20 结果 7', 'assistant'],
+    ['assistant', 'Ecki 掷骰', '重播 Ecki 掷骰 1d20 结果 7', 'assistant'],
+    ['human', '掷骰', '重播掷骰 1d20 结果 7', 'user'],
+    ['user', '掷骰', '重播掷骰 1d20 结果 7', 'user'],
+    ['ghost', '掷骰', '重播掷骰 1d20 结果 7', 'user'],
+  ])('by="%s": chip title and replay', (by, title, name, replayedBy) => {
+    const replay = vi.fn<(payload: RollReplayPayload) => void>();
+    renderV4(
+      <RollReplayContext.Provider value={replay}>
+        <MessageContent content={result(by)} inlineTags="user" assistantName="Ecki" />
+      </RollReplayContext.Provider>,
+    );
+    const chip = screen.getByRole('button', { name });
+    expect(chip.title).toBe(`${title} · 点击重播特效`);
+    fireEvent.click(chip);
+    expect(replay.mock.calls).toEqual([[{ expr: '1d20', dice: [7], total: 7, by: replayedBy }]]);
+  });
+
+  it.each([
+    ['human', 'ai'],
+    ['user', 'assistant'],
+  ])('the thrown dice take the result by="%s", not one by="%s" put in front of it', (own, other) => {
+    const content = `<roll_result expr="1d20" by="${other}" dice="3" total="3">\n\n<roll=1d20>${result(own)}`;
+    expect(extractRollResultFromMessage(content, '1d20', 1)).toEqual({ dice: [7], total: 7 });
+    expect(extractRollResultFromMessage(result(other), '1d20', 1)).toBeNull();
+  });
+
+  it.each(['ai', 'assistant'])('a reply carrying its result by="%s" is revealed as the agent’s roll', (by) => {
+    const { result: toys } = renderHook(() =>
+      useComposerToys({ conversationId: 60, activeTurnCorrelation: null, persistedPins: [], latestPersistedAssistantId: null }),
+    );
+    act(() =>
+      toys.current.handleTurnReconciled([normalizeMessageRow(row({ id: 5, content: result(by) }))], {
+        conversationId: 60,
+        clientTurnId: null,
+        outcome: 'done',
+        shouldRestoreFailedTurn: false,
+      }),
+    );
+    expect(toys.current.rollOverlay).toMatchObject({ by: 'assistant', result: { dice: [7], total: 7 } });
   });
 });
 
@@ -212,6 +261,22 @@ describe('sticky-note board', () => {
     );
     await waitFor(() => expect(within(board).queryByText('周五交稿')).toBeNull());
     expect(within(board).getByText('带伞')).toBeInTheDocument();
+  });
+
+  it('new author names are labelled like the historical ones (#176)', async () => {
+    installRuntimeFetch([
+      { test: '/api/agents/presets/', handler: () => jsonResponse([PRESET]) },
+      { test: '/api/agents/conversations/60/', handler: () => jsonResponse(conversation([pin(7, '周五交稿', 'ai'), pin(8, '带伞', 'human')])) },
+      { test: '/api/agents/chat/60/', handler: () => jsonResponse({ messages: [], total_count: 0, has_more: false }) },
+    ]);
+    renderApp(['/chat/60']);
+    const board = await screen.findByRole('complementary', { name: '会话便签' });
+    for (const [content, author] of [['周五交稿', 'Ecki'], ['带伞', '我']]) {
+      const toggle = within(board).getByRole('button', { name: `展开便签：${content}` });
+      const note = toggle.closest('.app-itag-note') as HTMLElement;
+      fireEvent.click(toggle);
+      expect(within(note).getByText(author)).toBeInTheDocument();
+    }
   });
 
   it('no pins, no board', async () => {
