@@ -57,7 +57,8 @@
 **POST /api/agents/conversations/** — name + project (必填) / agent_preset (可选)
 
 **会话便签（#130 CP2）**
-- 便签在 `GET /api/agents/conversations/<pk>/` 的 `inline_state.pins`（`InlinePin[]`；列表端点不返回 `inline_state`，完整结构与重读节奏见下文 #176）。`InlinePin = { id: number; content: string; author: "user" | "assistant"; color: "butter" | "mint" | "blush" | "sky" | "lavender" | "crimson"; created_at: string /* ISO-8601 */ }`，按创建顺序；只含未取消的便签。前端把它渲染为独立于消息流、常驻可见的纸质便利贴区。
+- 便签在 `GET /api/agents/conversations/<pk>/` 的 `inline_state.pins`（`InlinePin[]`；列表端点不返回 `inline_state`，完整结构与重读节奏见下文 #176）。`InlinePin = { id: number; content: string; author: "human" | "ai" /* #176；行内标签域，与 Message.role 无关 */; color: "butter" | "mint" | "blush" | "sky" | "lavender" | "crimson"; created_at: string /* ISO-8601 */ }`，按创建顺序；只含未取消的便签。前端把它渲染为独立于消息流、常驻可见的纸质便利贴区。
+- `author` 过渡读兼容（#176）：前端仍把旧值 `"user"` / `"assistant"` 读作 `"human"` / `"ai"`，其它值丢弃该条；Phase D 历史数据改写验收 PASS 后移除。
 - 便签由消息正文中的有效 `<pin>…</pin>` 创建、由 `<unpin id=N>` 取消（user 与 assistant 均可）；消息正文原样保留标签，前端不再把 pin/unpin 渲染为卡片。
 
 **行内标签状态（#176，Phase A / Desktop C1；wire 权威：后端仓 `Plan/spec/InlineTags_CrossRepo_Contract.md` 的 v1 部分）**
@@ -384,6 +385,7 @@ Runtime regenerate 当前仅支持 text-only 目标；目标 Message 自带附�
 - 只承载 bounded、frontend-safe 的 `error_code`（snake_case 安全词表，例如 `generation_timeout` / `synthesis_failed`）；**不含** `content` / `style` / provider 原文 / key / 路径。
 - `position` 只在同一 assistant turn 已通过参数/权限校验、实际进入 render 的 `send_voice_msg` attempts 内从 0 递增；failed synthesis 在 direct 路径立即发出、Runtime 路径在 terminal 收口前发出；同一 turn + position 的重复帧幂等（客户端保留首个 code，不重复显示）。参数 validation failure 只返回 bounded FR，不分配 attempt position，不发本事件，也不产生 durable row。
 - 失败合成**不产生** audio attachment / transcript：Desktop 在 assistant 行只渲染安全失败文案（`send_voice_msg 调用失败` + code），不创建 audio player、不显示任何被截断的 tool 参数；completed Message 存在时改由 durable `voice_tool_errors[]` 提供同值，live 与 durable 按 turn/position 去重。render 成功后的本地 artifact publish/transaction failure 走 terminal generic system error 并整体回滚，不伪造 positioned `voice_tool_error` 或 durable failed outcome；内部安全码 `artifact_publish_failed` 不进入这两个 positioned 投影。
+- 只承载 `send_voice_msg` 的失败（#176）：inline `<speak>` 失败不发本事件，也不进 `voice_tool_errors[]`，见 §1.5.0 `inline_speaks[]`。
 - 完整 voice player、播放结束后的 transcript 展示与通知行为不属于本事件，留给后续 checkpoint；本事件不扩张既有 `assistant_trace` DTO。
 
 ### 1.3.5 collection_items — 人侧带回藏品（#61 CP-B2，additive）
@@ -563,7 +565,49 @@ type InlineRoll = { tag_index: number; expression: string; dice: number[]; total
 ```
 
 - 只有 assistant 消息有值（user 消息恒为 `[]`），按 `tag_index` 升序。`tag_index` 是该条正文中被接受的顶层行内标签的序号（与共享解析器用例表 `inline_tags/tests/parser_cases.json` 的 `index` 同义），前端按它把结果对到第 N 个 `<roll=…>` 骰子 chip；找不到对应结果时 chip 显示未出结果态。
-- user 发出的 `<roll=…>` 在发送时由后端就地写成 `<roll=…><roll_result expr by="user" dice total>` 存入正文；上一条 assistant 未固化的骰点在下一次普通发送时以 `<roll_result by="assistant" …>` 追加到 user 正文末尾（重生成 / 编辑不触发）。
+- user 发出的 `<roll=…>` 在发送时由后端就地写成 `<roll=…><roll_result expr by="human" dice total>` 存入正文；assistant 未固化的骰点在下一次普通发送时以 `<roll_result by="ai" …>` 按源序拼接到 user 正文**开头**，空一行后接用户原文（重生成 / 编辑不触发）。#176 前落库的正文仍是 `by="user"` / `by="assistant"` 且位于末尾，前端同样识别；未知 `by` 仍算一个标签（不影响后续 `tag_index`），只是不归到任何一方名下。
+
+### 1.5.0b inline_speaks[] — 行内 `<speak>` 语音状态与重试（#176 Phase B / Desktop C2，additive）
+
+wire 权威：后端仓 `Plan/spec/InlineTags_CrossRepo_Contract.md` v2 §9–12。消息读模型每条消息有 `inline_speaks[]`（非 assistant 行恒为 `[]`，按 `tag_index` 升序）：
+
+```ts
+type InlineSpeakAttempt = {
+  tag_index: number;               // 与 presentations[].inline_tag_index、inline_rolls[].tag_index 同一计数
+  status: "rendered" | "failed" | "retrying" | "unrendered";
+  error_code: string | null;       // 仅 failed 非空
+  retryable: boolean;              // unrendered 恒 true；rendered / retrying 恒 false
+};
+```
+
+- 只有 `rendered` 在 `presentations[]` 里有对应 `voice` 项。`unrendered` 是读时派生（闭合且可合成、但既无尝试也无语音），不落库。不符合上述配对的项前端逐条丢弃。
+- 未闭合、空白或超长、嵌在**已闭合** `<spoiler>` 内的 `<speak>` 与非 G045 会话没有对应项。
+
+**POST /api/agents/conversations/<pk>/messages/<message_pk>/speak/<tag_index>/retry/** — 空请求体；合成该段持久化正文，不开模型轮次、不改正文。
+
+| 状态 | 响应 |
+|---|---|
+| 200 | `{status: "rendered", inline_speak, presentation}`；已有语音时同样返回，不重复合成 |
+| 422 / 500 / 502 / 503 / 504 | `{status: "failed", code, error, inline_speak}`，失败已落库 |
+| 500 `artifact_publish_failed` | `inline_speak` 可为 `null`：失败未能落库，前端不得自造状态，须重新读取消息 |
+| 422 `voice_not_eligible` / `speak_tag_not_closed` / `invalid_speak_content` | `{code, error}`，零写入 |
+| 409 `speak_retry_in_progress` / `speak_retry_superseded` / `conversation_deleting` | `{code, error}` |
+| 409 `speak_content_changed` | `{code, error, inline_speak}`，`inline_speak` 可为 `null` |
+| 404 `not_found` | `{code, error}` |
+
+**前端呈现**（原位，不进底部媒体排）：
+
+| 条件 | 显示 |
+|---|---|
+| 流式未闭合 / 流式已闭合 | “正在说话…”（正文遮蔽）/ “正在合成语音…” |
+| 持久未闭合 | 去掉标签头，已收正文按普通 Markdown 显示；纯空白不占位 |
+| 有对应 `voice` | `AudioPlayerBubble` |
+| `failed` | 中文主文案（契约 §12.1）+ 弱化的 `code: <error_code>` 行；`retryable` 时有“重试” |
+| `retrying` | “正在重新合成…”；可见且空闲时每 2s 重读消息，满 65s 停止并提供“重新合成” |
+| `unrendered` | “语音尚未生成 · 点击合成” |
+| 其它 | 静态“语音不可用” |
+
+前端从不自动重发合成请求。
 
 ### 1.5.1 presentations[] — 消息呈现管理门（#84，替换旧 assistant_artifacts[] / collection_shows[]）
 
@@ -611,7 +655,7 @@ type InlineRoll = { tag_index: number; expression: string; dice: number[]; total
   - `card`：**恒在**；仅 `collection_card` 为 `{item_id, item_kind, title, detail|null, text|null}`，其余 surface 为 `null`。`title` 恒为 `从藏品馆带回 · <文本|图片|音频|文档> #<item_id>`（按 descriptor `item_kind`）；`detail` 仅非空的 `收藏理由：…`（不截断）；`text` 仅 text 卡为完整快照。两侧同一份共享渲染（`show_descriptors.project_human_card`）。
   - `media`：owner 认领的挂载附件，形状与原 canonical 附件行相同（`ref / kind / source / status / position / display_name / mime_type / file_size / content_url / duration_ms / error_code`），只在 ready 且 kind 属于该 surface 时内联。
   - `collectible`：Alicia 可否从收藏菜单收藏此项（#74）。取自 producer registry：`send_voice_msg`、`agy_generate_image` 为 `true`；带回卡（`collection_bring_back*`）与 user 侧 `user_collection_show` 恒为 `false`。`true` 时以 `{"type":"assistant_artifact","artifact_id":<key 中的 id>}` 收藏（§13.3）。
-  - `inline_tag_index`（#130 CP5，additive）：`voice` 项若由该 assistant 正文中的 inline `<speak>` 产出，为该标签的 `tag_index`（非负整数，与 `inline_rolls[].tag_index` 同一计数）；`send_voice_msg` 语音与其它 surface 恒为 `null`。前端：正文里同 index 的闭合 `<speak>` 卡用这条语音的播放器替换占位，并从底部媒体排移除；正文中没有该 index 的闭合 speak（例如正文被编辑过）则仍留在底部媒体排。非法值按 `null` 处理。
+  - `inline_tag_index`（#130 CP5，additive）：`voice` 项若由该 assistant 正文中的 inline `<speak>` 产出，为该标签的 `tag_index`（非负整数，与 `inline_rolls[].tag_index` 同一计数）；`send_voice_msg` 语音与其它 surface 恒为 `null`。前端：正文里同 index 的闭合 `<speak>` 卡用这条语音的播放器替换占位，并从底部媒体排移除；正文中没有该 index 的闭合 speak 则仍留在底部媒体排（#176 起编辑会同时移除失效语音）。非法值按 `null` 处理。
 - **fail closed**：`image` / `voice` 的媒体不 ready 或缺失 → 整项不出；`collection_card` 无 ready 媒体仍出卡，`media=null`（text 卡恒为 `null`）。未登记 producer 的 Artifact、无 owner 的历史挂载附件（早于 Artifact 建设的 `voice_msg` / `agy_image` 等）留在库里但**不投影**，不追溯。
 - **每个媒体恰好出现一次**：只在认领它的那一项 `media` 里；不再从 `attachments[]` 渲染。
 - **排序**：assistant 行按 `(position, producer, id)`；user 行按 `position`。非 assistant/user 行恒为 `[]`。
@@ -624,7 +668,7 @@ type InlineRoll = { tag_index: number; expression: string; dice: number[]; total
   - 只有 `presentations[]` 而正文为空的消息（如唤醒带回的 Prime assistant 消息，`platform="PushService"`）不得显示“空消息”。
 - **端点**：媒体字节仍由 `GET /api/agents/conversations/<cid>/message-attachments/<id>/content/` 与 `.../transcript/` 服务；旧 `GET /api/agents/conversations/<cid>/messages/<message_pk>/attachments/`（D3）已删除，404。
 - **AGY 生成图**（`agy_generate_image`）：图片与 `pending` Artifact 在 assistant finalize 同一事务内落地；提交后后台单 worker 调 `vision_helper` 一次（60 秒，不重试）写 descriptor 描述，仅供模型 continuity；进程中断留下的 `pending` 永久保持。
-- **语音**（`send_voice_msg`）：failed 合成不建 Artifact，继续由 `voice_tool_errors[]` 投影失败。回合 stopped / failed 时已生成的语音随 assistant 行保留（Direct 与 AGY 一致，#130 D-D）。inline `<speak>` 的语音同为 `send_voice_msg` owner，`position` 排在同轮 `send_voice_msg` 之后，带 `inline_tag_index`；位于未闭合 `<spoiler>` / `<pin>` 之后或嵌在 spoiler 内、以及未闭合的 `<speak>` 不产语音。
+- **语音**（`send_voice_msg`）：failed 合成不建 Artifact，继续由 `voice_tool_errors[]` 投影失败。回合 stopped / failed 时已生成的语音随 assistant 行保留（Direct 与 AGY 一致，#130 D-D）。inline `<speak>` 的语音同为 `send_voice_msg` owner，`position` 排在同轮 `send_voice_msg` 之后，带 `inline_tag_index`；嵌在闭合 spoiler 内以及未闭合的 `<speak>` 不产语音；未闭合 `<spoiler>` / `<pin>` 之后的闭合 `<speak>` 照常合成（#176）。其失败只进 `inline_speaks[]`（§1.5.0b）。
 - **藏品带回**：`collection_bring_back`（live Direct / AGY，随该轮 assistant 回复落地；stopped / failed 时已生效的卡同样保留，只有零产出的回合不建行，#130 D-D）；`collection_wakeup_bring_back`（唤醒当场投递正文为空的 Prime assistant 消息）；人侧带回（§1.3.5）为 user 行的 `UserCollectionShow` 快照：藏品之后被编辑或删除，已发送的卡与原件副本不变。人侧带回只增加 `show_count`，从不增加 `view_count`；每张卡在发送当轮模型输入中恰好一次，之后每条历史投影（raw/hot、cache buffer、Runtime bootstrap/rebase、continuity delta）恰好一次；重新生成原样重放，不再计数。
 - **模型历史契约**（后端内部，不改 API shape）
   - API 自管历史（Direct Gemini/DeepSeek 等，含消费 AGY 历史的会话）：在产物之前最近的 user 消息下附加 `<assistant_artifact>` 第二名单。voice 携带原始 spoken content；image 携带描述或“画面描述暂不可用”，按装配时的当前状态读取。有 Artifact 的 voice 不再重复输出 legacy `<voice_message>`。
@@ -1889,7 +1933,7 @@ shared server 冻结。
 ]
 ```
 
-- 仅在 `send_voice_msg` 同步合成失败时为非空；`(message, position)` 唯一，是 live SSE `voice_tool_error` 的 durable 同值投影；无失败时为 `[]`；非 assistant 行恒为 `[]`。
+- 仅在 `send_voice_msg` 同步合成失败时为非空（inline `<speak>` 失败见 §1.5.0b `inline_speaks[]`，#176）；`(message, position)` 唯一，是 live SSE `voice_tool_error` 的 durable 同值投影；无失败时为 `[]`；非 assistant 行恒为 `[]`。
 - 失败合成不建立 attachment / transcript，因此前端不得据该字段创建 audio player、附件占位或显示原文；assistant 行只展示 bounded safe code（`send_voice_msg 调用失败` + code）。
 - live 与 durable 按 turn/position 去重；completed Message 的 code 不重复显示。
 
@@ -1921,6 +1965,7 @@ shared server 冻结。
 - 会话或消息不存在、消息不属于该会话：`404 {"code": "not_found", "error": "..."}`
 - 消息不是 assistant：`400 {"code": "message_not_editable", "error": "..."}`
 - `content` 缺失、不是字符串，或过滤后为空白：`400 {"code": "content_required", "error": "..."}`
+- 语音（#176）：正文、情绪或 `tag_index` 任一改变的 `<speak>` 同事务失去旧语音与尝试，未变的保留；响应中的 `presentations[]` / `inline_speaks[]` 即为最新状态（改过或补全闭合的为 `unrendered`）。编辑从不自动合成；前端整行替换，不自行比对正文
 - 下游：Runtime 下一轮因历史分叉自动 rebase；Direct 编辑落在 Buffer 区时，提交后丢弃本地 snapshot 和远端 cache
 
 **POST /api/agents/conversations/<pk>/messages/<message_pk>/local-file/**
