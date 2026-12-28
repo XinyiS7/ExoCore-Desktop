@@ -7,6 +7,16 @@ import type { InlineSpeakAttemptView, InlineSpeakStatus, MessageRole } from '../
 
 export type InlineAuthor = 'human' | 'ai';
 
+/** What this page alone knows about one speak: its own request and how long it has waited. */
+export interface SpeakUiState {
+  /** A retry sent from here has not been answered yet. */
+  pending: boolean;
+  /** The backend has been `retrying` longer than this page waits. */
+  staleRetrying: boolean;
+  /** The last request or read failed; `code` is a diagnostic, shown apart from the text. */
+  transientError: { message: string; code: string | null } | null;
+}
+
 /**
  * Inline tags name their author `human` / `ai`; `Message.role` is another domain
  * and keeps `user` / `assistant`. The two old names are read until Phase D has

@@ -1,8 +1,19 @@
-import { useEffect, useId, useMemo, useRef, useState, type AnchorHTMLAttributes, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type AnchorHTMLAttributes,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { Check, ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import { ThemeSlotIcon } from '../../themes/ThemeSlotIcon';
 import { TopLevelObservationCase } from './ObservationCase';
-import ReactMarkdown, { defaultUrlTransform, type Components, type UrlTransform } from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeHighlight from 'rehype-highlight';
@@ -14,8 +25,9 @@ import { LOCAL_FILE_PROTOCOL, fromLocalFileMarker, remarkLocalFileLinks } from '
 import { LifeUpLink } from './lifeup/LifeUpLink';
 import { LIFEUP_OCC_ATTR, isClaimableLifeUpHref, rehypeLifeUpIndex } from './lifeup/lifeupLinks';
 import { InlineTagView } from './inlineTags/InlineTagViews';
-import { withTagPlaceholders, type InlineTagRole } from './inlineTags/placeholders';
-import type { InlineRollView, PresentationView } from './types';
+import { withTagPlaceholders, type InlineTagRole, type PlacedTag } from './inlineTags/placeholders';
+import type { SpeakUiState } from './inlineTags/speakContract';
+import type { InlineRollView, InlineSpeakAttemptView, PresentationView } from './types';
 import { AudioPlayerBubble } from './audio/AudioPlayerBubble';
 
 /**
@@ -275,53 +287,196 @@ function CodeBlock({
   );
 }
 
-const MD_COMPONENTS: Components = {
-  pre({ children }) {
-    // react-markdown renders the (custom) code component as a child element
-    // with props on it — lift className/children into our own block wrapper
-    // while preserving rehype-highlight's span tree for syntax coloring (#95).
-    const codeChild = (Array.isArray(children) ? children : [children]).find(
-      (child) => typeof child === 'object' && child !== null && 'props' in child,
-    ) as { props?: { className?: string; children?: ReactNode } } | undefined;
-    if (codeChild?.props) {
-      const className = codeChild.props.className ?? '';
-      const lang =
-        className
-          .split(' ')
-          .find((token) => token.startsWith('language-'))
-          ?.replace('language-', '') ?? '';
-      return (
-        <CodeBlock
-          lang={lang}
-          code={extractText(codeChild.props.children)}
-          codeClassName={className}
-        >
-          {codeChild.props.children}
-        </CodeBlock>
-      );
-    }
-    return <pre className="app-code-block">{children}</pre>;
-  },
-  code({ children, className }) {
-    // rehype-highlight adds `hljs` to every <code>; only block code carries
-    // `language-*`, so inline detection stays reliable (V3-proven trick).
-    const isInline = !className?.includes('language-');
-    if (isInline) {
-      return (
-        <code className="app-inline-code">
-          {children}
-        </code>
-      );
-    }
-    return <code className={className}>{children}</code>;
-  },
-  table({ node: _node, children, ...rest }) {
+// ── Markdown components ────────────────────────────────────────────────────
+
+/** Everything a Markdown component needs from the message it is drawn in. */
+interface MessageRenderState {
+  tags: readonly PlacedTag[];
+  conversationId?: number;
+  messageId?: number;
+  localFilePending?: boolean;
+  streaming: boolean;
+  voicePending: boolean;
+  inlineRolls?: readonly InlineRollView[];
+  inlineVoices?: readonly PresentationView[];
+  inlineSpeaks?: readonly InlineSpeakAttemptView[];
+  getSpeakUiState?: MessageContentProps['getSpeakUiState'];
+  onRetrySpeak?: MessageContentProps['onRetrySpeak'];
+  assistantName?: string;
+  lifeupScope: string;
+}
+
+/**
+ * Read by the components below, which must stay module-level constants: React
+ * unmounts a subtree whose component type changes, and with it a playing voice
+ * or an opened spoiler (CP5-F02).
+ */
+const MessageRenderContext = createContext<MessageRenderState>({
+  tags: [],
+  streaming: false,
+  voicePending: false,
+  lifeupScope: '',
+});
+
+/** The view of the inline tag a placeholder element stands for (index into this message's tags). */
+function PlacedTagSlot({ tagRef }: { tagRef: unknown }) {
+  const message = useContext(MessageRenderContext);
+  const placed = typeof tagRef === 'string' ? message.tags[Number(tagRef)] : undefined;
+  if (!placed) return null;
+  const { conversationId, messageId, localFilePending, assistantName, lifeupScope } = message;
+  const { tag, index } = placed;
+  const nestedScope = lifeupScope ? `${lifeupScope}/tag:${index}` : `tag:${index}`;
+  const media = message.inlineVoices?.find((v) => v.inlineTagIndex === index)?.media;
+  return (
+    <InlineTagView
+      tag={tag}
+      streaming={message.streaming}
+      renderBody={(body) => (
+        <MessageContent
+          content={body}
+          conversationId={conversationId}
+          messageId={messageId}
+          localFilePending={localFilePending}
+          assistantName={assistantName}
+          lifeupScope={nestedScope}
+        />
+      )}
+      roll={message.inlineRolls?.find((r) => r.tagIndex === index)}
+      voice={
+        media ? <AudioPlayerBubble attachment={media} conversationId={conversationId} transcriptEligible /> : undefined
+      }
+      voicePending={message.voicePending}
+      speakAttempt={message.inlineSpeaks?.find((a) => a.tagIndex === index)}
+      speakUi={messageId === undefined ? undefined : message.getSpeakUiState?.(messageId, index)}
+      onRetrySpeak={messageId === undefined ? undefined : () => message.onRetrySpeak?.(messageId, index)}
+      assistantName={assistantName}
+    />
+  );
+}
+
+function MarkdownPre({ children }: ComponentProps<'pre'>) {
+  const { streaming } = useContext(MessageRenderContext);
+  // react-markdown renders the (custom) code component as a child element
+  // with props on it — lift className/children into our own block wrapper
+  // while preserving rehype-highlight's span tree for syntax coloring (#95).
+  const codeChild = (Array.isArray(children) ? children : [children]).find(
+    (child) => typeof child === 'object' && child !== null && 'props' in child,
+  ) as { props?: { className?: string; children?: ReactNode } } | undefined;
+  if (codeChild?.props) {
+    const className = codeChild.props.className ?? '';
+    const lang =
+      className
+        .split(' ')
+        .find((token) => token.startsWith('language-'))
+        ?.replace('language-', '') ?? '';
     return (
-      <div className="app-md-table-wrap">
-        <table {...rest}>{children}</table>
-      </div>
+      <CodeBlock
+        lang={lang}
+        code={extractText(codeChild.props.children)}
+        codeClassName={className}
+        streaming={streaming}
+      >
+        {codeChild.props.children}
+      </CodeBlock>
     );
-  },
+  }
+  return <pre className="app-code-block">{children}</pre>;
+}
+
+function MarkdownCode({ children, className }: ComponentProps<'code'>) {
+  // rehype-highlight adds `hljs` to every <code>; only block code carries
+  // `language-*`, so inline detection stays reliable (V3-proven trick).
+  const isInline = !className?.includes('language-');
+  if (isInline) {
+    return (
+      <code className="app-inline-code">
+        {children}
+      </code>
+    );
+  }
+  return <code className={className}>{children}</code>;
+}
+
+function MarkdownTable({ node: _node, children, ...rest }: ComponentProps<'table'> & ExtraProps) {
+  return (
+    <div className="app-md-table-wrap">
+      <table {...rest}>{children}</table>
+    </div>
+  );
+}
+
+function MarkdownDiv({ node: _node, children, ...rest }: ComponentProps<'div'> & ExtraProps) {
+  const tagRef = (rest as Record<string, unknown>)['data-itag-ref'];
+  if (tagRef !== undefined) return <PlacedTagSlot tagRef={tagRef} />;
+  const divEl = <div {...rest}>{children}</div>;
+  if (rest.style !== undefined) {
+    return <TopLevelObservationCase kind="html">{divEl}</TopLevelObservationCase>;
+  }
+  return divEl;
+}
+
+function MarkdownFigure({ node: _node, children, ...rest }: ComponentProps<'figure'> & ExtraProps) {
+  return (
+    <TopLevelObservationCase kind="html">
+      <figure {...rest}>{children}</figure>
+    </TopLevelObservationCase>
+  );
+}
+
+function MarkdownSpan({ node: _node, children, ...rest }: ComponentProps<'span'> & ExtraProps) {
+  const tagRef = (rest as Record<string, unknown>)['data-itag-ref'];
+  if (tagRef !== undefined) return <PlacedTagSlot tagRef={tagRef} />;
+  return <span {...rest}>{children}</span>;
+}
+
+function MarkdownLink({ node: _node, href, children, ...rest }: ComponentProps<'a'> & ExtraProps) {
+  const { conversationId, messageId, localFilePending, streaming, lifeupScope } = useContext(MessageRenderContext);
+  const rawHref = fromLocalFileMarker(href);
+  if (rawHref !== null) {
+    const target: LocalFilePreviewTarget | undefined =
+      conversationId !== undefined && messageId !== undefined ? { conversationId, messageId } : undefined;
+    return (
+      <LocalFileLink rawHref={rawHref} target={target} pending={localFilePending}>
+        {children}
+      </LocalFileLink>
+    );
+  }
+  const { [LIFEUP_OCC_ATTR]: occRaw, ...anchorRest } = rest as AnchorHTMLAttributes<HTMLAnchorElement> & {
+    [LIFEUP_OCC_ATTR]?: string;
+  };
+  if (typeof href === 'string' && isClaimableLifeUpHref(href)) {
+    const pending = messageId === undefined && (streaming || Boolean(localFilePending));
+    if (messageId !== undefined || pending) {
+      const occurrence = typeof occRaw === 'string' && /^\d+$/.test(occRaw) ? Number(occRaw) : 0;
+      return (
+        <LifeUpLink
+          href={href}
+          messageId={messageId}
+          scope={lifeupScope}
+          occurrence={occurrence}
+          pending={pending}
+          anchorProps={anchorRest}
+        >
+          {children}
+        </LifeUpLink>
+      );
+    }
+  }
+  return (
+    <a href={href} {...anchorRest}>
+      {children}
+    </a>
+  );
+}
+
+const MARKDOWN_COMPONENTS: Components = {
+  pre: MarkdownPre,
+  code: MarkdownCode,
+  table: MarkdownTable,
+  div: MarkdownDiv,
+  figure: MarkdownFigure,
+  span: MarkdownSpan,
+  a: MarkdownLink,
 };
 
 const urlTransform: UrlTransform = (url, key) => {
@@ -348,6 +503,15 @@ export interface MessageContentProps {
   inlineRolls?: readonly InlineRollView[];
   /** #130 CP5: persisted `<speak>` voices, matched to speak cards by tag index. */
   inlineVoices?: readonly PresentationView[];
+  /**
+   * The voice of a closed `<speak>` may still arrive with the persisted row
+   * (#176). Defaults to `streaming`; also true between a reply's end and that row.
+   */
+  voicePending?: boolean;
+  /** #176: persisted `<speak>` attempts, matched to speak cards by tag index. */
+  inlineSpeaks?: readonly InlineSpeakAttemptView[];
+  getSpeakUiState?: (messageId: number, tagIndex: number) => SpeakUiState;
+  onRetrySpeak?: (messageId: number, tagIndex: number) => void;
   /** Conversation agent instance name for roll chip titles. */
   assistantName?: string;
   /** Internal scope prefix for nested inline-tag bodies (#138 LifeUp claim identity). */
@@ -361,8 +525,12 @@ export function MessageContent({
   localFilePending,
   inlineTags,
   streaming = false,
+  voicePending = streaming,
   inlineRolls,
   inlineVoices,
+  inlineSpeaks,
+  getSpeakUiState,
+  onRetrySpeak,
   assistantName,
   lifeupScope = '',
 }: MessageContentProps) {
@@ -371,147 +539,34 @@ export function MessageContent({
     [content, inlineTags, streaming],
   );
 
-  const components = useMemo<Components>(() => {
-    const target: LocalFilePreviewTarget | undefined =
-      conversationId !== undefined && messageId !== undefined ? { conversationId, messageId } : undefined;
-    const tagAt = (ref: unknown) => {
-      const placed = typeof ref === 'string' ? tags[Number(ref)] : undefined;
-      if (!placed) return null;
-      const nestedScope = lifeupScope
-        ? `${lifeupScope}/tag:${placed.index}`
-        : `tag:${placed.index}`;
-      const scopedRenderBody = (body: string) => (
-        <MessageContent
-          content={body}
-          conversationId={conversationId}
-          messageId={messageId}
-          localFilePending={localFilePending}
-          assistantName={assistantName}
-          lifeupScope={nestedScope}
-        />
-      );
-      const roll = inlineRolls?.find((r) => r.tagIndex === placed.index);
-      const media = inlineVoices?.find((v) => v.inlineTagIndex === placed.index)?.media;
-      const voice = media ? (
-        <AudioPlayerBubble attachment={media} conversationId={conversationId} transcriptEligible />
-      ) : undefined;
-      return (
-        <InlineTagView
-          tag={placed.tag}
-          streaming={streaming}
-          renderBody={scopedRenderBody}
-          roll={roll}
-          voice={voice}
-          assistantName={assistantName}
-        />
-      );
-    };
-    return {
-      ...MD_COMPONENTS,
-      pre({ children }) {
-        const codeChild = (Array.isArray(children) ? children : [children]).find(
-          (child) => typeof child === 'object' && child !== null && 'props' in child,
-        ) as { props?: { className?: string; children?: ReactNode } } | undefined;
-        if (codeChild?.props) {
-          const className = codeChild.props.className ?? '';
-          const lang =
-            className
-              .split(' ')
-              .find((token) => token.startsWith('language-'))
-              ?.replace('language-', '') ?? '';
-          return (
-            <CodeBlock
-              lang={lang}
-              code={extractText(codeChild.props.children)}
-              codeClassName={className}
-              streaming={streaming}
-            >
-              {codeChild.props.children}
-            </CodeBlock>
-          );
-        }
-        return <pre className="app-code-block">{children}</pre>;
-      },
-      div({ node: _node, children, ...rest }) {
-        const ref = (rest as Record<string, unknown>)['data-itag-ref'];
-        if (ref !== undefined) return tagAt(ref);
-        const divEl = <div {...rest}>{children}</div>;
-        if (rest.style !== undefined) {
-          return <TopLevelObservationCase kind="html">{divEl}</TopLevelObservationCase>;
-        }
-        return divEl;
-      },
-      figure({ node: _node, children, ...rest }) {
-        return (
-          <TopLevelObservationCase kind="html">
-            <figure {...rest}>{children}</figure>
-          </TopLevelObservationCase>
-        );
-      },
-      span({ node: _node, children, ...rest }) {
-        const ref = (rest as Record<string, unknown>)['data-itag-ref'];
-        if (ref !== undefined) return tagAt(ref);
-        return <span {...rest}>{children}</span>;
-      },
-      a({ node: _node, href, children, ...rest }) {
-        const rawHref = fromLocalFileMarker(href);
-        if (rawHref !== null) {
-          return (
-            <LocalFileLink rawHref={rawHref} target={target} pending={localFilePending}>
-              {children}
-            </LocalFileLink>
-          );
-        }
-        const { [LIFEUP_OCC_ATTR]: occRaw, ...anchorRest } = rest as AnchorHTMLAttributes<HTMLAnchorElement> & {
-          [LIFEUP_OCC_ATTR]?: string;
-        };
-        if (typeof href === 'string' && isClaimableLifeUpHref(href)) {
-          const pending = messageId === undefined && (streaming || Boolean(localFilePending));
-          if (messageId !== undefined || pending) {
-            const occurrence = typeof occRaw === 'string' && /^\d+$/.test(occRaw) ? Number(occRaw) : 0;
-            return (
-              <LifeUpLink
-                href={href}
-                messageId={messageId}
-                scope={lifeupScope}
-                occurrence={occurrence}
-                pending={pending}
-                anchorProps={anchorRest}
-              >
-                {children}
-              </LifeUpLink>
-            );
-          }
-        }
-        return (
-          <a href={href} {...anchorRest}>
-            {children}
-          </a>
-        );
-      },
-    };
-  }, [
-    conversationId,
-    messageId,
-    localFilePending,
-    tags,
-    streaming,
-    inlineRolls,
-    inlineVoices,
-    assistantName,
-    lifeupScope,
-  ]);
-
   return (
     <div className="app-md">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath, remarkLocalFileLinks]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, RAW_HTML_SCHEMA], rehypeLifeUpIndex, rehypeHighlight, rehypeKatex]}
-        urlTransform={urlTransform}
-        components={components}
+      <MessageRenderContext.Provider
+        value={{
+          tags,
+          conversationId,
+          messageId,
+          localFilePending,
+          streaming,
+          voicePending,
+          inlineRolls,
+          inlineVoices,
+          inlineSpeaks,
+          getSpeakUiState,
+          onRetrySpeak,
+          assistantName,
+          lifeupScope,
+        }}
       >
-        {markdown}
-      </ReactMarkdown>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, remarkMath, remarkLocalFileLinks]}
+          rehypePlugins={[rehypeRaw, [rehypeSanitize, RAW_HTML_SCHEMA], rehypeLifeUpIndex, rehypeHighlight, rehypeKatex]}
+          urlTransform={urlTransform}
+          components={MARKDOWN_COMPONENTS}
+        >
+          {markdown}
+        </ReactMarkdown>
+      </MessageRenderContext.Provider>
     </div>
   );
 }

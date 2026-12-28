@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Edit2, GitBranch, RotateCw } from 'lucide-react';
 import type { AssistantRunTraceProjection, MessageRole, MessageView } from './types';
 import type { OptimisticUserRow, RuntimeAssistantRow } from './runtime/types';
-import { MessageContent } from './MessageContent';
+import { MessageContent, type MessageContentProps } from './MessageContent';
 import { SpoilerUnlockContext } from './inlineTags/spoilerUnlock';
 import { TimerTimelineContext, findLaterTimerResolution } from './inlineTags/timerContext';
 import { hasVisibleBody } from './inlineTags/placeholders';
@@ -99,6 +99,9 @@ export interface MessageTimelineProps {
   onBranchMessage?: (id: number, snippet: string) => void;
   /** Saves an edited assistant body in place; no truncate, no regenerate (#107). */
   onSaveAssistantMessage?: (id: number, content: string) => Promise<unknown>;
+  /** #176: this page's own state of a `<speak>`, and asking for its voice again. */
+  getSpeakUiState?: MessageContentProps['getSpeakUiState'];
+  onRetrySpeak?: MessageContentProps['onRetrySpeak'];
   /** Replaces the built-in modal for 收藏正文 only; attachments / artifacts always use it (#74). */
   onCollectMessage?: (message: MessageView) => void;
   assistantName?: string;
@@ -116,6 +119,8 @@ function MessageRowItem({
   onRegenerateMessage,
   onBranchMessage,
   onSaveAssistantMessage,
+  getSpeakUiState,
+  onRetrySpeak,
   onCollect,
   assistantName,
   avatarUrl,
@@ -129,6 +134,8 @@ function MessageRowItem({
   onRegenerateMessage?: (id: number, isLatestUser: boolean) => void;
   onBranchMessage?: (id: number, snippet: string) => void;
   onSaveAssistantMessage?: (id: number, content: string) => Promise<unknown>;
+  getSpeakUiState?: MessageContentProps['getSpeakUiState'];
+  onRetrySpeak?: MessageContentProps['onRetrySpeak'];
   onCollect?: (message: MessageView, choice: CollectChoice) => void;
   assistantName?: string;
   /** Set for user / assistant rows; other roles keep a text label. */
@@ -149,8 +156,6 @@ function MessageRowItem({
     presentations,
     hasPresentations,
     inlineVoices,
-    // One split per message object: `inlineVoices` feeds MessageContent's
-    // markdown components, so a fresh array would remount every tag (CP5-F02).
   } = useMemo(() => messageArtifacts(message), [message]);
   const hasReasoning = Boolean(message.reasoningContent);
   // Body as shown after inline-tag projection (a pure <pin> shows nothing, #130 D-F).
@@ -255,6 +260,9 @@ function MessageRowItem({
                   inlineTags={inlineTagRole(message.role)}
                   inlineRolls={message.inlineRolls}
                   inlineVoices={inlineVoices}
+                  inlineSpeaks={message.inlineSpeaks}
+                  getSpeakUiState={getSpeakUiState}
+                  onRetrySpeak={onRetrySpeak}
                   assistantName={assistantName}
                 />
               ) : hasAttachments || hasVoiceToolErrors || hasPresentations || message.content?.trim() ? null : (
@@ -384,6 +392,8 @@ export function MessageTimeline({
   onRegenerateMessage,
   onBranchMessage,
   onSaveAssistantMessage,
+  getSpeakUiState,
+  onRetrySpeak,
   onCollectMessage,
   assistantName,
   assistantPresetId,
@@ -468,6 +478,8 @@ export function MessageTimeline({
                 onRegenerateMessage={onRegenerateMessage}
                 onBranchMessage={onBranchMessage}
                 onSaveAssistantMessage={onSaveAssistantMessage}
+                getSpeakUiState={getSpeakUiState}
+                onRetrySpeak={onRetrySpeak}
                 onCollect={handleCollect}
                 assistantName={assistantName}
                 avatarUrl={avatarFor(message.role)}
@@ -532,6 +544,7 @@ export function MessageTimeline({
                 localFilePending
                 inlineTags="assistant"
                 streaming={runtimeAssistant.isStreaming}
+                voicePending={runtimeAssistant.terminalKind !== 'error'}
                 assistantName={assistantName}
               />
             ) : runtimeAssistant.thinking ||

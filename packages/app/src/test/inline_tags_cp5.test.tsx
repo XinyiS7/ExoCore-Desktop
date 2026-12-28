@@ -116,10 +116,10 @@ describe('speak card ← persisted voice', () => {
     expect(container.querySelector('[data-testid="message-presentation-media"]')).toBeNull();
   });
 
-  it('a speak without a persisted voice keeps its placeholder', () => {
+  it('a closed speak with neither a voice nor an attempt is a static notice (#176)', () => {
     const { container } = renderTimeline([message('<speak>你好</speak>', [])]);
     const card = container.querySelector('[data-itag="speak"]');
-    expect(card?.querySelector('.app-itag-speak-label')?.textContent).toBe('语音');
+    expect(card?.querySelector('.app-itag-speak-label')?.textContent).toBe('语音不可用');
     expect(container.querySelectorAll('audio')).toHaveLength(0);
   });
 

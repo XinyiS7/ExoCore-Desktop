@@ -36,7 +36,7 @@ describe('MessageContent inline tags', () => {
     const { container } = render(
       <MessageContent content={'开头\n\n<speak emotion="soft">悄悄话</speak>\n\n结尾'} inlineTags="assistant" />,
     );
-    expect(container.querySelector('[data-itag="speak"]')?.getAttribute('aria-label')).toBe('语音');
+    expect(container.querySelector('[data-itag="speak"]')?.getAttribute('aria-label')).toBe('语音不可用');
     expect(container.textContent).not.toContain('悄悄话');
     expect(container.textContent).toContain('结尾');
   });
@@ -46,8 +46,9 @@ describe('MessageContent inline tags', () => {
     expect(live.container.querySelector('.app-itag-speak--live')).not.toBeNull();
     live.unmount();
     const cut = render(<MessageContent content="<speak>说到一半" inlineTags="assistant" />);
-    expect(cut.container.querySelector('[data-itag="speak"]')?.getAttribute('aria-label')).toBe('语音未完成');
-    expect(cut.container.textContent).not.toContain('说到一半');
+    // #176: once persisted, the text received so far is shown instead of a card.
+    expect(cut.container.querySelector('[data-itag="speak"]')).toBeNull();
+    expect(cut.container.textContent).toBe('说到一半');
   });
 
   it('holds back a half tag while streaming', () => {

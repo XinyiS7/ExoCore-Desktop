@@ -69,6 +69,11 @@ function projectInlineTags(content: string, role: InlineTagRole, streaming: bool
       parts.push({ kind: 'text', text: segment.text, start: segment.start });
     } else if (role === 'user' ? !USER_KINDS.has(segment.tag.kind) : USER_ONLY_KINDS.has(segment.tag.kind)) {
       parts.push({ kind: 'text', text: segment.raw, start: segment.start });
+    } else if (segment.tag.kind === 'speak' && !segment.tag.closed && !streaming) {
+      // #176: nothing more will arrive and no voice will be made, so what was
+      // received reads as ordinary text; only the tag head goes.
+      const { body } = segment.tag;
+      parts.push({ kind: 'text', text: body, start: segment.start + segment.raw.length - body.length });
     } else if (!HIDDEN_KINDS.has(segment.tag.kind)) {
       parts.push({ kind: 'tag', tag: segment.tag, index: segment.index });
     }
