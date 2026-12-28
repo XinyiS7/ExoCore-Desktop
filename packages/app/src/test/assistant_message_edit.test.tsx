@@ -140,7 +140,7 @@ describe('useEditAssistantMessageMutation', () => {
       totalCount: 2,
     } as MessagePage);
     client.setQueryData<InfiniteData<MessagePage, number>>(queryKeys.messages(9), {
-      pages: [page([message({ id: 72, content: 'later' })], 0), page([message()], 1)],
+      pages: [page([message({ id: 72, content: 'later' })], 0), page([message({ inlineSpeaks: [{ tagIndex: 0, status: 'rendered', errorCode: null, retryable: false }] })], 1)],
       pageParams: [0, 1],
     });
     const mock = installFetch([
@@ -160,6 +160,9 @@ describe('useEditAssistantMessageMutation', () => {
             attachment_ids: [],
             attachments_meta: [],
             created_at: '2026-11-04T00:00:00Z',
+            // #176: what became of the voices is the backend's word, taken as it is.
+            inline_speaks: [{ tag_index: 0, status: 'unrendered', error_code: null, retryable: true }],
+            presentations: [],
           }),
       },
     ]);
@@ -178,5 +181,9 @@ describe('useEditAssistantMessageMutation', () => {
     const cached = client.getQueryData<InfiniteData<MessagePage, number>>(queryKeys.messages(9));
     expect(cached?.pages[1].messages[0].content).toBe('clean');
     expect(cached?.pages[0].messages[0].content).toBe('later');
+    expect(cached?.pages[1].messages[0].inlineSpeaks).toEqual([
+      { tagIndex: 0, status: 'unrendered', errorCode: null, retryable: true },
+    ]);
+    expect(cached?.pages[1].messages[0].presentations).toEqual([]);
   });
 });

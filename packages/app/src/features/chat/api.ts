@@ -1,6 +1,6 @@
 import { apiFetch } from 'exo-shared/api';
 import { normalizePinColor } from './inlineTags/pinColors';
-import { normalizeInlineAuthor, normalizeInlineSpeakList } from './inlineTags/speakContract';
+import { normalizeInlineAuthor, normalizeInlineSpeakAttempt, normalizeInlineSpeakList } from './inlineTags/speakContract';
 import { normalizeVoiceToolErrorList } from './voice/contract';
 import { normalizeMessageAttachments } from './attachments/projection';
 import { normalizePresentations } from './presentations/projection';
@@ -15,6 +15,7 @@ import type {
   DeliveryState,
   FailedTimerView,
   InlineRollView,
+  InlineSpeakAttemptView,
   InlineStateView,
   AssistantRunTraceItem,
   AssistantRunTraceProjection,
@@ -29,6 +30,7 @@ import type {
   MessagePageEnvelope,
   MessageRow,
   MessageView,
+  PresentationView,
   ProjectRow,
   SessionPromptRevisionView,
   SessionReloadView,
@@ -710,6 +712,97 @@ export async function editAssistantMessage(
     throw contractError('消息编辑接口返回格式异常', raw);
   }
   return normalizeMessageRow(raw as unknown as MessageRow);
+}
+
+/** What one retry of a `<speak>` came to (#176, contract v2 §10.1). `message` is ready to show. */
+export type InlineSpeakRetryOutcome =
+  | { kind: 'rendered'; attempt: InlineSpeakAttemptView; presentation: PresentationView }
+  /** The backend recorded this failure. */
+  | { kind: 'failed'; attempt: InlineSpeakAttemptView }
+  /** It could not even record it (Erratum E1): the state must be read again. */
+  | { kind: 'failed_unpersisted'; code: string }
+  | {
+      kind:
+        | 'stale_or_ineligible'
+        | 'content_changed'
+        | 'in_progress'
+        | 'superseded'
+        | 'rejected'
+        | 'malformed_response'
+        | 'transport_error';
+      message: string;
+    };
+
+/**
+ * POST .../messages/<messageId>/speak/<tagIndex>/retry/ — no body: the backend
+ * speaks the persisted text. Resolves for every answer, and for none.
+ */
+export async function retryInlineSpeak(
+  conversationId: number,
+  messageId: number,
+  tagIndex: number,
+): Promise<InlineSpeakRetryOutcome> {
+  let raw: unknown;
+  try {
+    raw = await apiFetch(
+      `/api/agents/conversations/${conversationId}/messages/${messageId}/speak/${tagIndex}/retry/`,
+      { method: 'POST' },
+    );
+  } catch (cause) {
+    const { status, body } = toAppApiError(cause);
+    return readSpeakRefusal(status, isRecord(body) ? body : {}, tagIndex);
+  }
+  const attempt = isRecord(raw) ? readSpeakAttempt(raw, tagIndex) : null;
+  const [presentation] = isRecord(raw) ? normalizePresentations([raw.presentation]) : [];
+  if (
+    !isRecord(raw) ||
+    raw.status !== 'rendered' ||
+    attempt?.status !== 'rendered' ||
+    presentation?.surface !== 'voice' ||
+    presentation.inlineTagIndex !== tagIndex
+  ) {
+    return { kind: 'malformed_response', message: '语音响应格式异常，正在同步最新状态' };
+  }
+  return { kind: 'rendered', attempt, presentation };
+}
+
+function readSpeakAttempt(body: Record<string, unknown>, tagIndex: number): InlineSpeakAttemptView | null {
+  const attempt = normalizeInlineSpeakAttempt(body.inline_speak);
+  return attempt?.tagIndex === tagIndex ? attempt : null;
+}
+
+const SPEAK_FAILED_STATUSES: ReadonlySet<number | null> = new Set([422, 500, 502, 503, 504]);
+
+function readSpeakRefusal(
+  status: number | null,
+  body: Record<string, unknown>,
+  tagIndex: number,
+): InlineSpeakRetryOutcome {
+  const say = (fallback: string) => (typeof body.error === 'string' && body.error !== '' ? body.error : fallback);
+  if (status === 404) return { kind: 'stale_or_ineligible', message: say('未找到对应的语音消息') };
+  if (status === 409) {
+    switch (body.code) {
+      case 'speak_content_changed':
+        return { kind: 'content_changed', message: say('消息内容已修改，请重新合成') };
+      case 'speak_retry_in_progress':
+        return { kind: 'in_progress', message: '该段语音仍在后台合成中，请稍后再试' };
+      case 'speak_retry_superseded':
+        return { kind: 'superseded', message: say('该次重试已被更新的请求接管') };
+      default:
+        return { kind: 'rejected', message: say('当前无法合成语音，请稍后再试') };
+    }
+  }
+  if (SPEAK_FAILED_STATUSES.has(status)) {
+    const attempt = readSpeakAttempt(body, tagIndex);
+    if (attempt?.status === 'failed') return { kind: 'failed', attempt };
+    if (status === 500 && body.inline_speak === null) {
+      return { kind: 'failed_unpersisted', code: typeof body.code === 'string' ? body.code : 'artifact_publish_failed' };
+    }
+    if (status === 422 && !('inline_speak' in body)) {
+      return { kind: 'stale_or_ineligible', message: say('该段语音当前无法合成') };
+    }
+  }
+  return { kind: 'transport_error', message: '网络连接异常，请检查服务后重试' };
 }
 
 export interface LocalFilePreview {

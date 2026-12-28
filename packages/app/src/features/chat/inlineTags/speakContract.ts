@@ -1,4 +1,10 @@
-import type { InlineSpeakAttemptView, InlineSpeakStatus, MessageRole } from '../types';
+import type {
+  InlineSpeakAttemptView,
+  InlineSpeakStatus,
+  MessageRole,
+  MessageView,
+  PresentationView,
+} from '../types';
 
 /**
  * Wire rules of inline `<speak>` attempts and inline-tag authors (#176, contract
@@ -66,6 +72,24 @@ export function normalizeInlineSpeakList(raw: unknown, role: MessageRole): Inlin
     if (attempt && !byIndex.has(attempt.tagIndex)) byIndex.set(attempt.tagIndex, attempt);
   }
   return [...byIndex.values()].sort((a, b) => a.tagIndex - b.tagIndex);
+}
+
+/** The message with one speak's new state; its voice is `presentation`, or none. The rest is untouched. */
+export function withSpeakAttempt(
+  message: MessageView,
+  attempt: InlineSpeakAttemptView,
+  presentation: PresentationView | null,
+): MessageView {
+  const { tagIndex } = attempt;
+  const isOwnVoice = (item: PresentationView) => item.surface === 'voice' && item.inlineTagIndex === tagIndex;
+  const others = (message.presentations ?? []).filter((item) => !isOwnVoice(item));
+  return {
+    ...message,
+    inlineSpeaks: [...(message.inlineSpeaks ?? []).filter((item) => item.tagIndex !== tagIndex), attempt].sort(
+      (a, b) => a.tagIndex - b.tagIndex,
+    ),
+    presentations: presentation ? [...others, presentation] : others,
+  };
 }
 
 const FAILURE_MESSAGES: ReadonlyMap<string, string> = new Map([

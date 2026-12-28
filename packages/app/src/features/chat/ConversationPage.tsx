@@ -28,6 +28,7 @@ import { resolveSendGate } from './inlineTags/sendGate';
 import { DiceRollOverlay } from './inlineTags/DiceRollOverlay';
 import { RollReplayContext } from './inlineTags/rollReplay';
 import { useComposerToys } from './inlineTags/useComposerToys';
+import { useInlineSpeakController } from './inlineTags/useInlineSpeakController';
 import type { ReconcileOutcome } from './runtime/types';
 import { readBackTarget } from './backTarget';
 import { MessageMinimap } from './minimap/MessageMinimap';
@@ -131,6 +132,10 @@ export function ConversationPage() {
   const pagesQuery = useMessagePagesQuery(id);
   const merged = pagesQuery.data;
   const historyBusy = pagesQuery.fetchStatus !== 'idle';
+  // A failed re-read keeps what is shown: replacing the timeline would cut off a
+  // playing voice and hide the speak card that is waiting for that read (#176).
+  const historyOutdated = pagesQuery.isRefetchError;
+  const historyFailed = pagesQuery.isError && !historyOutdated;
   const editAssistantMessage = useEditAssistantMessageMutation(id);
 
   // P1D: one live catalog and one Conversation-local control owner. The
@@ -401,6 +406,13 @@ export function ConversationPage() {
     isTurnActive: isOperationPending,
     historyBusy,
     atBottom: !isAwayFromBottom && !hasActiveMessageJump,
+  });
+  const speak = useInlineSpeakController({
+    conversationId: id,
+    rows: merged?.rows,
+    // A turn sent from here reconciles the history itself when it ends.
+    isFetchingMessages: historyBusy || busy,
+    refetchCurrentPages: pagesQuery.refetch,
   });
   const gate = resolveSendGate(inlineState);
   const backgroundStop = useBackgroundStop(id, gate.phase, conversationQuery.dataUpdatedAt);
@@ -955,7 +967,7 @@ export function ConversationPage() {
                 <LoadingState label="正在加载消息…" />
               ) : null}
 
-              {pagesQuery.isError ? (
+              {historyFailed ? (
                 toAppApiError(pagesQuery.error).status === 404 ? (
                   <ErrorState
                     title="消息历史不可用"
@@ -971,7 +983,7 @@ export function ConversationPage() {
                 )
               ) : null}
 
-              {merged !== undefined && !pagesQuery.isError ? (
+              {merged !== undefined && !historyFailed ? (
                 merged.rows.length === 0 && !merged.hasOlder && !optimisticUser && !runtimeAssistant ? (
                   <EmptyState
                     title="还没有消息"
@@ -992,6 +1004,8 @@ export function ConversationPage() {
                     onRegenerateMessage={handleRegenerateMessage}
                     onBranchMessage={handleBranchMessage}
                     onSaveAssistantMessage={handleSaveAssistantMessage}
+                    getSpeakUiState={speak.getSpeakUiState}
+                    onRetrySpeak={speak.retrySpeak}
                     assistantName={assistantName}
                     assistantPresetId={conversation?.agentPresetId ?? null}
                   />
@@ -1004,8 +1018,8 @@ export function ConversationPage() {
                   with an empty canonical set — stale cached rows are never
                   exposed by the error path — and is mutually exclusive with
                   the canonical timeline above (merged undefined vs defined,
-                  isError vs not). */}
-              {(pagesQuery.isPending || pagesQuery.isError) &&
+                  historyFailed vs not). */}
+              {(pagesQuery.isPending || historyFailed) &&
               (optimisticUser || runtimeAssistant) ? (
                 <MessageTimeline
                   conversationId={id}
@@ -1096,6 +1110,13 @@ export function ConversationPage() {
       {syncFailed ? (
         <p className="app-itag-block" role="status">
           消息记录同步失败，正在自动重试
+        </p>
+      ) : historyOutdated ? (
+        <p className="app-itag-block" role="status">
+          消息记录同步失败，当前显示的是上次读到的内容
+          <button type="button" className="app-btn app-btn-xs" onClick={() => void pagesQuery.refetch()}>
+            重新读取
+          </button>
         </p>
       ) : null}
 

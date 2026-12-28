@@ -372,24 +372,38 @@ export function useTheaterDocumentMutations(conversationId: number) {
   };
 }
 
+/** Replace one row in whichever loaded page holds it; other pages keep their identity. */
+export function patchMessageAcrossPages(
+  queryClient: QueryClient,
+  conversationId: number,
+  messageId: number,
+  update: (row: MessageView) => MessageView,
+): void {
+  queryClient.setQueryData<InfiniteData<MessagePage, number>>(
+    queryKeys.messages(conversationId),
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) =>
+          page.messages.some((row) => row.id === messageId)
+            ? { ...page, messages: page.messages.map((row) => (row.id === messageId ? update(row) : row)) }
+            : page,
+        ),
+      },
+  );
+}
+
+/** Loaded history of exactly this conversation: re-read now if it is shown, else when it is next opened. */
+export function invalidateMessagePages(queryClient: QueryClient, conversationId: number): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: queryKeys.messages(conversationId), exact: true });
+}
+
 export function useEditAssistantMessageMutation(conversationId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ messageId, content }: { messageId: number; content: string }) =>
       editAssistantMessage(conversationId, messageId, content),
-    onSuccess: (edited) => {
-      queryClient.setQueryData<InfiniteData<MessagePage, number>>(
-        queryKeys.messages(conversationId),
-        (data) =>
-          data && {
-            ...data,
-            pages: data.pages.map((page) => ({
-              ...page,
-              messages: page.messages.map((row) => (row.id === edited.id ? edited : row)),
-            })),
-          },
-      );
-    },
+    onSuccess: (edited) => patchMessageAcrossPages(queryClient, conversationId, edited.id, () => edited),
   });
 }
 
