@@ -111,7 +111,6 @@ describe('roll owner: human / ai and the historical user / assistant (#176)', ()
     ['assistant', 'Ecki 掷骰', '重播 Ecki 掷骰 1d20 结果 7', 'assistant'],
     ['human', '掷骰', '重播掷骰 1d20 结果 7', 'user'],
     ['user', '掷骰', '重播掷骰 1d20 结果 7', 'user'],
-    ['ghost', '掷骰', '重播掷骰 1d20 结果 7', 'user'],
   ])('by="%s": chip title and replay', (by, title, name, replayedBy) => {
     const replay = vi.fn<(payload: RollReplayPayload) => void>();
     renderV4(
@@ -123,6 +122,23 @@ describe('roll owner: human / ai and the historical user / assistant (#176)', ()
     expect(chip.title).toBe(`${title} · 点击重播特效`);
     fireEvent.click(chip);
     expect(replay.mock.calls).toEqual([[{ expr: '1d20', dice: [7], total: 7, by: replayedBy }]]);
+  });
+
+  it.each(['ghost', 'Human', 'AI', 'system'])('by="%s" is nobody known: a neutral chip that replays for no one', (by) => {
+    const replay = vi.fn<(payload: RollReplayPayload) => void>();
+    const { container } = renderV4(
+      <RollReplayContext.Provider value={replay}>
+        <MessageContent content={result(by)} inlineTags="user" assistantName="Ecki" />
+      </RollReplayContext.Provider>,
+    );
+    const chip = screen.getByTitle('掷骰（来源未知）');
+    expect(chip).toHaveTextContent('1d20 → 7 = 7');
+    expect(chip).not.toHaveAttribute('aria-label');
+    expect(screen.queryByRole('button', { name: /掷骰/ })).toBeNull();
+    fireEvent.click(chip);
+    expect(replay).not.toHaveBeenCalled();
+    expect(container.innerHTML).not.toContain('Ecki');
+    expect(extractRollResultFromMessage(result(by), '1d20', 1)).toBeNull();
   });
 
   it.each([

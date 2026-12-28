@@ -300,7 +300,16 @@ export function InlineTagView({
       );
     case 'roll_result': {
       // A user `<roll>` is immediately followed by its own result; the result chip alone carries it.
-      const byAi = normalizeInlineAuthor(tag.by) === 'ai';
+      const owner = normalizeInlineAuthor(tag.by);
+      if (owner === null) {
+        // A replay is always somebody's throw, so a result by nobody known has none.
+        return (
+          <Chip icon={<Dices size={12} aria-hidden="true" />} title="掷骰（来源未知）">
+            {tag.expr} → {tag.dice.join(', ')} = <strong>{tag.total}</strong>
+          </Chip>
+        );
+      }
+      const byAi = owner === 'ai';
       const rollOwnerLabel = byAi ? assistantRollLabel : '掷骰';
       return (
         <Chip

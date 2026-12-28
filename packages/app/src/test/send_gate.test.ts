@@ -30,7 +30,7 @@ describe('inline_state v1 normalization', () => {
       pendingQueueCount: 2,
       backendTurnRunning: false,
       runtimeRecoveryPending: false,
-      pins: [{ id: 1, content: '带伞', author: 'user', color: 'lavender', createdAt: '2026-12-25T18:55:00+00:00' }],
+      pins: [{ id: 1, content: '带伞', author: 'human', color: 'lavender', createdAt: '2026-12-25T18:55:00+00:00' }],
       timers: [{ id: 2, title: '看火', fireAt: '2026-12-25T19:05:00+00:00', createdAt: '2026-12-25T18:55:00+00:00' }],
       failedTimers: [
         {
