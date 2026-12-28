@@ -113,9 +113,9 @@ describe('normalizePins', () => {
         ],
       }),
     ).toEqual([
-      { id: 3, content: '带伞', author: 'user', color: 'butter', createdAt: '2026-11-13T15:00:00Z' },
-      { id: 5, content: '带钥匙', author: 'assistant', color: 'crimson', createdAt: '2026-11-13T15:01:00Z' },
-      { id: 6, content: '未知色降级', author: 'user', color: 'butter', createdAt: '2026-11-13T15:02:00Z' },
+      { id: 3, content: '带伞', author: 'human', color: 'butter', createdAt: '2026-11-13T15:00:00Z' },
+      { id: 5, content: '带钥匙', author: 'ai', color: 'crimson', createdAt: '2026-11-13T15:01:00Z' },
+      { id: 6, content: '未知色降级', author: 'human', color: 'butter', createdAt: '2026-11-13T15:02:00Z' },
     ]);
     expect(normalizePins(undefined)).toEqual([]);
   });

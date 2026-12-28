@@ -219,6 +219,8 @@ export interface MessageRow {
   presentations?: unknown;
   /** #130 CP2 assistant roll results; normalized fail-closed at the API boundary. */
   inline_rolls?: unknown;
+  /** #176 inline `<speak>` attempts; normalized fail-closed at the API boundary. */
+  inline_speaks?: unknown;
   /** #176 deferred delivery of a user row; unknown values are contract errors. */
   delivery_state?: unknown;
   created_at: string;
@@ -338,9 +340,22 @@ export interface FailedTimerView {
 export interface ConversationPinView {
   id: number;
   content: string;
-  author: 'user' | 'assistant';
+  /** Inline-tag author domain (#176), not `MessageRole`. */
+  author: 'human' | 'ai';
   color: PinColor;
   createdAt: string;
+}
+
+/** #176: `unrendered` is derived by the backend (closed and speakable, never synthesized). */
+export type InlineSpeakStatus = 'rendered' | 'failed' | 'retrying' | 'unrendered';
+
+/** State of one closed `<speak>` (`inline_speaks[]`), keyed by tag index. */
+export interface InlineSpeakAttemptView {
+  tagIndex: number;
+  status: InlineSpeakStatus;
+  /** Set for `failed` only. */
+  errorCode: string | null;
+  retryable: boolean;
 }
 
 /** One persisted assistant `<roll>` result (`inline_rolls[]`), keyed by tag index. */
@@ -400,6 +415,8 @@ export interface MessageView {
   presentations?: PresentationView[];
   /** #130 CP2; optional for older fixtures, the API adapter always emits an array. */
   inlineRolls?: InlineRollView[];
+  /** #176; optional for older fixtures, the API adapter always emits an array. */
+  inlineSpeaks?: InlineSpeakAttemptView[];
   /** #176; optional for older fixtures, the API adapter always emits it. */
   deliveryState?: DeliveryState;
   createdAt: string;

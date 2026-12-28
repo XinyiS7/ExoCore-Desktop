@@ -117,16 +117,16 @@
     ]
   },
   {
-    "name": "roll result by user",
-    "input": "<roll_result expr=\"1d20\" by=\"user\" dice=\"7\" total=\"7\">",
+    "name": "roll result by human",
+    "input": "<roll_result expr=\"1d20\" by=\"human\" dice=\"7\" total=\"7\">",
     "tags": [
       {
         "kind": "roll_result",
         "index": 0,
         "start": 0,
-        "raw": "<roll_result expr=\"1d20\" by=\"user\" dice=\"7\" total=\"7\">",
+        "raw": "<roll_result expr=\"1d20\" by=\"human\" dice=\"7\" total=\"7\">",
         "expr": "1d20",
-        "by": "user",
+        "by": "human",
         "dice": [
           7
         ],
@@ -136,15 +136,15 @@
   },
   {
     "name": "roll result with negative total",
-    "input": "<roll_result expr=\"1d4-5\" by=\"assistant\" dice=\"2\" total=\"-3\">",
+    "input": "<roll_result expr=\"1d4-5\" by=\"ai\" dice=\"2\" total=\"-3\">",
     "tags": [
       {
         "kind": "roll_result",
         "index": 0,
         "start": 0,
-        "raw": "<roll_result expr=\"1d4-5\" by=\"assistant\" dice=\"2\" total=\"-3\">",
+        "raw": "<roll_result expr=\"1d4-5\" by=\"ai\" dice=\"2\" total=\"-3\">",
         "expr": "1d4-5",
-        "by": "assistant",
+        "by": "ai",
         "dice": [
           2
         ],
@@ -154,7 +154,7 @@
   },
   {
     "name": "roll result needs dice and total",
-    "input": "<roll_result expr=\"1d4\" by=\"user\" dice=\"\" total=\"1\"> <roll_result expr=\"1d4\" by=\"user\" dice=\"1\">",
+    "input": "<roll_result expr=\"1d4\" by=\"human\" dice=\"\" total=\"1\"> <roll_result expr=\"1d4\" by=\"human\" dice=\"1\">",
     "tags": []
   },
   {
@@ -386,5 +386,40 @@
     "name": "staged without at is text",
     "input": "<staged> <staged=01:57>",
     "tags": []
+  },
+  {
+    "name": "spoiler inside inline and fenced code is exempt",
+    "input": "`<spoiler pwd=\"k1\">code</spoiler>`\n```\n<spoiler>fence</spoiler>\n```",
+    "tags": []
+  },
+  {
+    "name": "closed speak after unclosed spoiler is top-level",
+    "input": "<spoiler>半截 <speak emotion=\"calm\">你好</speak>",
+    "tags": [
+      {
+        "kind": "speak",
+        "index": 0,
+        "start": 12,
+        "raw": "<speak emotion=\"calm\">你好</speak>",
+        "emotion": "calm",
+        "body": "你好",
+        "closed": true
+      }
+    ]
+  },
+  {
+    "name": "unclosed speak with emotion preserves body for unmasking",
+    "input": "前文 <speak emotion=\"warm\">说到一半",
+    "tags": [
+      {
+        "kind": "speak",
+        "index": 0,
+        "start": 3,
+        "raw": "<speak emotion=\"warm\">说到一半",
+        "emotion": "warm",
+        "body": "说到一半",
+        "closed": false
+      }
+    ]
   }
 ]

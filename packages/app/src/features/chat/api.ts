@@ -1,5 +1,6 @@
 import { apiFetch } from 'exo-shared/api';
 import { normalizePinColor } from './inlineTags/pinColors';
+import { normalizeInlineAuthor, normalizeInlineSpeakList } from './inlineTags/speakContract';
 import { normalizeVoiceToolErrorList } from './voice/contract';
 import { normalizeMessageAttachments } from './attachments/projection';
 import { normalizePresentations } from './presentations/projection';
@@ -216,23 +217,21 @@ export function normalizeSessionReload(raw: unknown): SessionReloadView | null {
 /** `inline_state.pins` (#130 CP2); malformed items are dropped, absent state = no pins. */
 export function normalizePins(state: unknown): ConversationPinView[] {
   if (!isRecord(state) || !Array.isArray(state.pins)) return [];
-  return state.pins.flatMap((pin: unknown) =>
-    isRecord(pin) &&
-    isInt(pin.id) &&
-    typeof pin.content === 'string' &&
-    (pin.author === 'user' || pin.author === 'assistant') &&
-    typeof pin.created_at === 'string'
+  return state.pins.flatMap((pin: unknown) => {
+    if (!isRecord(pin)) return [];
+    const author = normalizeInlineAuthor(pin.author);
+    return isInt(pin.id) && typeof pin.content === 'string' && author !== null && typeof pin.created_at === 'string'
       ? [
           {
             id: pin.id,
             content: pin.content,
-            author: pin.author,
+            author,
             color: normalizePinColor(pin.color),
             createdAt: pin.created_at,
           },
         ]
-      : [],
-  );
+      : [];
+  });
 }
 
 /**
@@ -493,6 +492,7 @@ export function normalizeMessageRow(row: MessageRow): MessageView {
     attachments: normalizeMessageAttachments(row.attachments, row.attachments_meta),
     presentations: normalizePresentations(row.presentations),
     inlineRolls: row.role === 'assistant' ? normalizeInlineRolls(row.inline_rolls) : [],
+    inlineSpeaks: normalizeInlineSpeakList(row.inline_speaks, row.role),
     deliveryState: normalizeDeliveryState(row.delivery_state),
     createdAt: row.created_at,
   };

@@ -131,7 +131,7 @@ export function PinBoard({
       {pins.map((pin, i) => {
         const closing = remove.isPending && remove.variables === pin.id;
         const expanded = expandedIds.has(pin.id) || failedId === pin.id;
-        const authorLabel = pin.author === 'user' ? '我' : assistantName;
+        const authorLabel = pin.author === 'human' ? '我' : assistantName;
 
         if (!expanded) {
           return (

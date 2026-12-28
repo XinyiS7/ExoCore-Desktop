@@ -215,7 +215,7 @@ describe('REQ_20261213 neutral skeleton & theme slot fallback', () => {
         assistantName="Alessandro"
         draftPins={[{ id: 'd1', body: '待发提醒', color: 'butter' }]}
         pins={[
-          { id: 10, content: '已落库便签', author: 'assistant', color: 'mint', createdAt: '2026-12-13T10:00:00Z' },
+          { id: 10, content: '已落库便签', author: 'ai', color: 'mint', createdAt: '2026-12-13T10:00:00Z' },
         ]}
       />,
     );
