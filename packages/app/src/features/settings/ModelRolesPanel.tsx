@@ -30,6 +30,7 @@ import {
   formatEndpointCell,
   formatLaneIssue,
   getEligibleDirectEndpoints,
+  getEligibleIdentityBackgroundEndpoints,
   getEligibleShadowEndpoints,
   getEligibleShadowModelsForEndpoint,
   getSelectableMainModels,
@@ -146,9 +147,10 @@ function MainRoleLaneDrawer({
     localRow.background_endpoint,
     localRow.default_endpoint,
   );
-  const bgEpCandidates = eligibleMainEps.filter((ep) => ep.id !== localRow.default_endpoint);
+  const eligibleBgEps = getEligibleIdentityBackgroundEndpoints(localRow.model, models, endpoints);
+  const bgEpCandidates = eligibleBgEps.filter((ep) => ep.id !== localRow.default_endpoint);
   const isBgEpValid =
-    normalizedBgEp === null || eligibleMainEps.some((ep) => ep.id === normalizedBgEp);
+    normalizedBgEp === null || eligibleBgEps.some((ep) => ep.id === normalizedBgEp);
 
   const eligibleShadowEps = getEligibleShadowEndpoints(models, endpoints);
   const hasExplicitShadow = Boolean(localRow.style_shadow);
@@ -178,7 +180,12 @@ function MainRoleLaneDrawer({
       : (nextEligible[0]?.id ?? 0);
     const currentBg = normalizeBackgroundEndpoint(localRow.background_endpoint, nextDefaultEp);
     const nextBgEp =
-      currentBg !== null && nextEligible.some((ep) => ep.id === currentBg) ? currentBg : null;
+      currentBg !== null &&
+      getEligibleIdentityBackgroundEndpoints(nextModel, models, endpoints).some(
+        (ep) => ep.id === currentBg,
+      )
+        ? currentBg
+        : null;
 
     setLocalRow((prev) => ({
       ...prev,
@@ -284,7 +291,7 @@ function MainRoleLaneDrawer({
       localRow.background_endpoint,
       localRow.default_endpoint,
     );
-    if (finalBg !== null && !eligibleMainEps.some((ep) => ep.id === finalBg)) {
+    if (finalBg !== null && !eligibleBgEps.some((ep) => ep.id === finalBg)) {
       setDrawerError('本体后台端点不可用或与模型不兼容，请重新选择或改为跟随前台。');
       return;
     }
@@ -452,7 +459,7 @@ function MainRoleLaneDrawer({
             </span>
             {!isBgEpValid && (
               <div className="settings-field-warning" role="alert">
-                当前本体后台端点已不可用，保存前请切换为跟随前台或其他有效直连端点。
+                当前本体后台端点已不可用，保存前请切换为跟随前台或其他有效端点。
               </div>
             )}
           </div>

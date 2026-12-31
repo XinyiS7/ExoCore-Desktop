@@ -452,6 +452,96 @@ describe('#149 Model & Run Lanes UI & PUT Rules', () => {
     expect(updatedNeonCells[3]).toHaveTextContent('DS后台 · ds-bg');
   });
 
+  describe('#191 subscription Runtime as identity background', () => {
+    const AGY = 21;
+    const PI = 22;
+
+    function runtimeCatalog(piAdmitted: boolean): ModelCatalog {
+      const catalog = buildElevenMainCatalog();
+      const runtime = (id: number, provider: string, admitted: boolean) => ({
+        id,
+        name: `${provider}-sub`,
+        provider,
+        api_key_alias: null,
+        execution_type: 'managed_runtime',
+        execution_adapter: 'subscription_runtime',
+        payload_format: 'runtime',
+        cache_transport: 'runtime_managed',
+        attachment_transports: [],
+        supports_identity_background: admitted,
+        configured: true,
+        enabled: true,
+      });
+      catalog.endpoints.push(runtime(AGY, 'antigravity', true), runtime(PI, 'pi', piAdmitted));
+      for (const model of catalog.models) {
+        if (model.name === 'gemini-4-neon') model.compatible_endpoint_ids.push(AGY, PI);
+      }
+      catalog.roles.main.forEach((row) => { row.issues = []; row.background_endpoint = null; });
+      catalog.roles.main[10].default_endpoint = 10; // row 11 is deliberately invalid in the base fixture
+      return catalog;
+    }
+
+    async function openRow(position: number) {
+      fireEvent.click(await screen.findByRole('button', { name: `编辑角色 #${position}` }));
+      return screen.findByRole('dialog');
+    }
+    const optionValues = (select: HTMLElement) =>
+      Array.from((select as HTMLSelectElement).options).map((option) => option.value);
+
+    it('offers only the admitted endpoint, only for background, and saves it', async () => {
+      const catalog = runtimeCatalog(false);
+      let putBody: RoleConfigPayload | null = null;
+      activeRoutes.push(
+        { test: '/api/core/model-catalog/', handler: () => jsonResponse(catalog) },
+        {
+          test: '/api/core/config/roles/',
+          method: 'PUT',
+          handler: async (_url, init) => {
+            putBody = JSON.parse(String(init?.body)) as RoleConfigPayload;
+            return jsonResponse(catalog.roles);
+          },
+        },
+      );
+      renderApp(['/settings/models']);
+
+      const dialog = await openRow(1);
+      const background = within(dialog).getByLabelText('本体后台端点');
+      expect(optionValues(background)).toEqual(['', '1', '8', '11', String(AGY)]);
+      expect(optionValues(within(dialog).getByLabelText('前台对话端点'))).not.toContain(String(AGY));
+      expect(optionValues(within(dialog).getByLabelText('影子事务端点 *'))).not.toContain(String(AGY));
+
+      fireEvent.change(background, { target: { value: String(AGY) } });
+      fireEvent.click(within(dialog).getByRole('button', { name: '应用修改' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+      await waitFor(() => expect(putBody).not.toBeNull());
+      expect(putBody!.main[0].background_endpoint).toBe(AGY);
+    });
+
+    it('drops the Runtime background when the new model cannot run on it', async () => {
+      const catalog = runtimeCatalog(false);
+      catalog.roles.main = [{ ...catalog.roles.main[0], background_endpoint: AGY }];
+      activeRoutes.push({ test: '/api/core/model-catalog/', handler: () => jsonResponse(catalog) });
+      renderApp(['/settings/models']);
+
+      const dialog = await openRow(1);
+      const background = within(dialog).getByLabelText('本体后台端点') as HTMLSelectElement;
+      expect(background.value).toBe(String(AGY));
+      fireEvent.change(within(dialog).getByLabelText('基础模型'), { target: { value: 'gemini-4-carbon' } });
+      expect(background.value).toBe('');
+      expect(within(dialog).queryByText(/当前本体后台端点已不可用/)).toBeNull();
+      expect(optionValues(background)).not.toContain(String(AGY));
+    });
+
+    it('offers Pi as soon as the catalog admits it', async () => {
+      activeRoutes.push({ test: '/api/core/model-catalog/', handler: () => jsonResponse(runtimeCatalog(true)) });
+      renderApp(['/settings/models']);
+
+      const background = within(await openRow(1)).getByLabelText('本体后台端点');
+      expect(optionValues(background)).toContain(String(PI));
+    });
+  });
+
   it('support roles show optional background endpoint (跟随前台 when null) and live-update auto shadow summary when gsa background changes', async () => {
     let putBody: RoleConfigPayload | null = null;
     activeRoutes.push({

@@ -4,6 +4,7 @@
 
 export type CadenceMode = 'normal' | 'quiet' | 'deep_quiet';
 export type WakeupEventStatus = 'pending' | 'running' | 'succeeded' | 'failed';
+export type WakeupNoteStatus = 'pending' | 'written' | 'missing' | 'failed';
 export type WakeupLaunchSource = 'auto' | 'agent' | 'notification' | 'user';
 export type WakeupTaskStatus =
   | 'pending'
@@ -61,6 +62,7 @@ export interface WakeupEventListItem {
   domain: string;
   status: WakeupEventStatus;
   content: string;
+  noteStatus: WakeupNoteStatus;
   startedAt: string | null;
   completedAt: string | null;
 }

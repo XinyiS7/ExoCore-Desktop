@@ -108,6 +108,9 @@ export function WakeupLedger({
                       <span className={statusBadgeClass(event.status)}>
                         {event.status}
                       </span>
+                      {event.noteStatus === 'missing' ? (
+                        <span className="app-chip app-chip--danger">手记未成</span>
+                      ) : null}
                       <span className="app-chip app-chip--subtle">
                         {formatLaunchSource(event.launchSource)}
                       </span>
@@ -121,7 +124,9 @@ export function WakeupLedger({
                       </span>
                     </div>
                     <p className="wakeup-ledger-summary">
-                      {event.content || '（无摘要）'}
+                      {event.noteStatus === 'missing'
+                        ? '（这次没有留下手记，做过的事见详情）'
+                        : event.content || '（无摘要）'}
                     </p>
                   </button>
                 </li>

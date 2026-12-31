@@ -10,6 +10,7 @@ import type {
   ExplicitWakeup,
   WakeupLaunchSource,
   WakeupNextAuto,
+  WakeupNoteStatus,
   WakeupPendingNote,
   WakeupQueueSummary,
   WakeupTaskStatus,
@@ -19,12 +20,14 @@ import type {
  * Valid backend enum sets (from ExoCore models):
  * - WakeupPolicy.CadenceMode: 'normal' | 'quiet' | 'deep_quiet'
  * - WakeupEvent.Status: 'pending' | 'running' | 'succeeded' | 'failed'
+ * - WakeupEvent.note_status (derived, #191): 'pending' | 'written' | 'missing' | 'failed'
  * - WakeupEvent.LaunchSource: 'auto' | 'agent' | 'notification' | 'user'
  * - WakeUpTask.Status: 'pending' | 'running' | 'succeeded' | 'retryable_failed' | 'dead' | 'cancelled'
  * - WakeupEvent.FinalizationReason: 'explicit' | 'max_segments'
  */
 export const VALID_CADENCE_MODES = new Set<string>(['normal', 'quiet', 'deep_quiet']);
 export const VALID_EVENT_STATUSES = new Set<string>(['pending', 'running', 'succeeded', 'failed']);
+export const VALID_NOTE_STATUSES = new Set<string>(['pending', 'written', 'missing', 'failed']);
 export const VALID_LAUNCH_SOURCES = new Set<string>(['auto', 'agent', 'notification', 'user']);
 export const VALID_TASK_STATUSES = new Set<string>([
   'pending',
@@ -230,6 +233,7 @@ export function normalizeWakeupEventListItem(raw: unknown): WakeupEventListItem 
     domain: requireString(r.domain, 'domain', true),
     status: requireEnum<WakeupEventStatus>(r.status, VALID_EVENT_STATUSES, 'status'),
     content: requireString(r.content, 'content', true),
+    noteStatus: requireEnum<WakeupNoteStatus>(r.note_status, VALID_NOTE_STATUSES, 'note_status'),
     startedAt: requireNullableString(r.started_at, 'started_at'),
     completedAt: requireNullableString(r.completed_at, 'completed_at'),
   };

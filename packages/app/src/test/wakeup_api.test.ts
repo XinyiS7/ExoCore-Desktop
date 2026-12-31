@@ -226,6 +226,7 @@ describe('Wakeup typed read client & normalizers (Plan §3.1)', () => {
             launch_source: 'user',
             domain: 'system',
             status: 'succeeded',
+            note_status: 'written',
             content: 'Wakeup completed normally',
             started_at: '2026-09-29T10:00:00Z',
             completed_at: '2026-09-29T10:01:00Z',
@@ -247,6 +248,7 @@ describe('Wakeup typed read client & normalizers (Plan §3.1)', () => {
         domain: 'system',
         status: 'succeeded',
         content: 'Wakeup completed normally',
+        noteStatus: 'written',
         startedAt: '2026-09-29T10:00:00Z',
         completedAt: '2026-09-29T10:01:00Z',
       });
@@ -260,6 +262,7 @@ describe('Wakeup typed read client & normalizers (Plan §3.1)', () => {
         launch_source: 'user',
         domain: 'system',
         status: 'succeeded',
+        note_status: 'written',
         content: 'OK',
         started_at: null,
         completed_at: null,
@@ -289,10 +292,18 @@ describe('Wakeup typed read client & normalizers (Plan §3.1)', () => {
         launch_source: 'user',
         domain: 'system',
         status: 'succeeded',
+        note_status: 'written',
         content: 'OK',
         started_at: null,
         completed_at: null,
       };
+
+      it('carries note_status through and rejects a missing or unknown one', () => {
+        const event = { ...validEventItem, content: '', note_status: 'missing' };
+        expect(normalizeWakeupEventListItem(event).noteStatus).toBe('missing');
+        expect(() => normalizeWakeupEventListItem({ ...event, note_status: 'lost' })).toThrow(AppApiError);
+        expect(() => normalizeWakeupEventListItem({ ...event, note_status: undefined })).toThrow(AppApiError);
+      });
 
       it('rejects array as event item', () => {
         expect(() => normalizeWakeupEventListItem([])).toThrow(AppApiError);
@@ -363,6 +374,7 @@ describe('Wakeup typed read client & normalizers (Plan §3.1)', () => {
       launch_source: 'auto',
       domain: 'assistant',
       status: 'failed',
+      note_status: 'failed',
       content: '',
       started_at: '2026-09-29T12:00:00Z',
       completed_at: '2026-09-29T12:02:00Z',
@@ -585,6 +597,7 @@ describe('Wakeup typed read client & normalizers (Plan §3.1)', () => {
               launch_source: 'auto',
               domain: 'system',
               status: 'succeeded',
+              note_status: 'written',
               content: 'Execution successful',
               started_at: '2026-09-29T10:00:00Z',
               completed_at: '2026-09-29T10:01:00Z',

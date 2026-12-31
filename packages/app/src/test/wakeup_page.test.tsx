@@ -73,6 +73,7 @@ const SAMPLE_EVENTS = [
     launch_source: 'user',
     domain: 'system',
     status: 'succeeded',
+    note_status: 'written',
     content: 'User designated wakeup completed cleanly.',
     started_at: '2026-09-29T08:00:00Z',
     completed_at: '2026-09-29T08:02:00Z',
@@ -84,6 +85,7 @@ const SAMPLE_EVENTS = [
     launch_source: 'auto',
     domain: 'assistant',
     status: 'failed',
+    note_status: 'failed',
     content: '',
     started_at: '2026-09-28T09:00:00Z',
     completed_at: '2026-09-28T09:01:00Z',
@@ -97,6 +99,7 @@ const SAMPLE_DETAIL_1 = {
   launch_source: 'user',
   domain: 'system',
   status: 'succeeded',
+  note_status: 'written',
   content: 'User designated wakeup completed cleanly.',
   started_at: '2026-09-29T08:00:00Z',
   completed_at: '2026-09-29T08:02:00Z',
@@ -412,6 +415,48 @@ describe('Wakeup Page & Profile Entry (CP-A, Plan §2.1 / §2.2)', () => {
       await waitFor(() => {
         expect(screen.queryByRole('region', { name: '唤醒记录详情' })).toBeNull();
       });
+    });
+
+    it('shows 手记未成 from note_status in both views and keeps the recorded actions', async () => {
+      const missing = { ...SAMPLE_DETAIL_1, content: '', note_status: 'missing' };
+      const emptyButWritten = {
+        ...SAMPLE_EVENTS[0],
+        session_uuid: '33333333-3333-3333-3333-333333333333',
+        content: '',
+      };
+      installFetch([
+        { test: '/api/agents/presets/1/', handler: () => jsonResponse(PRESET_G045) },
+        { test: '/api/wakeup/queue/', handler: () => jsonResponse(SAMPLE_QUEUE) },
+        {
+          test: '/api/wakeup/events/',
+          handler: () =>
+            jsonResponse({
+              events: [{ ...SAMPLE_EVENTS[0], content: '', note_status: 'missing' }, emptyButWritten],
+              total_count: 2,
+              has_more: false,
+            }),
+        },
+        {
+          test: `/api/wakeup/events/${missing.session_uuid}/`,
+          handler: () => jsonResponse(missing),
+        },
+      ]);
+
+      renderApp(['/agents/1/wakeup']);
+
+      const ledger = await screen.findByRole('list', { name: '唤醒事件记录列表' });
+      const [missingRow, emptyRow] = within(ledger).getAllByRole('button');
+      expect(within(missingRow).getByText('手记未成')).toBeInTheDocument();
+      expect(within(missingRow).getByText('succeeded')).toBeInTheDocument();
+      expect(within(emptyRow).queryByText('手记未成')).toBeNull();
+      expect(within(emptyRow).getByText('（无摘要）')).toBeInTheDocument();
+
+      fireEvent.click(missingRow);
+      const detail = await screen.findByRole('region', { name: '唤醒记录详情' });
+      expect(await within(detail).findByText('手记未成')).toBeInTheDocument();
+      expect(within(detail).getByText(/已经做过的事不受影响/)).toBeInTheDocument();
+      expect(within(detail).getByText('fetch_memory')).toBeInTheDocument();
+      expect(within(detail).getByText('analyze')).toBeInTheDocument();
     });
 
     it('supports pagination next and prev controls', async () => {

@@ -75,6 +75,8 @@ const REQUIRED_SUPPORT_ROLES = [
       endpoint.execution_adapter.trim().length > 0 &&
       Array.isArray(endpoint.attachment_transports) &&
       endpoint.attachment_transports.every((transport) => typeof transport === 'string') &&
+      (endpoint.supports_identity_background === undefined ||
+        typeof endpoint.supports_identity_background === 'boolean') &&
       (endpoint.api_key_alias === undefined ||
         endpoint.api_key_alias === null ||
         typeof endpoint.api_key_alias === 'string'),

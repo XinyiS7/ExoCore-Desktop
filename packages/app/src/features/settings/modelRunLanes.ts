@@ -20,6 +20,7 @@ export const SUPPORT_ROLE_KEYS: readonly SupportRoleKey[] = [
 export const LANE_ISSUE_LABELS: Record<string, string> = {
   background_endpoint_disabled: '本体后台端点已禁用',
   background_endpoint_not_direct: '本体后台端点非直连通道',
+  background_endpoint_runtime_not_supported: '本体后台端点的订阅通道尚未支持后台',
   background_endpoint_incompatible: '本体后台端点不兼容该模型',
   background_endpoint_not_configured: '本体后台端点未配置完整',
   shadow_endpoint_disabled: '影子事务端点已禁用',
@@ -59,6 +60,29 @@ export function getEligibleDirectEndpoints(
   if (!model) return [];
   return endpoints.filter(
     (ep) => isEligibleDirectEndpoint(ep) && model.compatible_endpoint_ids.includes(ep.id),
+  );
+}
+
+/**
+ * Endpoints the main model's identity background may use (#191): the direct ones,
+ * plus subscription Runtime endpoints the backend reports as admitted.
+ * Foreground, shadow and support lanes stay direct-only.
+ */
+export function getEligibleIdentityBackgroundEndpoints(
+  modelName: string,
+  models: ModelCatalogModel[],
+  endpoints: ModelCatalogEndpoint[],
+): ModelCatalogEndpoint[] {
+  const model = models.find((m) => m.name === modelName);
+  if (!model) return [];
+  return endpoints.filter(
+    (ep) =>
+      model.compatible_endpoint_ids.includes(ep.id) &&
+      (isEligibleDirectEndpoint(ep) ||
+        (ep.configured &&
+          ep.enabled &&
+          ep.execution_type === 'managed_runtime' &&
+          ep.supports_identity_background === true)),
   );
 }
 

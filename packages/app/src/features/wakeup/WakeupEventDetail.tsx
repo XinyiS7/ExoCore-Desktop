@@ -91,6 +91,9 @@ export function WakeupEventDetail({
                 <span className={statusBadgeClass(detailQuery.data.status)}>
                   {detailQuery.data.status}
                 </span>
+                {detailQuery.data.noteStatus === 'missing' ? (
+                  <span className="app-chip app-chip--danger">手记未成</span>
+                ) : null}
                 <span className="app-chip app-chip--subtle">
                   {formatLaunchSource(detailQuery.data.launchSource)}
                 </span>
@@ -148,7 +151,9 @@ export function WakeupEventDetail({
             <div className="wakeup-detail-section">
               <h4 className="wakeup-detail-section-title">执行总结</h4>
               <div className="wakeup-detail-text">
-                {detailQuery.data.content || '（无总结内容）'}
+                {detailQuery.data.noteStatus === 'missing'
+                  ? '手记未成：这次没有留下手记，已经做过的事不受影响。'
+                  : detailQuery.data.content || '（无总结内容）'}
               </div>
             </div>
 

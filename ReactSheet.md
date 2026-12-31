@@ -826,6 +826,7 @@ Query: `preset_id`（必填），可选 `scope` / `type` / `tacit` / `inside_jok
     "execution_type": "direct_api", "execution_adapter": "internal_http",
     "payload_format": "gemini", "cache_transport": "remote_reference",
     "attachment_transports": ["file_uri", "inline_text", "inline_image"],
+    "supports_identity_background": false,
     "runtime_attachment_mimes": [],
     "configured": true, "enabled": true, "api_key_alias": "gemini-main"
   }],
@@ -856,6 +857,7 @@ Query: `preset_id`（必填），可选 `scope` / `type` / `tacit` / `inside_jok
     "payload_format": "runtime",
     "cache_transport": "runtime_managed",
     "attachment_transports": [],
+    "supports_identity_background": true,
     "runtime_attachment_mimes": ["image/png", "image/jpeg", "image/webp", "text/plain", "audio/wav", "audio/webm"],
     "supported_families": [],
     "supported_models": ["gemini-4-carbon", "gemini-helium", "gemini-4-neon"],
@@ -865,6 +867,8 @@ Query: `preset_id`（必填），可选 `scope` / `type` / `tacit` / `inside_jok
 ```
 
 `endpoints[].api_key_alias`（#149）：绑定的 ApiKey alias，未绑定为 null；只返回 alias，从不返回 Key 原文。
+`supports_identity_background`（#191，`endpoints[]` 与 `providers[]`）：订阅 Runtime 是否已准入
+主模型的本体后台。它只对 `managed_runtime` 有意义；直连端点恒为 false，仍可照常选作后台。
 `roles` 中的线路字段与 §3.7 GET 同义；`issues` 是该 binding 自身线路配置的问题码列表
 （`background_endpoint_*` / `shadow_endpoint_*` / `shadow_model_disabled` / `shadow_model_missing_fc`），
 空数组表示线路合法。auto 影子（`style_shadow: null`）不展开 general_sub_agent 的问题。
@@ -1001,7 +1005,8 @@ support role 有前台（`default_endpoint`）与后台（`background_endpoint`�
 | 5 | 只给 `style_shadow_endpoint`，`style_shadow` 缺省 | 400 `shadow_model_required` |
 
 - 影子模型必须 enabled + fc ability，且被 `style_shadow_endpoint` 支持（`shadow_endpoint_incompatible`）
-- 线路错误码：`background_endpoint_{disabled|not_direct|incompatible|not_configured}`、
+- 线路错误码：`background_endpoint_{disabled|not_direct|runtime_not_supported|incompatible|not_configured}`
+  （`runtime_not_supported` 只出现在 main：所选订阅 Runtime 尚未准入后台，#191）、
   `shadow_endpoint_{disabled|not_direct|incompatible|not_configured}`；另有 `endpoint_not_found`、
   `shadow_model_not_found`
 - 400 body：DRF 校验错误，形如 `{"code": ["background_endpoint_disabled"], "role": ["main"],
@@ -1498,6 +1503,7 @@ Query 参数：
     "domain": "",
     "status": "succeeded",
     "content": "…",
+    "note_status": "written",
     "started_at": "2026-08-13T10:00:00Z",
     "completed_at": "2026-08-13T10:15:00Z"
   }],
@@ -1518,7 +1524,8 @@ Query 参数：
 | launch_source | string | auto / agent / notification / user |
 | domain | string | trusted domain：唤醒时预载 tool schema 的 Drawer（可为空字符串） |
 | status | string | pending / running / succeeded / failed |
-| content | string | 最终摘要正文（失败时为空字符串） |
+| content | string | 最终摘要正文（失败或「手记未成」时为空字符串） |
+| note_status | string | 衍生：pending（未结束）/ written / missing（succeeded 但手记未成，行动记录仍完整）/ failed |
 | started_at | datetime | aware UTC ISO-8601；可为 null |
 | completed_at | datetime | aware UTC ISO-8601；可为 null |
 

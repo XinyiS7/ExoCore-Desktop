@@ -23,6 +23,8 @@ export interface ModelCatalogEndpoint {
   cache_transport: string;
   attachment_transports: string[];
   runtime_attachment_mimes?: string[];
+  /** Runtime endpoints only: admitted for the main model's identity background (#191). */
+  supports_identity_background?: boolean;
   configured: boolean;
   enabled: boolean;
   api_key_alias?: string | null;
