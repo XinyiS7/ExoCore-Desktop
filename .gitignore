@@ -22,3 +22,5 @@ dist/
 
 # Agent scratch files
 .agent/tmp/
+# 历史遗留目录名（与规范 .agent/tmp/ 对齐前的旧落点，清空后不再新生）
+scratch/
