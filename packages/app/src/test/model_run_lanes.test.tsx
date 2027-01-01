@@ -22,7 +22,8 @@ import {
   unmockFetch,
 } from './helpers';
 import { putRoleConfig, serializeRoleConfigPutBody } from '../features/settings/api';
-import { buildRoleConfigPutPayload } from '../features/settings/modelRunLanes';
+import {
+  getEligibleForegroundEndpoints, buildRoleConfigPutPayload } from '../features/settings/modelRunLanes';
 import type { RoleConfigPayload } from '../features/settings/types';
 import { AppApiError } from '../features/chat/api';
 
@@ -488,7 +489,7 @@ describe('#149 Model & Run Lanes UI & PUT Rules', () => {
     const optionValues = (select: HTMLElement) =>
       Array.from((select as HTMLSelectElement).options).map((option) => option.value);
 
-    it('offers only the admitted endpoint, only for background, and saves it', async () => {
+    it('offers only the admitted endpoint for background, never for shadow, and saves it', async () => {
       const catalog = runtimeCatalog(false);
       let putBody: RoleConfigPayload | null = null;
       activeRoutes.push(
@@ -507,7 +508,6 @@ describe('#149 Model & Run Lanes UI & PUT Rules', () => {
       const dialog = await openRow(1);
       const background = within(dialog).getByLabelText('本体后台端点');
       expect(optionValues(background)).toEqual(['', '1', '8', '11', String(AGY)]);
-      expect(optionValues(within(dialog).getByLabelText('前台对话端点'))).not.toContain(String(AGY));
       expect(optionValues(within(dialog).getByLabelText('影子事务端点 *'))).not.toContain(String(AGY));
 
       fireEvent.change(background, { target: { value: String(AGY) } });
@@ -531,6 +531,55 @@ describe('#149 Model & Run Lanes UI & PUT Rules', () => {
       expect(background.value).toBe('');
       expect(within(dialog).queryByText(/当前本体后台端点已不可用/)).toBeNull();
       expect(optionValues(background)).not.toContain(String(AGY));
+    });
+
+    it('#192: offers compatible Runtime endpoints for the foreground and saves one', async () => {
+      const catalog = runtimeCatalog(true);
+      let putBody: RoleConfigPayload | null = null;
+      activeRoutes.push(
+        { test: '/api/core/model-catalog/', handler: () => jsonResponse(catalog) },
+        {
+          test: '/api/core/config/roles/',
+          method: 'PUT',
+          handler: async (_url, init) => {
+            putBody = JSON.parse(String(init?.body)) as RoleConfigPayload;
+            return jsonResponse(catalog.roles);
+          },
+        },
+      );
+      renderApp(['/settings/models']);
+
+      const dialog = await openRow(1);
+      const foreground = within(dialog).getByLabelText('前台对话端点') as HTMLSelectElement;
+      expect(optionValues(foreground)).toEqual(expect.arrayContaining([String(AGY), String(PI)]));
+      fireEvent.change(foreground, { target: { value: String(AGY) } });
+      fireEvent.click(within(dialog).getByRole('button', { name: '应用修改' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+      await waitFor(() => expect(putBody).not.toBeNull());
+      expect(putBody!.main[0].default_endpoint).toBe(AGY);
+    });
+
+    it('#192: a model that cannot run on the Runtime foreground falls back to a direct endpoint', async () => {
+      const catalog = runtimeCatalog(true);
+      catalog.roles.main = [{ ...catalog.roles.main[0], default_endpoint: AGY }];
+      activeRoutes.push({ test: '/api/core/model-catalog/', handler: () => jsonResponse(catalog) });
+      renderApp(['/settings/models']);
+
+      const dialog = await openRow(1);
+      const foreground = within(dialog).getByLabelText('前台对话端点') as HTMLSelectElement;
+      expect(foreground.value).toBe(String(AGY));
+      fireEvent.change(within(dialog).getByLabelText('基础模型'), { target: { value: 'gemini-4-carbon' } });
+      expect(optionValues(foreground)).not.toContain(String(AGY));
+      expect(catalog.endpoints.find((ep) => String(ep.id) === foreground.value)?.execution_type).toBe('direct_api');
+    });
+
+    it('#192: automatic picks take a direct endpoint before a Runtime one', () => {
+      const catalog = runtimeCatalog(true);
+      catalog.endpoints.reverse(); // Runtime rows first in the catalog
+      const eligible = getEligibleForegroundEndpoints('gemini-4-neon', catalog.models, catalog.endpoints);
+      expect(eligible[0].execution_type).toBe('direct_api');
+      expect(eligible.slice(-2).map((ep) => ep.execution_type)).toEqual(['managed_runtime', 'managed_runtime']);
     });
 
     it('offers Pi as soon as the catalog admits it', async () => {

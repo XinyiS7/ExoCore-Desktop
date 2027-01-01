@@ -163,6 +163,12 @@ export function ChatComposer({
     pendingDice: PendingDiceState | null;
     draftPins: DraftPin[];
   } | null>(null);
+  /** #192: a send was attempted while no dispatch target was selected. */
+  const [targetPrompted, setTargetPrompted] = useState(false);
+  const targetMissing = dispatchSettings === null;
+  useEffect(() => {
+    if (!targetMissing) setTargetPrompted(false);
+  }, [targetMissing]);
   /** Why `clip` could not be sent; gone with the clip. */
   const [clipError, setClipError] = useState<{ clip: Blob; message: string } | null>(null);
   const appliedRestoredTokenRef = useRef<number | null>(null);
@@ -373,7 +379,11 @@ export function ChatComposer({
   };
 
   const handleSubmit = async (forceRequested = false) => {
-    if (busy || runActive || recordingLock.isPending() || dispatchSettings === null) return;
+    if (busy || runActive || recordingLock.isPending()) return;
+    if (dispatchSettings === null) {
+      setTargetPrompted(true);
+      return;
+    }
     if (stagingBlocksSend || editBlocked) return;
     // The ref-backed delete guard closes the same-tick Delete → Send race;
     // state-backed disabling remains the presentation projection.
@@ -793,7 +803,12 @@ export function ChatComposer({
         ) : null}
 
           {dispatchSettings === null ? (
-            <span className="app-audio-target-note" role="status">
+            <span
+              key={targetPrompted ? 'prompted' : 'idle'}
+              className={targetPrompted ? 'app-error-hint' : 'app-audio-target-note'}
+              role={targetPrompted ? 'alert' : 'status'}
+            >
+              {targetPrompted ? '消息未发送：' : ''}
               {targetNotice ?? '当前模型或端点尚未就绪'}
             </span>
           ) : null}
@@ -988,7 +1003,6 @@ export function ChatComposer({
               busy ||
               stagingBlocksSend ||
               editBlocked ||
-              dispatchSettings === null ||
               compose.anyUploading ||
               attachmentManager.deletePending ||
               recordingLock.pending ||

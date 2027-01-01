@@ -987,7 +987,8 @@ PUT 成功响应与 GET 同形，前端可直接用它替换缓存。
 本体后台（`model @ background_endpoint`，null = 跟随前台）、影子事务
 （`style_shadow @ style_shadow_endpoint`；两者皆 null = auto，走 general_sub_agent 的后台线路）。
 support role 有前台（`default_endpoint`）与后台（`background_endpoint`，null = 跟随前台）两条。
-后台 / 影子事务 Endpoint 可与前台不同 provider，只要求启用、direct、已配置且支持该模型。
+main 的聊天线路（`default_endpoint`）可用直连或订阅 Runtime Endpoint（#192）；本体后台可用直连或已准入的 Runtime（#191）；影子事务与 support role 只接受直连。
+各线路 Endpoint 可以是不同 provider，都要求启用、已配置且支持该模型。
 
 **PUT** — 全量替换。全部 binding 先规划并校验，通过后才进入事务写入；任一非法 → 400，零写入。
 
@@ -1279,6 +1280,8 @@ exo --json ui placeholder    # {"composer_placeholder": "..."}
 ---
 
 ## 第七篇  群聊 (GroupChat)
+
+> **停用中（2027-01-01）**：群聊基本停用，短期内不会重做；接口仍保留。见 `ExoCore/AGENTS.md` §0。
 
 ### 7.1 Group Chat CRUD
 

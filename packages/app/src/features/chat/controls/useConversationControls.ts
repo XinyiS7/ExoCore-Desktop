@@ -9,7 +9,6 @@ import {
 } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  changeTargetModel,
   getCompatibleEndpoints,
   getMainRoles,
   resolveInitialSessionTarget,
@@ -18,6 +17,7 @@ import {
   type ModelCatalogEndpoint,
 } from 'exo-shared/models';
 import { getConversation, toAppApiError } from '../api';
+import { switchTargetModel } from './target';
 import { patchConversationThinkingLevel } from '../control/api';
 import { isThinkingLevel, type ThinkingLevel } from '../control/types';
 import { patchConversationDetail, queryKeys } from '../queries';
@@ -110,6 +110,21 @@ function resolveTarget(
   return { model: resolved.model, endpoint: candidates.length === 1 ? candidates[0].id : null };
 }
 
+/**
+ * A user selection that still stands. An empty endpoint is a valid pending state
+ * (#192): the chosen model is kept, and its default is filled in once usable.
+ */
+function restoreSelection(
+  catalog: ModelCatalog,
+  selection: InitialSessionTarget | null,
+): InitialSessionTarget | null {
+  if (!selection) return null;
+  if (targetIsSendable(catalog, selection)) return selection;
+  if (selection.endpoint !== null || getCompatibleEndpoints(catalog, selection.model).length === 0) return null;
+  const next = switchTargetModel(catalog, selection, selection.model);
+  return next.endpoint === null ? selection : next;
+}
+
 export function useConversationControls(options: {
   conversationId: number;
   conversation: ConversationSummary | null | undefined;
@@ -184,8 +199,8 @@ export function useConversationControls(options: {
     if (!conversation || !catalog || !presetReady) return;
     setTargetOwner((current) => {
       if (current.conversationId !== conversationId || !current.initialized) {
-        const stored = readTarget(conversationId);
-        if (stored && targetIsSendable(catalog, stored)) {
+        const stored = restoreSelection(catalog, readTarget(conversationId));
+        if (stored) {
           return {
             conversationId,
             target: stored,
@@ -200,10 +215,11 @@ export function useConversationControls(options: {
           userSelected: false,
         };
       }
-      if (current.userSelected && targetIsSendable(catalog, current.target)) return current;
       if (targetIsSendable(catalog, current.target)) return current;
-      const stored = readTarget(conversationId);
-      if (stored && targetIsSendable(catalog, stored)) {
+      const kept = current.userSelected ? restoreSelection(catalog, current.target) : null;
+      if (kept) return kept === current.target ? current : { ...current, target: kept };
+      const stored = restoreSelection(catalog, readTarget(conversationId));
+      if (stored) {
         return { conversationId, target: stored, initialized: true, userSelected: true };
       }
       return { ...current, target: resolveTarget(catalog, preset), userSelected: false };
@@ -234,7 +250,7 @@ export function useConversationControls(options: {
     (model: string) => {
       if (commandLocked() || !selectableModels.includes(model)) return;
       setTargetOwner((current) => {
-        const nextTarget = changeTargetModel(catalog, current.target, model);
+        const nextTarget = switchTargetModel(catalog, current.target, model);
         const outcome = writeTarget(conversationId, nextTarget);
         if (outcome.state === 'unavailable') setStorageWarning(outcome.reason);
         return {

@@ -64,9 +64,33 @@ export function getEligibleDirectEndpoints(
 }
 
 /**
+ * Endpoints the main model's foreground chat may use (#192): direct ones first,
+ * then subscription Runtime ones, so an automatic pick never prefers a subscription.
+ */
+export function getEligibleForegroundEndpoints(
+  modelName: string,
+  models: ModelCatalogModel[],
+  endpoints: ModelCatalogEndpoint[],
+): ModelCatalogEndpoint[] {
+  const model = models.find((m) => m.name === modelName);
+  if (!model) return [];
+  return [
+    ...getEligibleDirectEndpoints(modelName, models, endpoints),
+    ...endpoints.filter(
+      (ep) =>
+        ep.configured &&
+        ep.enabled &&
+        ep.execution_type === 'managed_runtime' &&
+        ep.execution_adapter === 'subscription_runtime' &&
+        model.compatible_endpoint_ids.includes(ep.id),
+    ),
+  ];
+}
+
+/**
  * Endpoints the main model's identity background may use (#191): the direct ones,
  * plus subscription Runtime endpoints the backend reports as admitted.
- * Foreground, shadow and support lanes stay direct-only.
+ * Shadow and support lanes stay direct-only.
  */
 export function getEligibleIdentityBackgroundEndpoints(
   modelName: string,

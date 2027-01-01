@@ -295,3 +295,21 @@ describe('P1D Force Cache Send — composer entry & guards (V3 capability recove
     expect(compose.addFiles).not.toHaveBeenCalled();
   });
 });
+
+describe('#192 send without an endpoint', () => {
+  it('prompts on click and on Enter, keeps the draft, and never reaches onSend', async () => {
+    const { onSend } = renderComposer({
+      dispatchSettings: null,
+      targetNotice: '请选择兼容且已启用的端点。',
+    });
+    typeText('手滑');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '发送消息' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('消息未发送：请选择兼容且已启用的端点。');
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '消息输入框' }), { key: 'Enter' });
+
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: '消息输入框' })).toHaveValue('手滑');
+  });
+});

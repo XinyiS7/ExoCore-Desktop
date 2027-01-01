@@ -30,6 +30,7 @@ import {
   formatEndpointCell,
   formatLaneIssue,
   getEligibleDirectEndpoints,
+  getEligibleForegroundEndpoints,
   getEligibleIdentityBackgroundEndpoints,
   getEligibleShadowEndpoints,
   getEligibleShadowModelsForEndpoint,
@@ -140,7 +141,7 @@ function MainRoleLaneDrawer({
 
   const selectableModels = getSelectableMainModels(models, allMain, rowIndex);
   const isCurrentModelMissing = !models.some((m) => m.name === localRow.model);
-  const eligibleMainEps = getEligibleDirectEndpoints(localRow.model, models, endpoints);
+  const eligibleMainEps = getEligibleForegroundEndpoints(localRow.model, models, endpoints);
   const isDefaultEpEligible = eligibleMainEps.some((ep) => ep.id === localRow.default_endpoint);
 
   const normalizedBgEp = normalizeBackgroundEndpoint(
@@ -174,7 +175,7 @@ function MainRoleLaneDrawer({
   const serverIssues = row.issues ?? [];
 
   const handleModelChange = (nextModel: string) => {
-    const nextEligible = getEligibleDirectEndpoints(nextModel, models, endpoints);
+    const nextEligible = getEligibleForegroundEndpoints(nextModel, models, endpoints);
     const nextDefaultEp = nextEligible.some((ep) => ep.id === localRow.default_endpoint)
       ? localRow.default_endpoint
       : (nextEligible[0]?.id ?? 0);
@@ -634,7 +635,7 @@ export function ModelRolesPanel() {
       return;
     }
     const defaultModel = candidate.name;
-    const eligible = getEligibleDirectEndpoints(defaultModel, models, endpoints);
+    const eligible = getEligibleForegroundEndpoints(defaultModel, models, endpoints);
     const defaultEp = eligible[0]?.id ?? 0;
 
     const newRole: MainRoleDraft = {
@@ -791,7 +792,7 @@ export function ModelRolesPanel() {
         setSaveError(`主模型 #${i + 1} 尚未选择模型`);
         return;
       }
-      const eligible = getEligibleDirectEndpoints(role.model, models, endpoints);
+      const eligible = getEligibleForegroundEndpoints(role.model, models, endpoints);
       if (!eligible.some((ep) => ep.id === role.default_endpoint)) {
         setSaveError(`主模型 #${i + 1}（${role.model}）的前台对话端点不可用，请重新选择有效端点`);
         return;

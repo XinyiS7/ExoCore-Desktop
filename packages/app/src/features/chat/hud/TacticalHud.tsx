@@ -13,10 +13,10 @@
 import { useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import {
-  changeTargetModel,
   getCompatibleEndpoints,
   getMainRoles,
 } from 'exo-shared/models';
+import { switchTargetModel } from '../controls/target';
 import type { ChatTransport, ConversationTelemetryProjection } from '../runtime/types';
 import { toAppApiError } from '../api';
 import { useModelCatalogQuery } from '../audio/audioTarget';
@@ -168,8 +168,7 @@ export function TacticalHud({
 
   const handleModelChange = (model: string) => {
     if (!onTargetChange || !target) return;
-    const resolved = changeTargetModel(catalog, target, model);
-    onTargetChange({ model: resolved.model, endpoint: resolved.endpoint });
+    onTargetChange(switchTargetModel(catalog, target, model));
   };
 
   const handleEndpointChange = (endpointId: number) => {
@@ -282,11 +281,14 @@ export function TacticalHud({
                     ) : compatibleEndpoints.length === 0 ? (
                       <option value={-1}>无可用端点</option>
                     ) : (
-                      compatibleEndpoints.map((ep) => (
-                        <option key={ep.id} value={ep.id}>
-                          {ep.name}（{ep.provider}）
-                        </option>
-                      ))
+                      <>
+                        {target.endpoint === null ? <option value={-1}>-</option> : null}
+                        {compatibleEndpoints.map((ep) => (
+                          <option key={ep.id} value={ep.id}>
+                            {ep.name}（{ep.provider}）
+                          </option>
+                        ))}
+                      </>
                     )}
                   </select>
                 </label>
@@ -332,7 +334,7 @@ export function TacticalHud({
             )}
 
             {compatibleEndpoints.length > 0 && target?.endpoint === null ? (
-              <p className="app-muted">该模型有多个兼容端点，请手动选择。</p>
+              <p className="app-muted">该模型没有可用的默认端点，请手动选择。</p>
             ) : null}
             {targetNotWired ? (
               <p className="app-muted">目标选择器待运行时初始化后可用。</p>
