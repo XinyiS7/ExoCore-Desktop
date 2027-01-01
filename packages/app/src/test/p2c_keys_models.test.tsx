@@ -4,6 +4,7 @@ import {
   ensureTestLocalStorage,
   jsonResponse,
   MockRoute,
+  addMainRole,
   renderApp,
   unmockFetch,
 } from './helpers';
@@ -734,7 +735,7 @@ describe('Phase 2C CP C-3 — Endpoints, API Keys & Model Roles', () => {
       renderApp(['/settings/models']);
 
       await screen.findByText('主模型运行线路');
-      fireEvent.click(screen.getByRole('button', { name: '添加主角色' }));
+      addMainRole('flux-1-schnell', 3);
 
       const saveBtn = screen.getByRole('button', { name: '保存配置' });
       fireEvent.click(saveBtn);
@@ -960,7 +961,7 @@ describe('Phase 2C CP C-3 — Endpoints, API Keys & Model Roles', () => {
 
       // Close drawer without fixing and attempt to save
       fireEvent.click(screen.getByRole('button', { name: '取消' }));
-      fireEvent.click(screen.getByRole('button', { name: '添加主角色' }));
+      addMainRole('flux-1-schnell', 3);
 
       const saveBtn = screen.getByRole('button', { name: '保存配置' });
       fireEvent.click(saveBtn);

@@ -101,8 +101,21 @@ function cloneRoleConfig(source: RoleConfigPayload): RoleConfigPayload {
   };
 }
 
+/** #194: starting point of the add form; model and endpoint are left for the user to pick. */
+const EMPTY_MAIN_ROLE: MainRoleDraft = {
+  model: '',
+  default_endpoint: 0,
+  background_endpoint: null,
+  style_shadow: null,
+  style_shadow_endpoint: null,
+  position: 0,
+  issues: [],
+};
+
 interface MainRoleLaneDrawerProps {
   isOpen: boolean;
+  /** Adding a role: nothing is picked automatically and no row exists until applied. */
+  isNew: boolean;
   rowIndex: number;
   row: MainRoleDraft;
   allMain: MainRoleDraft[];
@@ -116,6 +129,7 @@ interface MainRoleLaneDrawerProps {
 
 function MainRoleLaneDrawer({
   isOpen,
+  isNew,
   rowIndex,
   row,
   allMain,
@@ -140,7 +154,8 @@ function MainRoleLaneDrawer({
   if (!isOpen) return null;
 
   const selectableModels = getSelectableMainModels(models, allMain, rowIndex);
-  const isCurrentModelMissing = !models.some((m) => m.name === localRow.model);
+  const isCurrentModelMissing =
+    localRow.model !== '' && !models.some((m) => m.name === localRow.model);
   const eligibleMainEps = getEligibleForegroundEndpoints(localRow.model, models, endpoints);
   const isDefaultEpEligible = eligibleMainEps.some((ep) => ep.id === localRow.default_endpoint);
 
@@ -178,7 +193,9 @@ function MainRoleLaneDrawer({
     const nextEligible = getEligibleForegroundEndpoints(nextModel, models, endpoints);
     const nextDefaultEp = nextEligible.some((ep) => ep.id === localRow.default_endpoint)
       ? localRow.default_endpoint
-      : (nextEligible[0]?.id ?? 0);
+      : isNew
+        ? 0
+        : (nextEligible[0]?.id ?? 0);
     const currentBg = normalizeBackgroundEndpoint(localRow.background_endpoint, nextDefaultEp);
     const nextBgEp =
       currentBg !== null &&
@@ -285,7 +302,11 @@ function MainRoleLaneDrawer({
       return;
     }
     if (!eligibleMainEps.some((ep) => ep.id === localRow.default_endpoint)) {
-      setDrawerError('前台对话端点不可用、已禁用或与模型不兼容，请重新选择有效端点。');
+      setDrawerError(
+        isNew
+          ? '请选择前台对话端点。'
+          : '前台对话端点不可用、已禁用或与模型不兼容，请重新选择有效端点。',
+      );
       return;
     }
     const finalBg = normalizeBackgroundEndpoint(
@@ -343,7 +364,7 @@ function MainRoleLaneDrawer({
           <div className="settings-lane-drawer-title-wrap">
             <span className="settings-role-index">#{rowIndex + 1}</span>
             <h3 id="lane-drawer-title" className="settings-lane-drawer-title">
-              编辑运行线路 · {localRow.model}
+              {isNew ? '添加主角色' : `编辑运行线路 · ${localRow.model}`}
             </h3>
           </div>
           <button
@@ -389,6 +410,7 @@ function MainRoleLaneDrawer({
               value={localRow.model}
               onChange={(e) => handleModelChange(e.target.value)}
             >
+              {localRow.model === '' && <option value="">-</option>}
               {isCurrentModelMissing && (
                 <option value={localRow.model}>{localRow.model}（未在模型目录中）</option>
               )}
@@ -412,12 +434,12 @@ function MainRoleLaneDrawer({
               onChange={(e) => handleDefaultEndpointChange(Number(e.target.value))}
             >
               {eligibleMainEps.length === 0 ? (
-                <option value="">无兼容的可用端点</option>
+                <option value="">{localRow.model === '' ? '-' : '无兼容的可用端点'}</option>
               ) : (
                 <>
                   {!isDefaultEpEligible && (
                     <option value="" disabled>
-                      请选择有效前台端点...
+                      {isNew ? '-' : '请选择有效前台端点...'}
                     </option>
                   )}
                   {eligibleMainEps.map((ep) => (
@@ -428,7 +450,7 @@ function MainRoleLaneDrawer({
                 </>
               )}
             </select>
-            {!isDefaultEpEligible && (
+            {!isNew && !isDefaultEpEligible && (
               <div className="settings-field-warning" role="alert">
                 当前绑定的前台端点不可用、已禁用或与模型不兼容，请重新选择有效端点。
               </div>
@@ -447,7 +469,11 @@ function MainRoleLaneDrawer({
               onChange={(e) => handleBackgroundEndpointChange(e.target.value)}
             >
               <option value="">
-                跟随前台（{formatEndpointCell(localRow.default_endpoint, endpoints, providers)}）
+                跟随前台（
+                {isNew && !isDefaultEpEligible
+                  ? '-'
+                  : formatEndpointCell(localRow.default_endpoint, endpoints, providers)}
+                ）
               </option>
               {bgEpCandidates.map((ep) => (
                 <option key={ep.id} value={ep.id}>
@@ -537,7 +563,7 @@ function MainRoleLaneDrawer({
             className="app-btn app-btn--primary"
             onClick={handleConfirm}
           >
-            应用修改
+            {isNew ? '添加' : '应用修改'}
           </button>
         </div>
       </div>
@@ -559,6 +585,7 @@ export function ModelRolesPanel() {
 
   // Slide-over drawer editing state
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [isAddingMain, setIsAddingMain] = useState(false);
   // Expanded background endpoint editor per support role
   const [expandedSupportBg, setExpandedSupportBg] = useState<Record<SupportRoleKey, boolean>>({
     general_sub_agent: false,
@@ -626,32 +653,23 @@ export function ModelRolesPanel() {
   // Main role operations
   const handleAddMainRole = () => {
     if (!draft) return;
-    // #126: 新行必须避开被占用的模型，否则一保存就是 duplicate_main_model 整包 400
-    const used = new Set(draft.main.map((role) => role.model));
-    const candidate = models.find((m) => !used.has(m.name));
-    if (!candidate) {
+    // #126: 主模型不能重复，全部被占用时没有可选项，直接说明原因
+    if (getSelectableMainModels(models, draft.main, draft.main.length).length === 0) {
       setSaveError('所有已登记模型都已被主模型池占用，无法再添加主角色');
       setSaveSuccess(false);
       return;
     }
-    const defaultModel = candidate.name;
-    const eligible = getEligibleForegroundEndpoints(defaultModel, models, endpoints);
-    const defaultEp = eligible[0]?.id ?? 0;
+    setSaveError(null);
+    setIsAddingMain(true);
+  };
 
-    const newRole: MainRoleDraft = {
-      model: defaultModel,
-      default_endpoint: defaultEp,
-      background_endpoint: null,
-      style_shadow: null,
-      style_shadow_endpoint: null,
-      position: draft.main.length,
-      issues: [],
-    };
-
+  const handleApplyNewMainRole = (created: MainRoleDraft) => {
+    if (!draft) return;
     setDraft({
       ...draft,
-      main: [...draft.main, newRole],
+      main: [...draft.main, { ...created, position: draft.main.length }],
     });
+    setIsAddingMain(false);
     setIsDirty(true);
     setSaveSuccess(false);
     setSaveError(null);
@@ -1290,6 +1308,7 @@ export function ModelRolesPanel() {
       {editingRow && draft && editingIndex !== null && (
         <MainRoleLaneDrawer
           isOpen={true}
+          isNew={false}
           rowIndex={editingIndex}
           row={editingRow}
           allMain={draft.main}
@@ -1299,6 +1318,22 @@ export function ModelRolesPanel() {
           providers={providers}
           onClose={() => setEditingIndex(null)}
           onApply={handleApplyDrawerRow}
+        />
+      )}
+
+      {isAddingMain && draft && (
+        <MainRoleLaneDrawer
+          isOpen={true}
+          isNew={true}
+          rowIndex={draft.main.length}
+          row={EMPTY_MAIN_ROLE}
+          allMain={draft.main}
+          gsa={draft.support.general_sub_agent}
+          models={models}
+          endpoints={endpoints}
+          providers={providers}
+          onClose={() => setIsAddingMain(false)}
+          onApply={handleApplyNewMainRole}
         />
       )}
     </div>

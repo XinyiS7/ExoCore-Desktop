@@ -1,5 +1,5 @@
 /**
- * #126 / #149 模型与运行线路面板：主模型下拉避重（抽屉内）、新增行避重、保存后 draft 直接来自响应体。
+ * #126 / #149 模型与运行线路面板：主模型下拉避重（抽屉内）、新增走独立表单 (#194)、保存后 draft 直接来自响应体。
  *
  * 这里最关键的回归是「保存成功后 draft 被旧缓存刷回」：ModelRolesPanel 的
  * useEffect 在 !isDirty 时用 catalogQuery.data.roles 覆盖 draft，如果 mutation
@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { jsonResponse, MockRoute, renderApp, unmockFetch } from './helpers';
+import { addMainRole, jsonResponse, MockRoute, renderApp, unmockFetch } from './helpers';
 import type { ModelCatalog } from 'exo-shared/models';
 import { getErrorMessage } from '../features/settings/api';
 import type { RoleConfigPayload } from '../features/settings/types';
@@ -172,18 +172,63 @@ describe('#126 model roles panel dedup and post-save draft', () => {
     expect(optionValues(drawerModelSelect())).toEqual(['gemini-2.5-flash', 'flux-1-schnell']);
   });
 
-  it('添加主角色使用第一个未被占用的模型', async () => {
+  function drawerEndpointSelect(): HTMLSelectElement {
+    return screen.getByLabelText('前台对话端点', {
+      selector: '#drawer-default-endpoint',
+    }) as HTMLSelectElement;
+  }
+
+  it('#194: 添加主角色打开空表单，不直接加行，也不替用户选端点', async () => {
     renderApp(['/settings/models']);
     await screen.findByText('主模型运行线路');
 
     fireEvent.click(screen.getByRole('button', { name: '添加主角色' }));
 
-    await waitFor(() => expect(screen.getByRole('button', { name: '删除角色 #3' })).toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: '添加主角色' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '删除角色 #3' })).toBeNull();
+    expect(drawerModelSelect().selectedOptions[0].textContent).toBe('-');
+    expect(optionValues(drawerModelSelect())).toEqual(['', 'flux-1-schnell']);
+    expect(drawerEndpointSelect().selectedOptions[0].textContent).toBe('-');
+
+    fireEvent.click(screen.getByRole('button', { name: '添加' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('请选择基础模型。');
+
+    fireEvent.change(drawerModelSelect(), { target: { value: 'flux-1-schnell' } });
+    expect(drawerEndpointSelect().value).toBe('');
+    expect(optionValues(drawerEndpointSelect())).toEqual(['', '3']);
+
+    fireEvent.click(screen.getByRole('button', { name: '添加' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('请选择前台对话端点。');
+    expect(screen.queryByRole('button', { name: '删除角色 #3' })).toBeNull();
+  });
+
+  it('#194: 选好后点添加，才在末尾加一行', async () => {
+    renderApp(['/settings/models']);
+    await screen.findByText('主模型运行线路');
+
+    addMainRole('flux-1-schnell', 3);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
     const table = screen.getByRole('table', { name: '主模型运行线路' });
     const rows = within(table).getAllByRole('row');
     // header + 3 data rows
     expect(rows).toHaveLength(4);
     expect(within(rows[3]).getByText('flux-1-schnell')).toBeInTheDocument();
+    expect(within(rows[3]).getByText('Gemini Image · gem-img')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '保存配置' })).toBeEnabled();
+  });
+
+  it('#194: 取消添加不留下任何改动', async () => {
+    renderApp(['/settings/models']);
+    await screen.findByText('主模型运行线路');
+
+    fireEvent.click(screen.getByRole('button', { name: '添加主角色' }));
+    fireEvent.change(drawerModelSelect(), { target: { value: 'flux-1-schnell' } });
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: '删除角色 #3' })).toBeNull();
+    expect(screen.getByRole('button', { name: '保存配置' })).toBeDisabled();
   });
 
   it('所有模型都被占用时拒绝新增并给出中文原因', async () => {

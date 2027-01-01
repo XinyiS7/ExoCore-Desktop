@@ -253,3 +253,16 @@ export function renderApp(
     { reactStrictMode: strict },
   );
 }
+
+/** #194: add a main role through the form opened by 添加主角色. */
+export function addMainRole(model: string, endpointId: number): void {
+  fireEvent.click(screen.getByRole('button', { name: '添加主角色' }));
+  fireEvent.change(screen.getByLabelText('基础模型', { selector: '#drawer-main-model' }), {
+    target: { value: model },
+  });
+  fireEvent.change(
+    screen.getByLabelText('前台对话端点', { selector: '#drawer-default-endpoint' }),
+    { target: { value: String(endpointId) } },
+  );
+  fireEvent.click(screen.getByRole('button', { name: '添加' }));
+}
